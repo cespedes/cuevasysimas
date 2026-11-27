@@ -5,9 +5,11 @@
 <p class="lead">{{.Type}}{{with .Subtype}} · {{.}}{{end}}{{with .Where}} · {{.}}{{end}}</p>
 {{if .State}}<p><span class="badge badge-{{.State}}">{{stateLabel .State}}</span> <span class="muted">{{stateHelp .State}}</span></p>{{end}}
 
+{{if $.MapData}}<div id="place-map" class="map small" role="region" aria-label="Mapa del lugar" data-map="{{$.MapData}}"></div>{{end}}
+
 <dl class="details">
   {{if .AltNames}}<div><dt>Otros nombres</dt><dd>{{range $i, $n := .AltNames}}{{if $i}} · {{end}}{{$n}}{{end}}</dd></div>{{end}}
-  {{if .Zones}}<div><dt>Zona</dt><dd>{{range $i, $z := .Zones}}{{if $i}} › {{end}}{{$z.Name}}{{end}}</dd></div>{{end}}
+  {{if .Zones}}<div><dt>Zona</dt><dd>{{range $i, $z := .Zones}}{{if $i}} › {{end}}<a href="/?zone={{$z.ID}}">{{$z.Name}}</a>{{end}}</dd></div>{{end}}
   {{with .Measures}}
     {{with .Geology}}<div><dt>Geología</dt><dd>{{.}}</dd></div>{{end}}
     {{with .DepthM}}<div><dt>Profundidad</dt><dd>{{.}} m</dd></div>{{end}}

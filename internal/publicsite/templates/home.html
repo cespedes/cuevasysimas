@@ -1,34 +1,47 @@
 {{define "content"}}
-<h1>{{.SiteName}}</h1>
-<p class="lead">Catálogo abierto de cuevas, simas y otros lugares subterráneos: dónde están, qué son y en qué estado.</p>
+<div id="home" class="home">
+  <section class="panel" aria-label="Búsqueda y resultados">
+    <h1>{{.SiteName}}</h1>
+    <p class="lead">Mapa y catálogo abierto de cuevas, simas y otros lugares subterráneos.</p>
 
-<form class="search" method="get" action="/" role="search">
-  <label for="q">Buscar por nombre, tipo o zona</label>
-  <div class="search-row">
-    <input id="q" name="q" type="search" value="{{.Query}}" autocomplete="off">
-    <button type="submit">Buscar</button>
-  </div>
-</form>
+    <form class="search" method="get" action="/" role="search">
+      <label for="q">Buscar por nombre, tipo o zona</label>
+      <div class="search-row">
+        <input id="q" name="q" type="search" value="{{.Query}}" autocomplete="off">
+        <button type="submit">Buscar</button>
+      </div>
+    </form>
 
-{{if .Places}}
-<p class="count">{{if .Query}}{{len .Places}} de {{.Total}} lugares{{else}}{{.Total}} lugares{{end}}</p>
-<table class="places">
-  <caption class="visually-hidden">Lugares del catálogo</caption>
-  <thead><tr><th scope="col">Nombre</th><th scope="col">Tipo</th><th scope="col">Zona</th><th scope="col">Estado</th></tr></thead>
-  <tbody>
-  {{range .Places}}
-    <tr>
-      <th scope="row"><a href="{{.URL}}">{{.Name}}</a></th>
-      <td>{{.Type}}</td>
-      <td>{{.Where}}</td>
-      <td>{{if .State}}<span class="badge badge-{{.State}}">{{stateLabel .State}}</span>{{end}}</td>
-    </tr>
-  {{end}}
-  </tbody>
-</table>
-{{else if .Query}}
-<p>No hay ningún lugar que coincida con «{{.Query}}». <a href="/">Ver todos</a>.</p>
-{{else}}
-<p>Todavía no hay lugares publicados.</p>
-{{end}}
+    <p id="results-count" class="count" aria-live="polite"></p>
+    <ul id="results-list" class="results" hidden></ul>
+
+    <div id="results-fallback">
+    {{if .Places}}
+    <p class="count">{{if .Query}}{{len .Places}} de {{.Total}} lugares{{else}}{{.Total}} lugares{{end}}</p>
+    <ul class="results">
+      {{range .Places}}
+      <li class="result">
+        <a class="result-name" href="{{.URL}}">{{.Name}}</a>
+        <div class="result-meta">{{.Type}}{{if .Where}} · {{.Where}}{{end}}</div>
+        {{if .State}}<span class="badge badge-{{.State}}">{{stateLabel .State}}</span>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else if .Query}}
+    <p>No hay ningún lugar que coincida con «{{.Query}}». <a href="/">Ver todos</a>.</p>
+    {{else}}
+    <p>Todavía no hay lugares publicados.</p>
+    {{end}}
+    </div>
+
+    <ul class="legend" aria-label="Leyenda de los marcadores">
+      <li><span class="dot dot-open"></span> Abierta</li>
+      <li><span class="dot dot-permit_required"></span> Hace falta permiso</li>
+      <li><span class="dot dot-tourist"></span> Turística</li>
+      <li><span class="dot dot-closed"></span> Cerrada</li>
+      <li><span class="dot dot-none"></span> Sin estado</li>
+    </ul>
+  </section>
+  <div id="map" class="map" role="region" aria-label="Mapa de lugares"></div>
+</div>
 {{end}}

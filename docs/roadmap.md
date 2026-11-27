@@ -1,9 +1,83 @@
 # Roadmap
 
-What is not done yet, with the order it is expected in. What the board decided about opening the
-catalogue (the site, the domain, the first places, what the public sees, the legal notice,
-registration with a phone verified through Telegram) is in the repository of the intranet it comes
-from (`docs/roadmap.md`, "Decided by the board"); this page keeps what concerns this project.
+What is not done yet, with the order it is expected in. What the board of the club decided when the
+catalogue was opened (the site, the domain, the first places, the legal notice, registration with a
+phone verified through Telegram) is in the repository of the intranet it comes from
+(`docs/roadmap.md`, "Decided by the board"); this page keeps what concerns this project.
+
+## Where this is going
+
+«Cuevas y simas» is a complete web site, not only a catalogue for search engines and for
+integrators: a person goes in to read the details of one cave, to look for caves in an area, or to
+add what they know, and a good part of the page is a map where the places are seen. It is open like
+a wiki: in principle any registered person can see information and create and edit records. What
+changes that is **permissions**, which restrict who sees or changes each thing: for a person, for a
+group of people or for an organization.
+
+Decided:
+
+- **The club is one group among others and is not special.** Nothing in the code or the rules may
+  name it as the only one. Today it is the only one (`access.ClubGroup`, the audience `club`, a
+  visibility that is `club` or `public`): that is a starting point to be generalized, not a rule.
+- **Other organizations and clubs can do what the club does**: be a client (an issuer), keep their
+  own people, edit from their own application, and have groups and rules of their own.
+- **The members of the Katiuskas keep editing from the intranet.** The site is another way in, for
+  everybody, and the intranet does not stop being a client.
+- **Maps**: the tiles of OpenStreetMap, the IGN and Esri, as in the intranet, chosen on the map.
+- The site is built as it is: pages made on the server (what search engines read and what works
+  with no script), a script that adds the map and, later, editing; Go, PostgreSQL, HTML, CSS and
+  JS, no build step and no dependency but the ones that cannot be left out (Leaflet, copied).
+
+## The way there
+
+1. **A map on the home page** (done). The home page is the map with a list at its side that follows
+   what is in view, a search by name, type or zone, and a link from each zone of a place to the
+   places in it; a place page has a small map with its other points. The public API has the filters
+   the map needs (`q`, `zone`, `bbox`). It is read-only and needs no account. With no script the
+   pages still say everything. The pages that have a map run the site's own scripts and load tiles
+   (the content policy lists the three providers); the privacy policy says that those providers see
+   the address of whoever opens a map.
+2. **Accounts and sign-in of people of the site.** An account of its own (email and a phone verified
+   through Telegram, as the board asked), a sign-in that does not say whether an address is known,
+   a session that the catalogue keeps (the contract says today that it keeps none: that changes for
+   people who come in through the site, and not for a client's assertion), an account page (data,
+   deletion, export) and the limits against abuse. Whoever comes from an organization may *enter
+   with it*: its client sends them with a signed assertion that the site exchanges for a short
+   session, so that nobody has two accounts. The legal pages assume no registration: they are
+   revised here.
+3. **Editing in the site** by a registered person: create a place, change it, add points, files and
+   photos, with a **history of changes** per place (who, when, what), the way to revert one, limits
+   per person and a way to report. Nothing of the sort exists yet: every change is lost as it is
+   made. This is what makes an open wiki possible and has to come before the doors are opened.
+4. **Groups, organizations and permissions.** What a place says and who may see it or change it
+   generalized: the audience of each level is anybody, any registered person, a group, an
+   organization or a person, and so is who may edit (today any member edits, and `admin` and `board`
+   delete). The table of rules already treats `Group(name)` as an audience. Open: see below.
+5. **Working without a connection** in the field, where a cave has no coverage, as the intranet does
+   (the pages and the places that were seen, and changes that wait to be sent). The intranet's
+   service worker and outbox are the model.
+
+## Open questions
+
+- **Groups**: a group an organization asserts (its client says who belongs) and a group that is made
+  in the catalogue (somebody manages its members) are different things. Both probably have to exist.
+  A group named in an assertion must be namespaced by its issuer (`katiuskas-intranet/katiuskas`),
+  because two organizations may call theirs the same; today the claim is a bare name.
+- **Who may edit by default**: any registered person, with the history as the safeguard, or a
+  queue that somebody approves for what a person with no history proposes. Who answers for a place
+  that an organization closed and somebody else wants to change.
+- **What can be restricted** per place and per person: the three levels of visibility (the place,
+  where it is, what is said of it) are the ones the club asked for; whether editing needs its own
+  levels, and whether a restriction can be attached to a zone and not a single place.
+- **The terms of the tile providers** for a public site with its own traffic: the tiles of
+  OpenStreetMap ask for light use and have a policy for sites such as this one; the IGN's are free
+  with their credit; Esri's imagery has its own terms. If traffic grows, the tiles may have to come
+  from a provider with a plan or from a cache of our own.
+- **Many places on the map**: the home page loads the list that the viewer may see and clusters it
+  in the browser, which is right for thousands. Beyond that the map has to ask by box (`bbox` is
+  already there) and have the server group them.
+- **Phone**: whether it is mandatory, which bot verifies it, and when registration opens.
+- **Who answers for the site** (`PUBLIC_SITE_LEGAL_*`) and who governs and moderates the project.
 
 ## The cutover from the intranet
 
@@ -14,31 +88,11 @@ of truth: edition of places frozen for a short time, the data copied (`pg_dump -
 schema dropped from the intranet's database. Until then this repository is tried next to the
 intranet with a copy of the real data.
 
-## Public side
+## Smaller things
 
 - **Systems, files and points apart from the place** are not in the public routes or pages yet: they
   need their own redaction before they can be opened, one by one.
-- **Maps**: the pages link to OpenStreetMap and embed nothing. If a map is ever embedded, the terms
-  of the tile providers (IGN, Esri, OpenStreetMap) for a public site have to be settled first, and
-  the credits.
-- **The legal data** (`PUBLIC_SITE_LEGAL_*`): who answers for the site is still to be given, and the
-  standard legal notice and privacy policy revised by whoever answers; both assume no cookies and no
-  registration, and must be revised when registration opens.
 - **A checklist in testing**, with a copy of the real data, of what an anonymous reader can and
   cannot get, including the sources other than the page: the API, the sitemap, the files by id.
-
-## Registration of people outside the club
-
-People outside the club can register with an email and a phone verified through Telegram (other
-methods later, if they can be used). It needs a bot of the project's own, accounts of people with
-their own sessions (the accounts exist; the sign-in does not), a sign-in that does not say whether
-an address is known, the limits against abuse, an account page (data, deletion, export) and what a
-registered person sees that the anonymous does not. Open points: whether the phone is mandatory,
-which bot verifies it, and when registration opens.
-
-## Later
-
-Other groups and per-person rules (the rules are a table of audiences and parts, and `Group(name)`
-is already an audience), proposals from registered people into a queue that an admin approves, other
-clients of the catalogue, and the documentation of the OpenStreetMap integration revised for the
-project.
+- The documentation of the OpenStreetMap integration (`osm-integration.md`) revised for the
+  project, and other clients of the catalogue.

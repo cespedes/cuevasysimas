@@ -163,10 +163,13 @@ the limit of requests per address reads (120 a minute). Add the blocks of `deplo
 only its own host) to `/etc/caddy/Caddyfile` and `systemctl reload caddy`. DNS must point both names
 at the host. Only the paths of the site and `/api/v1/*` go to the server; the rest is 404.
 
-There are no scripts, no cookies and no maps of anybody's tiles on the pages, so no consent notice
-is needed; that has to be said again if one is added. The legal notice and the privacy policy are a
-standard template that assumes exactly that, and have to be revised by whoever answers for the
-site, and again when registration opens.
+The pages have no cookies, and the only scripts that run are the site's own (the maps). The maps
+load tiles from OpenStreetMap, the IGN and Esri, which therefore see the address of whoever opens
+one: the privacy policy says so, and the content policy that the server sends lets those three
+hosts through and nobody else (`tileHosts` in `internal/publicsite/site.go`; add a provider
+there and in `static/js/layers.js`, and in the policy text). The legal notice and the privacy policy
+are a standard template that has to be revised by whoever answers for the site, and again when
+registration opens.
 
 ## 8. The OpenStreetMap mirror (optional, production)
 

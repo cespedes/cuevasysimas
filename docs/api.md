@@ -251,9 +251,15 @@ valid bearer token is the person, who sees what their visibility allows (a membe
 more); an invalid one is 401, never the public answer.
 
 - **GET** `/public/places` — *Anybody*. The places that the viewer may know exist, by name. A place
-  whose level `place` is closed to them is not in it (see `PlaceVisibility`).
+  whose level `place` is closed to them is not in it (see `PlaceVisibility`). The site's map and
+  its search use the filters, which can be combined:
+  - query: `q` (words that all have to be found in the name, the other names, the zone or what it
+    is, ignoring case and accents; at most 200 characters), `zone` (a zone id: the places in it at
+    any level), `bbox` (`west,south,east,north` in degrees; `west` may be greater than `east` across
+    the antimeridian; a place whose location the viewer may not see has no coordinate, so a box never
+    finds it)
   - returns: 200 `[PublicPlaceListItem]`
-  - errors: 401 `unauthorized`; 429 `rate_limited`
+  - errors: 400 `invalid_filter`; 401 `unauthorized`; 429 `rate_limited`
 - **GET** `/public/places/{id}` — *Anybody*. One place as the viewer may see it. One that is closed
   to them and one that does not exist give the same 404.
   - returns: 200 `PublicPlace`

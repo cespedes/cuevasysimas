@@ -12,14 +12,23 @@
 {{if .Description}}<meta property="og:description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
 <meta property="og:type" content="website">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/site.css">
+{{if .Map}}
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/leaflet-markercluster/MarkerCluster.css">
+<link rel="stylesheet" href="/static/vendor/leaflet-markercluster/MarkerCluster.Default.css">
+<script src="/static/vendor/leaflet/leaflet.js" defer></script>
+<script src="/static/vendor/leaflet-markercluster/leaflet.markercluster.js" defer></script>
+<script type="module" src="/static/js/site-map.js"></script>
+{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="site-header">
-  <div class="wrap"><a class="brand" href="/">{{.SiteName}}</a></div>
+  <div class="bar"><a class="brand" href="/">{{.SiteName}}</a></div>
 </header>
-<main id="main" class="wrap">
+<main id="main"{{if not .Wide}} class="wrap"{{end}}>
 {{template "content" .}}
 </main>
 <footer class="site-footer">

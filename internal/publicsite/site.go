@@ -6,18 +6,25 @@
 // The site answers only the host of its own address (PUBLIC_SITE_URL, https://cuevasysimas.es): the
 // routes are registered for that host (the router ignores the port), so on the intranet's they do not
 // exist. With no address the
-// site is off. There is not a script on a page, nor a cookie, nor a map of tiles of anybody's: where a
-// place may show its coordinates it links to OpenStreetMap, which is not embedded.
+// site is off. The pages say everything with no script: the home page lists the places and a place page
+// says where it is. A script (static/js, with Leaflet copied into static/vendor) only adds the map of the
+// places and, on a place, a small one; it keeps nothing and there is no cookie. The maps ask for tiles from
+// OpenStreetMap, the IGN and Esri, which therefore see the address of whoever opens one (the privacy policy
+// says so).
 package publicsite
 
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +36,7 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/publicplaces"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html static
 var files embed.FS
 
 // SiteName is what the site is called.
@@ -100,22 +107,40 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// The router matches the host without its port, so a site on another port (a local one, for trying it)
 	// answers to the name alone.
 	host := h.base.Hostname()
-	mux.Handle("GET "+host+"/{$}", h.route(h.home))
-	mux.Handle("GET "+host+"/lugares/{slug}", h.route(h.place))
-	mux.Handle("GET "+host+"/sitemap.xml", h.route(h.sitemap))
-	mux.Handle("GET "+host+"/robots.txt", h.route(h.robots))
-	mux.Handle("GET "+host+"/aviso-legal", h.route(h.page("notice", "Aviso legal")))
-	mux.Handle("GET "+host+"/privacidad", h.route(h.page("privacy", "Política de privacidad")))
-	mux.Handle("GET "+host+"/static/site.css", h.route(h.stylesheet))
+	mux.Handle("GET "+host+"/{$}", h.route(h.home, true))
+	mux.Handle("GET "+host+"/lugares/{slug}", h.route(h.place, true))
+	mux.Handle("GET "+host+"/sitemap.xml", h.route(h.sitemap, false))
+	mux.Handle("GET "+host+"/robots.txt", h.route(h.robots, false))
+	mux.Handle("GET "+host+"/aviso-legal", h.route(h.page("notice", "Aviso legal"), false))
+	mux.Handle("GET "+host+"/privacidad", h.route(h.page("privacy", "Política de privacidad"), false))
+	mux.Handle("GET "+host+"/static/{path...}", h.route(h.static, false))
 }
 
-func (h *Handler) route(next http.HandlerFunc) http.Handler {
+// tileHosts are the servers the maps ask for tiles (OpenStreetMap, the IGN and Esri).
+const tileHosts = "https://tile.openstreetmap.org https://www.ign.es https://server.arcgisonline.com"
+
+const (
+	// A page with no map loads nothing from elsewhere and runs nothing.
+	plainPolicy = "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	// A page with a map runs the scripts of the site (nobody else's) and loads tiles, which are images; the
+	// script asks only the site itself for data.
+	mapPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: " + tileHosts +
+		"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
+
+// route wraps a handler with the limit of requests and the headers of every page; maps says whether the
+// page may run the script of the maps.
+func (h *Handler) route(next http.HandlerFunc, maps bool) http.Handler {
+	policy := plainPolicy
+	if maps {
+		policy = mapPolicy
+	}
 	return h.limiter.Limit(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
 		hd.Set("X-Content-Type-Options", "nosniff")
+		// The tiles of OpenStreetMap are only served to a request that says where it comes from.
 		hd.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		// Nothing runs on a page and nothing is loaded from elsewhere.
-		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		hd.Set("Content-Security-Policy", policy)
 		next(w, r)
 	})
 }
@@ -134,13 +159,19 @@ type page struct {
 	Legal   Legal
 	Year    int
 
+	// Map is set on a page that has a map: it loads Leaflet and the script of the maps, and Wide gives the
+	// page the whole width of the window.
+	Map  bool
+	Wide bool
+
 	// Home.
 	Query  string
 	Places []row
 	Total  int
 
-	// Place.
-	Place *publicplaces.Place
+	// Place. MapData is what the small map of the place needs, as JSON for the script.
+	Place   *publicplaces.Place
+	MapData string
 
 	// The legal pages.
 	LegalComplete bool
@@ -211,26 +242,21 @@ func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	terms := strings.Fields(areas.Normalize(query))
-	data := h.newPage(r, SiteName+": cuevas, simas y otros lugares", "Catálogo abierto de cuevas, simas y otros lugares subterráneos: dónde están, qué son y en qué estado.", "/")
+	filter := publicplaces.Filter{Query: query}
+	if z, err := strconv.ParseInt(r.URL.Query().Get("zone"), 10, 64); err == nil && z > 0 {
+		filter.Zone = z
+	}
+	data := h.newPage(r, SiteName+": cuevas, simas y otros lugares", "Mapa y catálogo abierto de cuevas, simas y otros lugares subterráneos: dónde están, qué son y en qué estado.", "/")
+	data.Map, data.Wide = true, true
 	data.Query = query
 	data.Total = len(list)
-	for _, it := range list {
-		haystack := areas.Normalize(it.Name + " " + strings.Join(it.AltNames, " ") + " " + it.Where + " " + typeLabel(it))
-		match := true
-		for _, term := range terms {
-			if !strings.Contains(haystack, term) {
-				match = false
-				break
-			}
-		}
-		if match {
-			data.Places = append(data.Places, row{Name: it.Name, Type: typeLabel(it), Where: it.Where, State: it.State, URL: placePath(it.ID, it.Name)})
-		}
+	for _, it := range filter.Apply(list) {
+		data.Places = append(data.Places, row{Name: it.Name, Type: typeLabel(it), Where: it.Where, State: it.State, URL: placePath(it.ID, it.Name)})
 	}
-	if query != "" {
+	if !filter.Empty() {
 		// A search is not a page to index.
 		data.NoIndex = true
+		data.Canonical = ""
 	}
 	h.render(w, http.StatusOK, "home", data)
 }
@@ -268,6 +294,10 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 	}
 	data := h.newPage(r, seen.Name, description, placePath(seen.ID, seen.Name))
 	data.Place = &seen
+	if seen.Coordinates != nil {
+		data.Map = true
+		data.MapData = mapData(seen)
+	}
 	h.render(w, http.StatusOK, "place", data)
 }
 
@@ -278,15 +308,56 @@ func (h *Handler) page(name, title string) http.HandlerFunc {
 	}
 }
 
-func (h *Handler) stylesheet(w http.ResponseWriter, r *http.Request) {
-	css, err := files.ReadFile("static/site.css")
+// mapData is what the small map of a place needs: where it is, its state and its other points, which are
+// there only if the viewer may see the location.
+func mapData(p publicplaces.Place) string {
+	type point struct {
+		Kind string  `json:"kind"`
+		Name string  `json:"name,omitempty"`
+		Lat  float64 `json:"lat"`
+		Lon  float64 `json:"lon"`
+	}
+	data := struct {
+		Name   string  `json:"name"`
+		State  string  `json:"state,omitempty"`
+		Lat    float64 `json:"lat"`
+		Lon    float64 `json:"lon"`
+		Points []point `json:"points"`
+	}{Name: p.Name, State: string(p.State), Lat: p.Coordinates.Lat, Lon: p.Coordinates.Lon, Points: []point{}}
+	if p.Location != nil {
+		for _, pt := range p.Location.Points {
+			name := ""
+			if pt.Name != nil {
+				name = *pt.Name
+			}
+			data.Points = append(data.Points, point{Kind: pt.Kind, Name: name, Lat: pt.Lat, Lon: pt.Lon})
+		}
+	}
+	b, _ := json.Marshal(data)
+	return string(b)
+}
+
+// static serves what is embedded in static/ (the stylesheet, the script of the maps and Leaflet), and
+// nothing else: a name that is not a file in it, or is a directory, is not found.
+func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
+	// Only a plain path below static/: a name with a ".." (however it was spelled in the address) is not
+	// one, or it could reach the templates.
+	rel := r.PathValue("path")
+	if !fs.ValidPath(rel) || rel == "." {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	name := "static/" + rel
+	body, err := fs.ReadFile(files, name)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	if kind := mime.TypeByExtension(path.Ext(name)); kind != "" {
+		w.Header().Set("Content-Type", kind)
+	}
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	_, _ = w.Write(css)
+	_, _ = w.Write(body)
 }
 
 func (h *Handler) robots(w http.ResponseWriter, r *http.Request) {

@@ -103,6 +103,24 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
+  # The scripts of the site have no build step, so these checks are all their safety net. Node is already
+  # on the runner; Biome is fetched at the version of biome.json's schema (bump both together). Leaflet,
+  # which is copied into static/vendor, is not ours to check.
+  frontend:
+    name: Frontend (syntax, lint, format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: node --check
+        run: |
+          for f in internal/publicsite/static/js/*.js; do
+            node --check "$f"
+          done
+
+      - name: biome ci
+        run: npx --yes @biomejs/biome@2.5.15 ci internal/publicsite/static/js
+
   openapi:
     name: Validate openapi.yaml
     runs-on: ubuntu-latest

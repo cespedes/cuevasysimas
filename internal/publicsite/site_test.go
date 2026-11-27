@@ -207,10 +207,30 @@ func TestPagesShowOnlyWhatIsPublic(t *testing.T) {
 	if !strings.Contains(body, "<strong>estrecha</strong>") || !strings.Contains(body, "<li>primera sala</li>") || !strings.Contains(body, "P10, P20") {
 		t.Errorf("an open content, formatted: %s", body)
 	}
-	for _, not := range []string{"created", "updated", "activity", "katiuskas", "visibility", "osm_", "<script"} {
+	for _, not := range []string{"created", "updated", "activity", "katiuskas", "visibility", "osm_"} {
 		if strings.Contains(strings.ToLower(body), not) {
 			t.Errorf("a page must not have %q", not)
 		}
+	}
+	if bad := foreignScripts(body); bad != "" {
+		t.Errorf("only the scripts of the site may run: %s", bad)
+	}
+}
+
+// foreignScripts is the first <script> of a page that is inline or comes from anywhere but the site's own
+// static directory, or "" if there is none.
+func foreignScripts(body string) string {
+	for rest := body; ; {
+		i := strings.Index(rest, "<script")
+		if i < 0 {
+			return ""
+		}
+		rest = rest[i:]
+		tag := rest[:strings.Index(rest, ">")+1]
+		if !strings.Contains(tag, ` src="/static/`) {
+			return tag
+		}
+		rest = rest[len(tag):]
 	}
 }
 
@@ -342,18 +362,103 @@ func TestHeadersAndStylesheet(t *testing.T) {
 		}
 	}
 	csp := rec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") || strings.Contains(csp, "unsafe") {
-		t.Errorf("a page runs no script: %q", csp)
+	// A page with a map runs the site's own scripts and loads tiles from the three providers, nothing else.
+	for _, want := range []string{"default-src 'none'", "script-src 'self'", "connect-src 'self'", "https://tile.openstreetmap.org", "https://www.ign.es", "https://server.arcgisonline.com"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("the policy of a page with a map lacks %q: %q", want, csp)
+		}
+	}
+	if strings.Contains(csp, "unsafe") || strings.Contains(csp, "*") {
+		t.Errorf("the policy is too open: %q", csp)
+	}
+	// A page with no map runs nothing and loads nothing from elsewhere.
+	plain := get(h, host, "/aviso-legal").Header().Get("Content-Security-Policy")
+	if strings.Contains(plain, "script-src") || strings.Contains(plain, "https://") || strings.Contains(plain, "connect-src") {
+		t.Errorf("a page with no map runs no script: %q", plain)
 	}
 	if !strings.Contains(rec.Body.String(), "<html lang=\"es\">") || !strings.Contains(rec.Body.String(), "OpenStreetMap") {
 		t.Error("the page is in Spanish and credits OpenStreetMap")
 	}
-	if strings.Contains(rec.Body.String(), "<script") || strings.Contains(strings.ToLower(rec.Header().Get("Set-Cookie")), "=") {
-		t.Error("no script and no cookie")
+	if bad := foreignScripts(rec.Body.String()); bad != "" || strings.Contains(strings.ToLower(rec.Header().Get("Set-Cookie")), "=") {
+		t.Errorf("no foreign script and no cookie: %q", bad)
 	}
 	css := get(h, host, "/static/site.css")
 	if css.Code != http.StatusOK || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") || !strings.Contains(css.Body.String(), "--accent") {
 		t.Errorf("the stylesheet: %d %q", css.Code, css.Header().Get("Content-Type"))
+	}
+}
+
+// What is embedded is served as it is, with its type, and nothing else is.
+func TestStaticFiles(t *testing.T) {
+	e := newEnv(t)
+	h := e.site(completeLegal, 0)
+	for path, kind := range map[string]string{
+		"/static/js/site-map.js":                                        "javascript",
+		"/static/js/layers.js":                                          "javascript",
+		"/static/vendor/leaflet/leaflet.js":                             "javascript",
+		"/static/vendor/leaflet/leaflet.css":                            "text/css",
+		"/static/vendor/leaflet/images/marker-icon.png":                 "image/png",
+		"/static/vendor/leaflet-markercluster/MarkerCluster.css":        "text/css",
+		"/static/vendor/leaflet-markercluster/leaflet.markercluster.js": "javascript",
+	} {
+		rec := get(h, host, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), kind) || rec.Body.Len() == 0 {
+			t.Errorf("%s: %d %q", path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if rec.Header().Get("Cache-Control") != "public, max-age=3600" {
+			t.Errorf("%s is kept an hour: %q", path, rec.Header().Get("Cache-Control"))
+		}
+	}
+	for _, path := range []string{"/static/", "/static/js", "/static/js/", "/static/vendor", "/static/nothing.js", "/static/../templates/home.html", "/static/%2e%2e/templates/home.html", "/static/js/../../site.go"} {
+		if rec := get(h, host, path); rec.Code == http.StatusOK {
+			t.Errorf("%s must not be served: %d", path, rec.Code)
+		}
+	}
+}
+
+// The home page is the map, and says the places without it; a place has a small map of its own only where
+// the viewer may know where it is.
+func TestMaps(t *testing.T) {
+	e := newEnv(t)
+	located := e.place("Cueva con \"mapa\" <b>", vis(public, public, public))
+	hidden := e.place("Cueva sin mapa", vis(public, club, club))
+	h := e.site(completeLegal, 0)
+
+	home := get(h, host, "/").Body.String()
+	for _, want := range []string{`id="map"`, `id="home"`, "/static/js/site-map.js", "/static/vendor/leaflet/leaflet.js", "Cueva sin mapa", `id="results-fallback"`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("the home page lacks %q", want)
+		}
+	}
+
+	// The address of a place says its name, which here has characters that are slugged away: ask by number
+	// and follow the redirect to the current one.
+	moved := get(h, host, "/lugares/"+itoa(located.ID))
+	page := get(h, host, moved.Header().Get("Location")).Body.String()
+	if !strings.Contains(page, `id="place-map"`) || !strings.Contains(page, "data-map=") || !strings.Contains(page, "/static/js/site-map.js") {
+		t.Fatalf("a place that is located has a map: %s", page)
+	}
+	// What the place says goes into the attribute escaped: it cannot close the attribute or the tag.
+	attr := page[strings.Index(page, `data-map="`)+len(`data-map="`):]
+	attr = attr[:strings.Index(attr, `"`)]
+	if strings.Contains(page, "<b>") || strings.Contains(attr, "<") || !strings.Contains(attr, `\u003cb\u003e`) {
+		t.Errorf("the name of the place is escaped in the page: %s", attr)
+	}
+	if !strings.Contains(page, "?zone=") {
+		t.Error("each zone of a place leads to the places in it")
+	}
+
+	other := get(h, host, placeAddress(hidden)).Body.String()
+	if strings.Contains(other, "place-map") || strings.Contains(other, "leaflet") || strings.Contains(other, "<script") {
+		t.Errorf("a place whose location is closed has no map, and loads nothing: %s", other)
+	}
+
+	// A zone is a filter of the page that has no script.
+	if rec := get(h, host, "/?zone=999999"); !strings.Contains(rec.Body.String(), "No hay ningún lugar") && strings.Contains(rec.Body.String(), "Cueva sin mapa") {
+		t.Error("a zone nobody is in leaves the list empty")
+	}
+	if rec := get(h, host, "/?zone=x"); rec.Code != http.StatusOK {
+		t.Errorf("a bad zone is ignored: %d", rec.Code)
 	}
 }
 

@@ -1211,6 +1211,29 @@ paths:
       security:
       - {}
       - bearerAuth: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        description: Words that all have to be found in the name, the other names, the zone or what the
+          place is, ignoring case and accents.
+        schema:
+          type: string
+          maxLength: 200
+      - name: zone
+        in: query
+        required: false
+        description: Only the places in that zone, at any level (a country, a province…).
+        schema:
+          type: integer
+      - name: bbox
+        in: query
+        required: false
+        description: 'Only the places whose main coordinate is in the box `west,south,east,north`, in
+          degrees. West may be greater than east for a box that crosses the antimeridian. A place whose
+          location the viewer may not see has no coordinate and is never in a box.'
+        schema:
+          type: string
       responses:
         '200':
           description: The places, by name
@@ -1220,6 +1243,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PublicPlaceListItem'
+        '400':
+          description: invalid_filter — q is too long, zone is not a zone id, or bbox is not four numbers in range.
         '401':
           description: unauthorized — a token that is not valid.
         '429':

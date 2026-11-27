@@ -17,6 +17,7 @@ body {
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--paper); padding: .5rem; z-index: 2; }
 .site-header { background: var(--band); }
+.bar { padding: 0 1rem; }
 .brand { display: inline-block; padding: .9rem 0; color: #fff; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
 main.wrap { padding-top: 1.5rem; padding-bottom: 2.5rem; }
 h1 { font-size: 1.8rem; line-height: 1.2; margin: .2rem 0 .5rem; }
@@ -57,4 +58,32 @@ tbody th { font-weight: 600; }
   table.places, table.places tbody, table.places tr, table.places th, table.places td { display: block; width: 100%; }
   table.places tr { padding: .6rem 0; border-bottom: 1px solid var(--line); }
   table.places th, table.places td { border: 0; padding: .1rem 0; }
+}
+
+/* The home page: the map takes the window, with the search and the results at its side. */
+.home { display: grid; grid-template-columns: 24rem 1fr; height: calc(100vh - 8.5rem); height: calc(100dvh - 8.5rem); min-height: 30rem; }
+.panel { overflow-y: auto; padding: 1rem; border-right: 1px solid var(--line); }
+.panel h1 { font-size: 1.4rem; }
+.panel .lead { font-size: 1rem; }
+.panel .search { margin: .8rem 0; }
+.map { min-height: 18rem; background: var(--soft); }
+.map.small { height: 18rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: .3rem; }
+.results { list-style: none; margin: 0; padding: 0; }
+.result { padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.result-name { font-weight: 600; }
+.result-meta { color: var(--muted); font-size: .9rem; }
+.result .badge { margin-top: .2rem; font-size: .8rem; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 1rem 0 0; padding: 0; font-size: .85rem; color: var(--muted); }
+.dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); vertical-align: -.1rem; background: #8a8f87; }
+.dot-open { background: #3f8a56; }
+.dot-permit_required { background: #d19a1f; }
+.dot-tourist { background: #3a76b5; }
+.dot-closed { background: #a1453d; }
+.popup-name { font-weight: 700; }
+.popup-type, .popup-where { color: var(--muted); font-size: .9rem; }
+@media (max-width: 52rem) {
+  /* On a phone the map goes first and the results below it. */
+  .home { display: flex; flex-direction: column-reverse; height: auto; }
+  .panel { border-right: 0; overflow: visible; }
+  .home .map { height: 55vh; height: 55dvh; min-height: 18rem; }
 }

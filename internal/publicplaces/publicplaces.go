@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cespedes/cuevasysimas/internal/access"
@@ -69,14 +70,43 @@ func cacheHeaders(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
 }
 
+// FilterOf reads the filter of a request: q, zone and bbox. It says what is wrong with one that is.
+func FilterOf(r *http.Request) (Filter, error) {
+	q := r.URL.Query()
+	f := Filter{Query: strings.TrimSpace(q.Get("q"))}
+	if len(f.Query) > 200 {
+		return f, errors.New("q is too long")
+	}
+	if z := q.Get("zone"); z != "" {
+		id, err := strconv.ParseInt(z, 10, 64)
+		if err != nil || id <= 0 {
+			return f, errors.New("zone must be a zone id")
+		}
+		f.Zone = id
+	}
+	if b := q.Get("bbox"); b != "" {
+		box, err := ParseBBox(b)
+		if err != nil {
+			return f, err
+		}
+		f.BBox = box
+	}
+	return f, nil
+}
+
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	filter, err := FilterOf(r)
+	if err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_filter", err.Error())
+		return
+	}
 	items, err := h.catalogue.ListPlaces(r.Context())
 	if err != nil {
 		httpapi.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list the places")
 		return
 	}
 	cacheHeaders(w, r)
-	httpapi.WriteJSON(w, http.StatusOK, ViewList(items, auth.ViewerFromContext(r.Context()), h.now()))
+	httpapi.WriteJSON(w, http.StatusOK, filter.Apply(ViewList(items, auth.ViewerFromContext(r.Context()), h.now())))
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

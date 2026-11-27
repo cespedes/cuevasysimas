@@ -10,8 +10,12 @@ client: the members of the club edit the places there, and this project keeps th
 everybody what each place's visibility allows. See [`docs/architecture.md`](docs/architecture.md)
 for how it fits together and [`docs/contract.md`](docs/contract.md) for how a client talks to it.
 
-- **A public site**, server-rendered, that search engines can read: the list of places, a page for
-  each, `sitemap.xml` and `robots.txt`, with no script, no cookie and no map of anybody's tiles.
+- **A public site** that search engines can read and that works with no script: the home page is a
+  map of the places with a search, a page for each place (with a small map), `sitemap.xml` and
+  `robots.txt`. The scripts are the site's own, there is no cookie, and the tiles come from
+  OpenStreetMap, the IGN and Esri. Where it is going (an open, wiki-like site with accounts,
+  editing and permissions for people, groups and organizations) is in
+  [`docs/roadmap.md`](docs/roadmap.md).
 - **A public API** (`/api/v1/public`), read-only, that says only what a visitor may know.
 - **An API for its clients** (`/api/v1/places`, `/systems`, `/areas`, `/osm`…), where a client
   proves who is acting with an assertion it signs (Ed25519), so that nothing is shared with it but a

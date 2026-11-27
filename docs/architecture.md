@@ -32,7 +32,13 @@ The catalogue is one Go server and one PostgreSQL database. It has three faces:
   is acting, and the middleware that turns it into a viewer.
 - **`internal/publicplaces`** and **`internal/publicsite`**: the public face. Every field they say
   is copied by name from a place that has already been redacted, so what is not copied is never
-  said.
+  said. The site is made of pages that the server writes (they say everything with no script, and
+  are what search engines read) and a script that adds the map to the home page and a small one to
+  each place: `static/js` (ES modules, no build step) and Leaflet, copied into `static/vendor`. The
+  scripts only ask the public API, and tiles come from OpenStreetMap, the IGN and Esri, which is
+  why a page with a map has its own, wider, content policy than one with none. What a place says
+  is only ever put into a page as text. The home page filters by `q`, `zone` and `bbox`
+  (`publicplaces.Filter`), the same in the pages and in the API.
 
 ## Principles
 
