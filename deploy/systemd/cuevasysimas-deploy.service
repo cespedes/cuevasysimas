@@ -1,0 +1,32 @@
+# Updates testing and production from the repository, once: each one only if what it should be running has
+# changed. It is started by cuevasysimas-deploy.timer every 15 minutes and, if a webhook receiver is set up,
+# by cuevasysimas-deploy.path whenever GitHub reports a push, so everything it prints is in this unit's
+# journal (journalctl -u cuevasysimas-deploy). See docs/deployment.md ("Pull-based deployment").
+#
+# It runs as the owner of the installations, not as root; the only privileged thing it does, restarting the
+# units of the servers, goes through sudo (the sudoers rule is in docs/deployment.md), which is why
+# NoNewPrivileges is not set.
+[Unit]
+Description=Cuevas y simas: update testing and production from the repository
+After=network-online.target postgresql.service
+Wants=network-online.target
+# Requests can come one after another (the path unit starts it again while a request is waiting): do not let
+# systemd's default limit of 5 starts in 10 seconds stop that.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=cuevasysimas
+Group=cuevasysimas
+# The request is taken before the run starts, so that one that arrives while it runs puts it back and the
+# path unit starts the unit again right after this run: none is lost, and several are one rerun.
+# (`-`: a missing file is not an error.)
+ExecStartPre=-/bin/rm -f /var/lib/cuevasysimas-deploy/queue/pending
+# A root-owned script (installed from scripts/deploy.sh), so that what the timer and the webhook make run is
+# not something the unprivileged user (or the code it builds) can change. The settings are in
+# /opt/cuevasysimas-deploy/deploy.env (see deploy/systemd/deploy.env.example).
+ExecStart=/opt/cuevasysimas-deploy/deploy.sh --config /opt/cuevasysimas-deploy/deploy.env
+# Building from scratch and migrating can take a while on a small machine.
+TimeoutStartSec=30min
+Nice=10
+PrivateTmp=true

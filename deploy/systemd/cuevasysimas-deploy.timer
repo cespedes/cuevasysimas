@@ -1,0 +1,13 @@
+# Looks for something new to deploy every 15 minutes. It is the safety net when a webhook is lost or there is
+# none, and the host was down. When there is nothing new, a run is a single `git ls-remote`.
+[Unit]
+Description=Cuevas y simas: look for updates of testing and production
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=15min
+AccuracySec=10s
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

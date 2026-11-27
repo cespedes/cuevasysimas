@@ -1,0 +1,13 @@
+# Starts cuevasysimas-deploy.service whenever the file `pending` exists. A webhook receiver (pushhook, for
+# example) creates it when GitHub reports a push; the service removes it as it starts. If a push arrives while
+# the service runs, the file exists again when it ends and systemd starts it once more, so requests are
+# queued (several are one rerun) and never lost. Without a receiver the timer alone still works.
+[Unit]
+Description=Cuevas y simas: a deployment has been requested
+
+[Path]
+PathExists=/var/lib/cuevasysimas-deploy/queue/pending
+Unit=cuevasysimas-deploy.service
+
+[Install]
+WantedBy=multi-user.target
