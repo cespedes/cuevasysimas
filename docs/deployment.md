@@ -1,51 +1,62 @@
 # Deployment
 
 The catalogue is one binary and one PostgreSQL database, on the machine that suits it (it need not
-be the one of any client). It is built from this repository, reads its settings from the
-environment, and is put behind a reverse proxy that does the HTTPS. This page uses
-`/opt/cuevasysimas` and the service user `cuevasysimas`; the files it mentions are in `deploy/`.
+be the one of any client), behind a reverse proxy that does the HTTPS. This page takes a host from
+nothing to **production** (`cuevasysimas.es`) and **testing** (`testing.cuevasysimas.es`) running,
+updated from GitHub by `scripts/deploy.sh`. Run the commands as root (or with `sudo`), from a
+checkout of this repository on the host, which is only used to copy files from `deploy/` and
+`scripts/`; the host builds what it runs by itself.
 
-## 1. PostgreSQL
+Everything that differs between the two environments:
 
-A database and a role of its own, owner of it (so that the migrations can create the schema):
+| | Production | Testing |
+|---|---|---|
+| Follows | the highest `MAJOR.MINOR.PATCH` tag | the tip of `main` |
+| Directory | `/opt/cuevasysimas` | `/opt/cuevasysimas-testing` |
+| Unit | `cuevasysimas.service` | `cuevasysimas-testing.service` |
+| Settings | `/opt/cuevasysimas/api.env` | `/opt/cuevasysimas-testing/api.env` |
+| Database | `cuevasysimas` | `cuevasysimas_testing` |
+| Port (`HTTP_ADDR`) | `127.0.0.1:64711` | `127.0.0.1:64713` |
+| Domain | `cuevasysimas.es` | `testing.cuevasysimas.es` |
+
+They are two separate databases and nothing is copied from one to the other: testing has its own
+data and its own registered clients. A host can have only one of them: skip what says the other.
+
+## 1. The host
+
+```sh
+apt install git curl postgresql caddy        # and Go, at least what go.mod asks for, on the PATH
+# osmium-tool too, only if the OpenStreetMap mirror will be loaded here (step 8)
+useradd --system --no-create-home --shell /usr/sbin/nologin cuevasysimas
+mkdir -p /opt/cuevasysimas/{bin,db,data} /opt/cuevasysimas-testing/{bin,db,data}
+chown -R cuevasysimas:cuevasysimas /opt/cuevasysimas /opt/cuevasysimas-testing
+```
+
+(`cuevasysimas` is the service user and also the owner that the deployment script runs as: it
+writes `bin/` and `db/` of each directory, and the server writes only `data/`.)
+
+## 2. The databases
+
+One role per database, owner of it (so that the migrations can create the schema):
 
 ```sh
 sudo -u postgres createuser cuevasysimas --pwprompt
 sudo -u postgres createdb cuevasysimas --owner cuevasysimas
+sudo -u postgres createuser cuevasysimas_testing --pwprompt
+sudo -u postgres createdb cuevasysimas_testing --owner cuevasysimas_testing
 ```
 
-## 2. Building
+## 3. The settings of each server
 
 ```sh
-make build      # bin/cuevasysimas, bin/issuer, bin/osmsync
+install -m 0640 -o root -g cuevasysimas deploy/systemd/api.env.example \
+  /opt/cuevasysimas/api.env
+install -m 0640 -o root -g cuevasysimas deploy/systemd/api.env.testing.example \
+  /opt/cuevasysimas-testing/api.env
 ```
 
-or `docker build .` for the image of the server. Copy the binaries to `/opt/cuevasysimas/bin`.
-
-## 3. Migrations and the first client
-
-The schema is applied with [goose](https://github.com/pressly/goose), a tool that is installed
-apart:
-
-```sh
-export DATABASE_URL='postgres://cuevasysimas:CHANGE-ME@127.0.0.1:5432/cuevasysimas?sslmode=disable'
-make migrate-up
-```
-
-Nobody can change anything until a client is registered. The client makes its key pair, keeps the
-private key and gives the public one (see `contract.md`):
-
-```sh
-bin/issuer keygen
-bin/issuer register -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <base64>
-```
-
-The server takes up a changed key within a minute.
-
-## 4. The service
-
-`deploy/systemd/api.env.example` is the file of settings (`/opt/cuevasysimas/api.env`, readable only
-by the service user) and `deploy/systemd/cuevasysimas.service` the unit:
+Edit each one: at least the password in `DATABASE_URL`. A systemd `EnvironmentFile` has no shell
+syntax and no quotes. The settings are:
 
 | Variable | Meaning |
 |---|---|
@@ -57,29 +68,121 @@ by the service user) and `deploy/systemd/cuevasysimas.service` the unit:
 | `NOMINATIM_URL` | the instance that proposes the zone of a coordinate; `off` turns it off |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_LOG_CHAT_ID` | the project's own bot and channel, for notices of changes and errors; leave out to send nothing |
 
+## 4. The units of the servers
+
 ```sh
-sudo systemctl enable --now cuevasysimas
+install -m 0644 deploy/systemd/cuevasysimas.service deploy/systemd/cuevasysimas-testing.service \
+  /etc/systemd/system/
+systemctl daemon-reload
 ```
 
-The server shuts down in an orderly way on SIGTERM (it waits up to 25 seconds for what it is doing).
+They are not started yet: there is no binary. The server shuts down in an orderly way on SIGTERM (it
+waits up to 25 seconds for what it is doing).
 
-## 5. The reverse proxy
+## 5. The deployment script
 
-`deploy/Caddyfile.example`. Caddy looks after the HTTPS and may keep what the server marks as public
-(`Cache-Control: public`); it must send the address of the visitor as `X-Forwarded-For`
-(`reverse_proxy` does), which is what the limit of requests per address reads (120 a minute). The
-site answers only the host of `PUBLIC_SITE_URL`. There are no scripts, no cookies and no maps of
-anybody's tiles on its pages, so no consent notice is needed; that has to be said again if one of
-them is added. The legal notice and the privacy policy are a standard template that assumes exactly
-that, and have to be revised by whoever answers for the site, and again when registration opens.
+It builds, migrates, installs and starts each server (steps 2 to 4 of the explanation below), so
+there is nothing to build or migrate by hand.
 
-## 6. The OpenStreetMap mirror
+```sh
+mkdir -p /opt/cuevasysimas-deploy /var/lib/cuevasysimas-deploy/queue
+chown -R cuevasysimas:cuevasysimas /var/lib/cuevasysimas-deploy
+
+# Root-owned copies, so that what the timer runs is not something the service user (or the code it
+# builds) can change. Install them again when these files change.
+install -m 0755 scripts/deploy.sh /opt/cuevasysimas-deploy/
+# deploy.sh sources the settings, so they and their directory are root's and the service user can
+# only read them (it refuses them otherwise). They hold no secrets. Check REPO_URL, the directories
+# and the units; delete the lines of an environment that this host does not have.
+install -m 0640 -g cuevasysimas deploy/systemd/deploy.env.example \
+  /opt/cuevasysimas-deploy/deploy.env
+install -m 0644 deploy/systemd/cuevasysimas-deploy.service \
+  deploy/systemd/cuevasysimas-deploy.timer deploy/systemd/cuevasysimas-deploy.path \
+  /etc/systemd/system/
+systemctl daemon-reload
+```
+
+The only privileged thing the script does is restart the units. A sudoers rule allows exactly that
+(`visudo -f /etc/sudoers.d/cuevasysimas-deploy`):
+
+```
+cuevasysimas ALL=(root) NOPASSWD: /usr/bin/systemctl restart cuevasysimas.service, \
+  /usr/bin/systemctl restart cuevasysimas-testing.service
+```
+
+## 6. First deployment
+
+```sh
+run() {
+  sudo -u cuevasysimas /opt/cuevasysimas-deploy/deploy.sh \
+    --config /opt/cuevasysimas-deploy/deploy.env "$@"
+}
+run --dry-run       # says what it would deploy to each environment
+run testing         # builds, migrates, installs and starts testing
+```
+
+Production follows a tag, and the repository has none until you make one:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0       # from your own checkout; the tagged commit must be in main
+run production
+```
+
+(If an environment already runs exactly what the repository says, `run --adopt <environment>`
+records that as deployed without deploying it.) Then make them start at boot and let the timer
+look for updates every 15 minutes:
+
+```sh
+systemctl enable cuevasysimas cuevasysimas-testing
+systemctl enable --now cuevasysimas-deploy.timer cuevasysimas-deploy.path
+curl -s http://127.0.0.1:64711/api/v1/health        # {"status":"ok","database":"ok"}
+curl -s http://127.0.0.1:64713/api/v1/health
+```
+
+## 7. The first client, and the reverse proxy
+
+Nobody can change anything until a client is registered. The client (the intranet) makes its key
+pair, keeps the private key and gives the public one (see `contract.md`). Register it in **each**
+database, with the key that belongs to that environment's intranet:
+
+```sh
+sudo -u cuevasysimas /opt/cuevasysimas/bin/issuer keygen        # prints a public and a private key
+sudo -u cuevasysimas env DATABASE_URL='<production url>' /opt/cuevasysimas/bin/issuer register \
+  -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <public key>
+# the same with the testing url and the testing intranet's key
+```
+
+The server takes up a changed key within a minute. The intranet then gets
+`CATALOGUE_URL=https://cuevasysimas.es` (testing: `https://testing.cuevasysimas.es`),
+`CATALOGUE_ISSUER=katiuskas-intranet` and `CATALOGUE_PRIVATE_KEY=<private key>` in its own settings.
+
+Caddy looks after the HTTPS and may keep what the server marks as public (`Cache-Control: public`);
+it must send the address of the visitor as `X-Forwarded-For` (`reverse_proxy` does), which is what
+the limit of requests per address reads (120 a minute). Add the blocks of `deploy/Caddyfile.example`
+(one per environment; the domain of each has to be its `PUBLIC_SITE_URL`, because the site answers
+only its own host) to `/etc/caddy/Caddyfile` and `systemctl reload caddy`. DNS must point both names
+at the host. Only the paths of the site and `/api/v1/*` go to the server; the rest is 404.
+
+There are no scripts, no cookies and no maps of anybody's tiles on the pages, so no consent notice
+is needed; that has to be said again if one is added. The legal notice and the privacy policy are a
+standard template that assumes exactly that, and have to be revised by whoever answers for the
+site, and again when registration opens.
+
+## 8. The OpenStreetMap mirror (optional, production)
 
 `deploy/systemd/cuevasysimas-osm-sync.service` and its timer load, once a week, the elements of
 OpenStreetMap that matter into the mirror (`cmd/osmsync`; it needs `osmium-tool`). Its settings are
 in `osm-sync.env.example`; see `osm-integration.md`.
 
-## Pull-based deployment
+```sh
+install -m 0640 -o root -g cuevasysimas deploy/systemd/osm-sync.env.example \
+  /opt/cuevasysimas/osm-sync.env                       # and edit DATABASE_URL
+install -m 0644 deploy/systemd/cuevasysimas-osm-sync.service \
+  deploy/systemd/cuevasysimas-osm-sync.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now cuevasysimas-osm-sync.timer
+```
+
+## How the deployment script works
 
 `scripts/deploy.sh` updates **testing** and **production** from this repository, on the host of the
 catalogue. Testing follows the tip of `main`; production follows the highest `MAJOR.MINOR.PATCH`
@@ -108,58 +211,6 @@ question. Otherwise, for each environment that needs it, testing first, it:
 A failure in one environment does not stop the other, and a commit that failed is not tried again
 for 15 minutes (`RETRY_AFTER`; a new commit or `--force` tries at once). A request that arrives
 while a run is going is remembered and makes it run once more, several making one.
-
-The settings (`deploy/systemd/deploy.env.example`) say which environments exist: one is configured
-when its `..._INSTALL_DIR` is set, so a host may have only production. Each environment has its own
-install directory, `api.env`, database, port (`HTTP_ADDR`) and unit, as production's do in the steps
-above; the units for testing are a copy of `cuevasysimas.service` with its own paths. A testing
-catalogue is a separate database: it is **not** a copy of production's, so register the clients'
-test keys there (`issuer register`) before pointing a testing intranet at it.
-
-**Setting it up** (once, as root; the units of the servers exist already):
-
-```sh
-sudo mkdir -p /opt/cuevasysimas-deploy /var/lib/cuevasysimas-deploy/queue
-sudo chown -R cuevasysimas:cuevasysimas /var/lib/cuevasysimas-deploy
-
-# Root-owned copies, so that what the timer runs is not something the service user (or the code it
-# builds) can change. Install them again when these files change.
-sudo install -m 0755 scripts/deploy.sh /opt/cuevasysimas-deploy/
-# deploy.sh sources the settings, so they and their directory are root's and the service user can
-# only read them (it refuses them otherwise). They hold no secrets.
-sudo install -m 0640 -g cuevasysimas deploy/systemd/deploy.env.example \
-  /opt/cuevasysimas-deploy/deploy.env
-sudo install -m 0644 deploy/systemd/cuevasysimas-deploy.service \
-  deploy/systemd/cuevasysimas-deploy.timer deploy/systemd/cuevasysimas-deploy.path \
-  /etc/systemd/system/
-sudo systemctl daemon-reload
-```
-
-The service user needs `git`, Go and `curl` on the `PATH` of the unit (the example sets it), and
-write access to each install directory (`bin/`, `db/`). The only privileged thing is restarting the
-units, which a sudoers rule allows and nothing else (`sudo visudo -f
-/etc/sudoers.d/cuevasysimas-deploy`):
-
-```
-cuevasysimas ALL=(root) NOPASSWD: /usr/bin/systemctl restart cuevasysimas.service, \
-  /usr/bin/systemctl restart cuevasysimas-testing.service
-```
-
-Before starting the timer, say what each environment runs now, so the first run does not deploy
-it again:
-
-```sh
-run() {
-  sudo -u cuevasysimas /opt/cuevasysimas-deploy/deploy.sh \
-    --config /opt/cuevasysimas-deploy/deploy.env "$@"
-}
-run --dry-run      # says what it would deploy to each environment
-run --adopt        # "they already run that" (or name one: run --adopt production)
-sudo systemctl enable --now cuevasysimas-deploy.timer cuevasysimas-deploy.path
-```
-
-`--adopt` records the repository's current answer as deployed: use it only if the environment really
-runs that. If one runs something else, skip it for that one and let the first run deploy it.
 
 **A webhook** is optional: with the timer alone an update arrives within 15 minutes. To make it
 immediate, a receiver that verifies GitHub's signature and only creates the file

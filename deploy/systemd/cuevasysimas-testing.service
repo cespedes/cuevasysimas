@@ -1,0 +1,26 @@
+# The TESTING catalogue of places: the same server as cuevasysimas.service, with a directory, a database, a
+# port and a domain of its own. It follows the tip of `main` (cuevasysimas-deploy). Its settings are in
+# /opt/cuevasysimas-testing/api.env (readable only by the service user: it has the database password); see
+# docs/deployment.md.
+[Unit]
+Description=Cuevas y simas: the catalogue of places (testing)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=cuevasysimas
+Group=cuevasysimas
+EnvironmentFile=/opt/cuevasysimas-testing/api.env
+ExecStart=/opt/cuevasysimas-testing/bin/cuevasysimas
+Restart=on-failure
+RestartSec=3
+# The server shuts down in an orderly way on SIGTERM, in at most 25 seconds.
+TimeoutStopSec=40
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/cuevasysimas-testing/data
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
