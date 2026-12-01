@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Registrarse</h1>
+<p class="lead">Para añadir y corregir información necesitas una cuenta. Sin contraseñas: compruebas tu teléfono con Telegram y tu correo con un enlace.</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<form class="form" method="post" action="/registro">
+  <label for="name">Nombre con el que aparecerás</label>
+  <input id="name" name="name" type="text" value="{{index .Form "name"}}" required minlength="2" maxlength="40" autocomplete="nickname">
+  <label for="email">Correo electrónico</label>
+  <input id="email" name="email" type="email" value="{{index .Form "email"}}" required maxlength="254" autocomplete="email">
+  <label for="phone">Teléfono (el de tu cuenta de Telegram)</label>
+  <input id="phone" name="phone" type="tel" value="{{index .Form "phone"}}" required maxlength="25" autocomplete="tel" inputmode="tel">
+  <p class="muted">Sin prefijo se entiende un teléfono de España. Tu correo y tu teléfono no se publican ni se enseñan a nadie: solo sirven para comprobar que eres tú y para que puedas entrar.</p>
+  <button type="submit">Continuar</button>
+</form>
+<p>¿Ya tienes cuenta? <a href="/entrar">Entrar</a>. Más en la <a href="/privacidad">política de privacidad</a>.</p>
+{{end}}

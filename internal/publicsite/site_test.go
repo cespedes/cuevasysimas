@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/cespedes/cuevasysimas/internal/accounts"
 	"github.com/cespedes/cuevasysimas/internal/places"
 	"github.com/cespedes/cuevasysimas/internal/publicsite"
@@ -23,6 +25,7 @@ var completeLegal = publicsite.Legal{Name: "Proyecto Cuevas y simas", Address: "
 
 type env struct {
 	t       *testing.T
+	tx      pgx.Tx
 	service *places.Service
 	by      int64
 	typeID  int64
@@ -39,7 +42,7 @@ func newEnv(t *testing.T) *env {
 	}
 	service := places.NewService(places.NewRepository(tx), storage, accounts.NewService(accounts.NewRepository(tx)))
 	user := testutil.NewPerson(t)
-	e := &env{t: t, service: service, by: testutil.CatalogueAccount(t, tx, user)}
+	e := &env{t: t, tx: tx, service: service, by: testutil.CatalogueAccount(t, tx, user)}
 	one := func(sql string) int64 {
 		var id int64
 		if err := tx.QueryRow(context.Background(), sql).Scan(&id); err != nil {

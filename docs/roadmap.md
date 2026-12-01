@@ -37,14 +37,19 @@ Decided:
    pages still say everything. The pages that have a map run the site's own scripts and load tiles
    (the content policy lists the three providers); the privacy policy says that those providers see
    the address of whoever opens a map.
-2. **Accounts and sign-in of people of the site.** An account of its own (email and a phone verified
-   through Telegram, as the board asked), a sign-in that does not say whether an address is known,
-   a session that the catalogue keeps (the contract says today that it keeps none: that changes for
-   people who come in through the site, and not for a client's assertion), an account page (data,
-   deletion, export) and the limits against abuse. Whoever comes from an organization may *enter
-   with it*: its client sends them with a signed assertion that the site exchanges for a short
-   session, so that nobody has two accounts. The legal pages assume no registration: they are
-   revised here.
+2. **Accounts and sign-in of people of the site** (done, but for entering with an organization). A
+   person registers with a name, an email and a **mandatory phone**, proves the phone by sharing
+   their own contact with a **Telegram bot of the project's own** (configurable:
+   `REGISTRATION_BOT_*`) and the email with a link; signing in is a link, with no passwords and a
+   sign-in that does not say whether an address is known; sessions are kept by the catalogue in a
+   cookie; the account page shows, downloads and deletes what is kept; forms are checked against
+   other sites and the ones that cost an email are limited per address. Whether new people may
+   register is a setting (`REGISTRATION_OPEN`), so the site can be tried in testing and opened
+   later; the privacy policy speaks of the accounts when there are any (`architecture.md`, "The
+   people of the site"). A registered person is in the group `registered`, which no rule uses yet:
+   they see what anybody sees until step 4. Still to do here: whoever comes from an organization may
+   *enter with it*, its client sending them with a signed assertion that the site exchanges for a
+   short session, so that nobody has two accounts.
 3. **Editing in the site** by a registered person: create a place, change it, add points, files and
    photos, with a **history of changes** per place (who, when, what), the way to revert one, limits
    per person and a way to report. Nothing of the sort exists yet: every change is lost as it is
@@ -76,8 +81,14 @@ Decided:
 - **Many places on the map**: the home page loads the list that the viewer may see and clusters it
   in the browser, which is right for thousands. Beyond that the map has to ask by box (`bbox` is
   already there) and have the server group them.
-- **Phone**: whether it is mandatory, which bot verifies it, and when registration opens.
+- **Names of people**: two people may have the same name, which is what is shown as the author of
+  a change. Whether names must be unique among the registered, and how to tell apart one that
+  impersonates somebody, depends on how editing (step 3) is shown.
+- **Other ways to prove a phone** than Telegram, for people who do not have it, which the board left
+  for later; and what to do with an account whose phone is lost (today: write to the project).
 - **Who answers for the site** (`PUBLIC_SITE_LEGAL_*`) and who governs and moderates the project.
+  The registration is not to be opened (`REGISTRATION_OPEN`) in production until that is given and
+  the privacy policy has been read by whoever answers.
 
 ## The cutover from the intranet
 

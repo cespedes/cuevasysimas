@@ -17,7 +17,10 @@ body {
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--paper); padding: .5rem; z-index: 2; }
 .site-header { background: var(--band); }
-.bar { padding: 0 1rem; }
+.bar { padding: 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.who { display: flex; align-items: center; gap: .9rem; font-size: .95rem; }
+.who a { color: #fff; }
+.who form { margin: 0; }
 .brand { display: inline-block; padding: .9rem 0; color: #fff; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
 main.wrap { padding-top: 1.5rem; padding-bottom: 2.5rem; }
 h1 { font-size: 1.8rem; line-height: 1.2; margin: .2rem 0 .5rem; }
@@ -87,3 +90,15 @@ tbody th { font-weight: 600; }
   .panel { border-right: 0; overflow: visible; }
   .home .map { height: 55vh; height: 55dvh; min-height: 18rem; }
 }
+
+/* Forms of the accounts. */
+.form { display: grid; gap: .45rem; max-width: 26rem; margin: 1rem 0; }
+.form label { font-weight: 600; margin-top: .5rem; }
+.form input { padding: .55rem .7rem; border: 1px solid #8f9aa5; border-radius: .3rem; font: inherit; min-width: 0; }
+.form button, .button, .who button, main button { padding: .55rem 1rem; border: 0; border-radius: .3rem; background: var(--accent); color: #fff; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+.form button { margin-top: .8rem; justify-self: start; }
+.form button.danger { background: #a1453d; }
+button.link { background: none; padding: 0; color: #fff; text-decoration: underline; border-radius: 0; }
+.error { background: #f9e3e1; border: 1px solid #e0a9a4; padding: .6rem .8rem; border-radius: .3rem; }
+.steps { padding-left: 1.2rem; }
+.steps li { margin: .7rem 0; }

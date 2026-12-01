@@ -32,6 +32,7 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/access"
 	"github.com/cespedes/cuevasysimas/internal/areas"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
+	"github.com/cespedes/cuevasysimas/internal/people"
 	"github.com/cespedes/cuevasysimas/internal/places"
 	"github.com/cespedes/cuevasysimas/internal/publicplaces"
 )
@@ -65,6 +66,12 @@ type Handler struct {
 	limiter   *httpapi.IPRateLimiter
 	pages     map[string]*template.Template
 	now       func() time.Time
+
+	// The accounts of the people of the site (accounts.go); nil people means the site has none.
+	people           People
+	registrationOpen bool
+	botUsername      string
+	signup, signin   *httpapi.IPRateLimiter
 }
 
 // NewHandler makes the site at the address given, such as https://cuevasysimas.es: with none the site is
@@ -89,7 +96,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
@@ -114,6 +121,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET "+host+"/aviso-legal", h.route(h.page("notice", "Aviso legal"), false))
 	mux.Handle("GET "+host+"/privacidad", h.route(h.page("privacy", "Política de privacidad"), false))
 	mux.Handle("GET "+host+"/static/{path...}", h.route(h.static, false))
+	h.registerAccountRoutes(mux, host)
 }
 
 // tileHosts are the servers the maps ask for tiles (OpenStreetMap, the IGN and Esri).
@@ -141,6 +149,11 @@ func (h *Handler) route(next http.HandlerFunc, maps bool) http.Handler {
 		// The tiles of OpenStreetMap are only served to a request that says where it comes from.
 		hd.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		hd.Set("Content-Security-Policy", policy)
+		if h.people != nil {
+			// What a page says in its header depends on the cookie of the session.
+			hd.Add("Vary", "Cookie")
+			r = h.withPerson(r)
+		}
 		next(w, r)
 	})
 }
@@ -175,6 +188,27 @@ type page struct {
 
 	// The legal pages.
 	LegalComplete bool
+
+	// The accounts. AccountsOn says that the site has them (the header offers to sign in), Person is who is
+	// signed in, if somebody is, and Private that the page is for whoever asked and no cache may keep it.
+	AccountsOn       bool
+	RegistrationOpen bool
+	Person           *people.Person
+	Private          bool
+	// Form is what an account page shows in its form, and Error what is wrong with it, in Spanish; Message and
+	// Details are the text of a page that only says something; Token is the secret a confirmation page sends
+	// back; BotLink is where the bot is opened.
+	Form    map[string]string
+	Error   string
+	Message string
+	Details []string
+	Token   string
+	BotLink string
+	Status  people.Status
+	// Action and Button are the form of a page that asks to confirm (the link of an email), and Refresh asks
+	// the browser to load the page again in a few seconds, for the one that waits for the phone.
+	Action, Button string
+	Refresh        bool
 }
 
 // row is a place of the list of the home page.
@@ -187,18 +221,27 @@ func (h *Handler) newPage(r *http.Request, title, description, path string) page
 	if !strings.HasPrefix(title, SiteName) {
 		title += " — " + SiteName
 	}
-	return page{
+	data := page{
 		SiteName: SiteName, Title: title, Description: description, Canonical: h.canonical(path),
 		NoIndex: !h.legal.Complete(), Legal: h.legal, LegalComplete: h.legal.Complete(), Year: h.now().Year(),
+		AccountsOn: h.people != nil, RegistrationOpen: h.registrationOpen,
 	}
+	if p, ok := personOf(r); ok {
+		data.Person = &p
+	}
+	return data
 }
 
 // render writes a page with the status given. Pages may be kept by a cache for a minute.
 func (h *Handler) render(w http.ResponseWriter, status int, name string, data page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if status == http.StatusOK {
+	switch {
+	case status == http.StatusOK && data.Person == nil && !data.Private:
 		w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
-	} else {
+	case data.Person != nil || data.Private:
+		// For whoever asked: no cache that is shared may keep it.
+		w.Header().Set("Cache-Control", "private, no-store")
+	default:
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	var b strings.Builder
@@ -368,7 +411,7 @@ func (h *Handler) robots(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
 		return
 	}
-	fmt.Fprintf(w, "User-agent: *\nDisallow: /api/\nSitemap: %s\n", h.canonical("/sitemap.xml"))
+	fmt.Fprintf(w, "User-agent: *\nDisallow: /api/\nDisallow: /registro\nDisallow: /entrar\nDisallow: /cuenta\nSitemap: %s\n", h.canonical("/sitemap.xml"))
 }
 
 func (h *Handler) sitemap(w http.ResponseWriter, r *http.Request) {

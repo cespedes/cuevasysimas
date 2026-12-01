@@ -15,6 +15,23 @@
   se registran de forma temporal la dirección IP y los datos técnicos de cada petición, para que el
   servicio funcione y para proteger su seguridad.
 </p>
+{{if .AccountsOn}}
+<h3>Si te registras</h3>
+<p>
+  Para tener una cuenta se guardan tu <strong>nombre</strong> (el que eliges, que es el que verán otras
+  personas junto a lo que aportes), tu <strong>correo electrónico</strong>, tu <strong>teléfono</strong> y el
+  identificador de tu <strong>cuenta de Telegram</strong>, que se obtiene al compartir tu contacto con nuestro bot.
+  El correo y el teléfono no se publican ni se enseñan a nadie: solo sirven para comprobar que eres tú, para
+  enviarte los enlaces con los que entras y para impedir cuentas duplicadas. También se guardan las sesiones abiertas
+  (su fecha y el navegador que usaste) y los enlaces de entrada que se te envían, hasta que caducan.
+</p>
+<p>
+  La base legal es tu consentimiento al registrarte y, para lo que aportes, el interés legítimo de mantener un
+  catálogo abierto. Los datos se conservan mientras tengas la cuenta. Puedes descargarlos y borrar tu cuenta cuando
+  quieras desde «Mi cuenta»: se borran tu correo, tu teléfono y tu cuenta de Telegram, y lo que hayas aportado
+  se conserva sin tu nombre. Telegram y tu proveedor de correo tratan los mensajes según sus propias políticas.
+</p>
+{{end}}
 
 <h2>Mapas</h2>
 <p>
@@ -27,7 +44,15 @@
 </p>
 
 <h2>Cookies</h2>
+{{if .AccountsOn}}
+<p>
+  Este sitio no usa cookies de publicidad ni de seguimiento. Solo, si entras con tu cuenta, usa una cookie técnica
+  (<code>cuevasysimas_session</code>) que mantiene tu sesión abierta: es imprescindible para el servicio y por eso
+  no necesita tu consentimiento. Se borra al salir.
+</p>
+{{else}}
 <p>Este sitio no usa cookies ni guarda datos en su navegador.</p>
+{{end}}
 
 <h2>Sus derechos</h2>
 <p>

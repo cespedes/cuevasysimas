@@ -67,6 +67,11 @@ syntax and no quotes. The settings are:
 | `PUBLIC_SITE_LEGAL_NAME`, `_ADDRESS`, `_EMAIL` | who answers for the site, for its legal pages; until the three are given the pages say it is pending and ask search engines to stay out |
 | `NOMINATIM_URL` | the instance that proposes the zone of a coordinate; `off` turns it off |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_LOG_CHAT_ID` | the project's own bot and channel, for notices of changes and errors; leave out to send nothing |
+| `REGISTRATION_BOT_TOKEN`, `REGISTRATION_BOT_USERNAME` | the bot that proves phones (see "Accounts" below), and its name without the `@`. Both or neither; with both (and `PUBLIC_SITE_URL`) the site has accounts |
+| `REGISTRATION_OPEN` | `true` lets new people register; the default, `false`, leaves sign-in for those who have an account and says registration is not open yet |
+| `PHONE_DEFAULT_COUNTRY` | the calling code of a phone typed with no prefix, `34` (Spain) by default |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | the mail server for the links of the registration and of signing in (port 587 with STARTTLS, or 465); with no host the emails are written to the log |
+| `TELEGRAM_API_URL` | another Bot API server than `https://api.telegram.org` (your own, or a fake to try the registration) |
 
 ## 4. The units of the servers
 
@@ -171,7 +176,32 @@ there and in `static/js/layers.js`, and in the policy text). The legal notice an
 are a standard template that has to be revised by whoever answers for the site, and again when
 registration opens.
 
-## 8. The OpenStreetMap mirror (optional, production)
+## 8. Accounts of the site (optional)
+
+The site has accounts, with sign-in and registration, when the registration bot is configured. Until
+then it is read only and has no «Entrar».
+
+1. **A bot of the project's own.** In Telegram, talk to `@BotFather`: `/newbot`, a name, and a
+   username that ends in `bot`. It gives a token. Do not reuse the bot of the notices, and do not
+   use one that another program polls: a bot can be polled by one process only. In BotFather,
+   `/setprivacy` does not matter (the bot is only written to in private), and `/setdescription` can
+   say what it is for.
+2. **Mail.** Fill `SMTP_*` (the links of the registration and of signing in go by email; without
+   them they only reach the log, which is for trying it out). `SMTP_FROM` should be an address of the
+   domain, with SPF and DKIM set up, or the links go to spam.
+3. **The settings** of the table above in `api.env`: `REGISTRATION_BOT_TOKEN`,
+   `REGISTRATION_BOT_USERNAME`, the `SMTP_*`, and `REGISTRATION_OPEN=false` for now. Restart.
+4. **Try it**: with the registration closed `/entrar` works and `/registro` says it is not open.
+   Set `REGISTRATION_OPEN=true` in testing, register with your own email and phone, and check the
+   whole way (the bot, the email, the account page, signing out and in, deleting the account).
+5. **Open it** in production when the legal data is complete and the privacy policy (which now
+   speaks of the accounts) has been read by whoever answers for the site: `REGISTRATION_OPEN=true`
+   and restart.
+
+A phone can have one account, and so can a Telegram account and an email. The bot runs inside the
+server, by long polling: it needs no address of its own, only to reach `api.telegram.org`.
+
+## 9. The OpenStreetMap mirror (optional, production)
 
 `deploy/systemd/cuevasysimas-osm-sync.service` and its timer load, once a week, the elements of
 OpenStreetMap that matter into the mirror (`cmd/osmsync`; it needs `osmium-tool`). Its settings are

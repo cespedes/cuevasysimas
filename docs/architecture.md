@@ -40,6 +40,36 @@ The catalogue is one Go server and one PostgreSQL database. It has three faces:
   is only ever put into a page as text. The home page filters by `q`, `zone` and `bbox`
   (`publicplaces.Filter`), the same in the pages and in the API.
 
+## The people of the site
+
+Anybody can register in the site (`internal/people`, `internal/registrationbot`, `internal/mailer`
+and the pages of `internal/publicsite`) when the registration bot is configured; whether *new*
+people may register is a setting (`REGISTRATION_OPEN`), so the site can be built, tried and opened
+afterwards. There are no passwords:
+
+1. The person gives a **name** (the one shown as the author of what they add), an **email** and a
+   **phone**, which is mandatory. The site does not say whether either already has an account.
+2. The page that follows links to the project's Telegram bot (its own, not the one of the
+   notices) with a token. The person opens it and shares **their own contact**. The bot accepts it
+   only if the contact is the sender's (the user of the contact is the user who wrote) and its phone
+   is the one that was typed.
+3. Then an **email** goes out with a link; opening it shows a button, and pressing it makes the
+   account (an account of the catalogue, with an identity of the issuer `cuevasysimas`) and the
+   session. The link only shows the button because mail programs open links, and that must not use
+   them up.
+4. To **sign in**: the email, and a link, single use and 15 minutes, goes to it (and to Telegram).
+   The answer is the same for an address that has no account.
+5. A **session** is an opaque token in the cookie `cuevasysimas_session` (`HttpOnly`, `Secure`,
+   `SameSite=Lax`), of which only the hash is kept. A page for a person is never kept by a shared
+   cache. Every form is checked to come from the site (`Origin`), and the ones that cost an email
+   have a limit per address.
+6. **My account** shows what is kept, downloads it, and deletes it: email, phone and Telegram
+   account go, and what the person made stays with no name.
+
+The viewer of a signed-in person is an assertion like any other: issuer `cuevasysimas`, their
+subject and name, and the group `registered`. The rules of visibility do not know that group yet,
+so a registered person sees what anybody sees until permissions are generalized (`roadmap.md`).
+
 ## Principles
 
 - **Closed by default.** Every place is for the club's group alone until somebody opens it, at a

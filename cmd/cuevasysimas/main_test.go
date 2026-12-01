@@ -236,3 +236,56 @@ func TestThePublicSiteAddress(t *testing.T) {
 		t.Errorf("a server with no site address has no site: %d", rec.Code)
 	}
 }
+
+// The accounts of the site are wired when the bot is configured, and only then: the registration bot runs
+// beside the server, the pages of the accounts exist, and an assertion that claims to come from the
+// catalogue's own issuer is refused whatever it says.
+func TestTheAccountsAreWiredWhenTheBotIsConfigured(t *testing.T) {
+	tx := testutil.NewTx(t)
+	cfg := config.Config{
+		PlaceFilesRoot: t.TempDir(), NominatimURL: "off", PublicSiteURL: "https://cuevasysimas.es",
+		RegistrationBotToken: "123:abc", RegistrationBotUsername: "cuevasysimas_bot", RegistrationOpen: true, PhoneDefaultCountry: "34",
+	}
+	a, err := buildApp(cfg, tx, healthy{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.workers) != 1 {
+		t.Fatalf("the registration bot is the one worker: %d", len(a.workers))
+	}
+	req := httptest.NewRequest(http.MethodGet, "https://cuevasysimas.es/registro", nil)
+	req.RemoteAddr = "192.0.2.1:1"
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Registrarse") {
+		t.Errorf("the registration page: %d", rec.Code)
+	}
+
+	// Without the bot there are no accounts and nothing runs beside the server.
+	cfg.RegistrationBotToken, cfg.RegistrationBotUsername, cfg.RegistrationOpen = "", "", false
+	a, err = buildApp(cfg, tx, healthy{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	if len(a.workers) != 0 || rec.Code != http.StatusNotFound {
+		t.Errorf("no bot, no accounts: %d workers, page %d", len(a.workers), rec.Code)
+	}
+}
+
+func TestAnAssertionOfTheCataloguesOwnIssuerIsRefused(t *testing.T) {
+	c := newClient(t, "")
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	token, err := assertion.Sign(priv, assertion.Claims{
+		Issuer: access.SiteIssuer, Subject: "whoever", Name: "Intruso", Groups: []string{access.ClubGroup, access.RegisteredGroup},
+		IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := c.do(http.MethodGet, "api.test", "/api/v1/places", token, nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("an assertion that says it comes from the site's own issuer: %d", rec.Code)
+	}
+}

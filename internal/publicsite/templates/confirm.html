@@ -1,0 +1,8 @@
+{{define "content"}}
+<h1>Hola, {{.Message}}</h1>
+<p class="lead">Un último paso.</p>
+<form class="form" method="post" action="{{.Action}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <button type="submit">{{.Button}}</button>
+</form>
+{{end}}

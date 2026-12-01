@@ -16,6 +16,10 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   OpenStreetMap, the IGN and Esri. Where it is going (an open, wiki-like site with accounts,
   editing and permissions for people, groups and organizations) is in
   [`docs/roadmap.md`](docs/roadmap.md).
+- **Accounts for people of the site**, with no passwords: a name, an email and a phone proved with a
+  Telegram bot of the project's own and a link; signing in with a link; an account page that
+  downloads and deletes what is kept. Off until the registration bot is configured, and
+  registration opens with a setting (`docs/deployment.md`, "Accounts of the site").
 - **A public API** (`/api/v1/public`), read-only, that says only what a visitor may know.
 - **An API for its clients** (`/api/v1/places`, `/systems`, `/areas`, `/osm`…), where a client
   proves who is acting with an assertion it signs (Ed25519), so that nothing is shared with it but a

@@ -1,0 +1,16 @@
+{{define "content"}}
+{{if .Status.PhoneVerified}}
+<h1>Mira tu correo</h1>
+<p class="lead">Teléfono comprobado, {{.Status.DisplayName}}.</p>
+<p>Te hemos enviado un correo a <strong>{{.Status.EmailHint}}</strong>. Abre el enlace que trae para terminar el registro. Si no llega, mira la carpeta de spam.</p>
+{{else}}
+<h1>Comprueba tu teléfono</h1>
+<p class="lead">Hola, {{.Status.DisplayName}}. Falta un paso.</p>
+<ol class="steps">
+  <li>Abre nuestro bot de Telegram: <a class="button" href="{{.BotLink}}" rel="noopener noreferrer">Abrir Telegram</a></li>
+  <li>Pulsa «Iniciar» y después «Compartir mi teléfono». Tiene que ser el teléfono que escribiste.</li>
+  <li>Vuelve aquí: esta página se actualiza sola, y te llegará un correo con un último enlace.</li>
+</ol>
+<p class="muted">Tu teléfono solo se usa para esta comprobación y para que puedas entrar. El enlace de esta página caduca en 24 horas.</p>
+{{end}}
+{{end}}

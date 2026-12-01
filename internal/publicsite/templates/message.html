@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<p class="lead">{{.Message}}</p>
+{{range .Details}}<p>{{.}}</p>{{end}}
+<p><a href="/">Volver al mapa</a></p>
+{{end}}

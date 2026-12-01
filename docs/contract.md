@@ -68,9 +68,16 @@ catalogue never deletes an account that made something.
 
 ## What the catalogue never does
 
-It never calls a client, never keeps a session, never asks a client whether a person exists, and has
-no table of the client's people. A client can stop being one by deleting its key: from then on its
-assertions are refused and what it made stays.
+It never calls a client, never keeps a session **for the people of a client**, never asks a client
+whether a person exists, and has no table of the client's people. A client can stop being one by
+deleting its key: from then on its assertions are refused and what it made stays.
+
+The people who register in the site itself are another matter: the catalogue is their issuer
+(`cuevasysimas`, with no key, so nobody can sign for it) and it does keep their sessions, in the
+cookie of the site, with the data that the registration asks (`architecture.md`, "The people of the
+site"). They are the group `registered`. A client that wants its people to come in through the
+site's own pages as themselves does not need accounts there: it is an issuer, and its people are
+the ones it vouches for.
 
 ## Routes
 

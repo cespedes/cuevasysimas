@@ -6,6 +6,7 @@
 <title>{{.Title}}</title>
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .NoIndex}}<meta name="robots" content="noindex">{{end}}
+{{if .Refresh}}<meta http-equiv="refresh" content="10">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 <meta property="og:site_name" content="{{.SiteName}}">
 <meta property="og:title" content="{{.Title}}">
@@ -26,7 +27,19 @@
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="site-header">
-  <div class="bar"><a class="brand" href="/">{{.SiteName}}</a></div>
+  <div class="bar">
+    <a class="brand" href="/">{{.SiteName}}</a>
+    {{if .AccountsOn}}
+    <nav class="who" aria-label="Cuenta">
+      {{if .Person}}
+      <a href="/cuenta">{{.Person.DisplayName}}</a>
+      <form method="post" action="/salir"><button type="submit" class="link">Salir</button></form>
+      {{else}}
+      <a href="/entrar">Entrar</a>{{if .RegistrationOpen}} <a href="/registro">Registrarse</a>{{end}}
+      {{end}}
+    </nav>
+    {{end}}
+  </div>
 </header>
 <main id="main"{{if not .Wide}} class="wrap"{{end}}>
 {{template "content" .}}

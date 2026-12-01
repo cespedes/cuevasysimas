@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,12 +20,15 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/auth"
 	"github.com/cespedes/cuevasysimas/internal/config"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
+	"github.com/cespedes/cuevasysimas/internal/mailer"
 	"github.com/cespedes/cuevasysimas/internal/osmmirror"
+	"github.com/cespedes/cuevasysimas/internal/people"
 	"github.com/cespedes/cuevasysimas/internal/places"
 	"github.com/cespedes/cuevasysimas/internal/platform/db"
 	"github.com/cespedes/cuevasysimas/internal/platform/logging"
 	"github.com/cespedes/cuevasysimas/internal/publicplaces"
 	"github.com/cespedes/cuevasysimas/internal/publicsite"
+	"github.com/cespedes/cuevasysimas/internal/registrationbot"
 	"github.com/cespedes/cuevasysimas/internal/telegram"
 )
 
@@ -54,16 +59,27 @@ func main() {
 	}
 	defer pool.Close()
 
-	router, err := buildRouter(cfg, pool, pool, telegramSender)
+	app, err := buildApp(cfg, pool, pool, telegramSender)
 	if err != nil {
 		os.Exit(1)
 	}
+	// What runs beside the server: the registration bot, which asks Telegram for news until the context ends.
+	var workers sync.WaitGroup
+	for _, run := range app.workers {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			run(ctx)
+		}()
+	}
 
 	slog.Info("starting server", "addr", cfg.HTTPAddr)
-	server := &http.Server{Addr: cfg.HTTPAddr, Handler: router}
+	server := &http.Server{Addr: cfg.HTTPAddr, Handler: app.router}
 	if err := serve(ctx, server, shutdownTimeout, func(ctx context.Context) {
-		// What the requests that were still going on started in the background.
+		// What the requests that were still going on started in the background, and the workers, which stop
+		// with the context.
 		waitWithin(ctx, httpapi.WaitBackground)
+		waitWithin(ctx, workers.Wait)
 	}); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
@@ -117,9 +133,24 @@ type pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// buildRouter wires every package's repository, service and handler together into the top-level HTTP handler
-// this process serves, so that a test can build the same composition root against a real database.
+// app is what the composition root makes: the handler of the server, and what has to run beside it.
+type app struct {
+	router  http.Handler
+	workers []func(ctx context.Context)
+}
+
+// buildRouter is the handler of the server, for the tests that do not need the workers.
 func buildRouter(cfg config.Config, repoPool db.PGX, health pinger, notifier httpapi.MutationNotifier) (http.Handler, error) {
+	a, err := buildApp(cfg, repoPool, health, notifier)
+	if err != nil {
+		return nil, err
+	}
+	return a.router, nil
+}
+
+// buildApp wires every package's repository, service and handler together into the top-level HTTP handler
+// this process serves, so that a test can build the same composition root against a real database.
+func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpapi.MutationNotifier) (*app, error) {
 	accountsService := accounts.NewService(accounts.NewRepository(repoPool))
 	// The clients prove who is acting with an assertion that they sign: the key of each is in the table of
 	// issuers.
@@ -146,12 +177,40 @@ func buildRouter(cfg config.Config, repoPool db.PGX, health pinger, notifier htt
 		return nil, err
 	}
 
-	return httpapi.NewRouter(httpapi.Routes{
+	var workers []func(ctx context.Context)
+	if cfg.AccountsOn() {
+		// The people of the site: registering through the bot and the email, and signing in with a link.
+		mail, err := mailer.New(mailer.Config{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom,
+		})
+		if err != nil {
+			slog.Error("set up the mailer", "error", err)
+			return nil, err
+		}
+		if !mail.Configured() {
+			slog.Warn("no SMTP_HOST: the links to confirm an email and to sign in are written to the log")
+		}
+		bot := telegram.NewBot(cfg.RegistrationBotToken)
+		if cfg.TelegramAPIURL != "" {
+			bot.WithBaseURL(strings.TrimRight(cfg.TelegramAPIURL, "/"))
+		}
+		peopleService := people.NewService(repoPool, people.Config{SiteURL: cfg.PublicSiteURL, DefaultCountry: cfg.PhoneDefaultCountry}, mail, bot)
+		if _, err := publicSite.WithAccounts(peopleService, publicsite.AccountsOptions{
+			BotUsername: cfg.RegistrationBotUsername, RegistrationOpen: cfg.RegistrationOpen,
+		}); err != nil {
+			slog.Error("set up the accounts of the site", "error", err)
+			return nil, err
+		}
+		workers = append(workers, registrationbot.New(bot, peopleService, cfg.PublicSiteURL).Run)
+	}
+
+	router := httpapi.NewRouter(httpapi.Routes{
 		Health:       httpapi.NewHealthHandler(health),
 		Places:       places.NewHandler(placesService, authenticator, notifier),
 		Areas:        areas.NewHandler(areasService, authenticator, notifier),
 		OSM:          osmmirror.NewHandler(osmmirror.NewService(osmmirror.NewRepository(repoPool)), authenticator),
 		PublicPlaces: publicplaces.NewHandler(placesService, authenticator, cfg.PublicRateLimit, cfg.PublicRateWindow),
 		PublicSite:   publicSite,
-	}), nil
+	})
+	return &app{router: router, workers: workers}, nil
 }

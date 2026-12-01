@@ -1,0 +1,15 @@
+{{define "content"}}
+{{with .Person}}
+<h1>Mi cuenta</h1>
+<dl class="details">
+  <div><dt>Nombre</dt><dd>{{.DisplayName}}</dd></div>
+  <div><dt>Correo</dt><dd>{{.Email}}</dd></div>
+  <div><dt>Teléfono</dt><dd>+{{.Phone}}</dd></div>
+  <div><dt>Registrado</dt><dd>{{.CreatedAt.Format "02/01/2006"}}</dd></div>
+</dl>
+<p class="muted">Tu correo y tu teléfono solo los ves tú.</p>
+<h2>Tus datos</h2>
+<p><a href="/cuenta/datos.json">Descargar mis datos</a> · <a href="/cuenta/borrar">Borrar mi cuenta</a></p>
+<form method="post" action="/salir"><button type="submit">Salir</button></form>
+{{end}}
+{{end}}
