@@ -67,14 +67,47 @@ afterwards. There are no passwords:
    account go, and what the person made stays with no name.
 
 The viewer of a signed-in person is an assertion like any other: issuer `cuevasysimas`, their
-subject and name, and the group `registered`. The rules of visibility do not know that group yet,
-so a registered person sees what anybody sees until permissions are generalized (`roadmap.md`).
+subject and name, and **no group**, which is what *registered* means to the rules of visibility
+(`access.KindRegistered`): somebody with an account that belongs to nothing.
+
+## Editing in the site
+
+Anybody who is signed in can add and correct places (`internal/publicsite/editing.go`, forms that
+work with no script), as far as the place says:
+
+- **What a place says** (`places.Visibility`): three levels of who *sees* (the place, where it is,
+  what is said of it), each `club`, `registered` or `public`, and who *edits* (`club` or
+  `registered`). The club's members may always do everything. A person may change a part if a rule
+  says they may write it **and** they may see it: the form shows only those parts, and what a
+  person may not change stays as it is whatever is sent (`places.Service.Edit`). A place made in
+  the site starts public, with where it is for the registered, and editable by them
+  (`places.OpenVisibility`: a cave that anybody could find is a cave that anybody could harm); one
+  made by the club's intranet starts closed, as before. An admin changes it.
+- **History**: every change leaves a revision with who made it, when, a note and the whole state
+  after it, kept by the database (`database.md`), whoever makes it. Nothing is deleted: a restore
+  is a new revision that says which it restored, so the vandal and whoever undid it are both in
+  the history. The history is open to the registered, and shows the members of the club by the
+  client that vouches for them (`Club Katiuskas intranet`), not by name, which only the club sees.
+- **Two people editing at once**: the form carries the number of the last revision it saw; if the
+  place has changed when it is sent, nothing is written and the person is told, with what they typed
+  kept and the new revision in the form, so that saving again is deciding to overwrite.
+- **Limits** (for the people of the site, not the club): 30 changes an hour and 10 new places a
+  day; texts of at most 30000 characters; 30 other points; 10 reports a day. Writes are checked to
+  come from the site and limited per address.
+- **Reports**: a registered person can report a place; the notice goes to the project's channel
+  of Telegram, like every change.
+- **Not yet**: photos and files (their bytes are not in the history), systems, the visibility, and
+  moderation tools beyond restoring (`roadmap.md`).
+
+The map of the home page asks for its data to `/lugares.json`, which says to a signed-in person what
+they may see (the public API knows no cookie).
 
 ## Principles
 
-- **Closed by default.** Every place is for the club's group alone until somebody opens it, at a
-  level of its own. A place that is closed does not exist for whoever may not see it: no data, no
-  count, a 404.
+- **Closed by default.** A place made through the clients' API is for the club's group alone until
+  somebody opens it, at a level of its own. A place that is closed does not exist for whoever may
+  not see it: no data, no count, a 404. (What is made in the site starts open, as a wiki: see
+  "Editing in the site".)
 - **The catalogue never asks the clients.** A person is proved by a signature that can be checked
   alone; it keeps no session and calls nobody. A client keeps the ids of what it uses and asks the
   names (`GET /places/refs`).

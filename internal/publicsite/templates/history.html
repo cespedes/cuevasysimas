@@ -1,0 +1,33 @@
+{{define "content"}}
+<nav class="crumbs" aria-label="Migas"><a href="{{.HistoryLink}}">Volver al lugar</a></nav>
+<h1>Historial de «{{.HistoryPlace}}»</h1>
+<p class="muted">Cada cambio queda guardado: nada se borra. Si algo está mal, restaura una versión anterior.</p>
+<ol class="history">
+{{range .History}}
+  <li>
+    <div class="rev-head">
+      <strong>Versión {{.Number}}</strong> · {{.When}} · {{.Author}}
+      {{if eq .Kind "create"}}<span class="badge">creó el lugar</span>{{end}}
+      {{if eq .Kind "baseline"}}<span class="badge">estado al empezar el historial</span>{{end}}
+      {{if eq .Kind "revert"}}<span class="badge">restauró la versión {{.Reverts}}</span>{{end}}
+    </div>
+    {{if .Summary}}<p class="summary">«{{.Summary}}»</p>{{end}}
+    {{if .Changes}}
+    <dl class="changes">
+      {{range .Changes}}
+      <div><dt>{{.Label}}</dt>
+        <dd>{{if .Old}}<del>{{.Old}}</del>{{end}}{{if and .Old .New}} → {{end}}{{if .New}}<ins>{{.New}}</ins>{{end}}</dd></div>
+      {{end}}
+    </dl>
+    {{end}}
+    {{if .CanRestore}}
+    <form class="restore" method="post" action="{{$.HistoryLink}}/restaurar">
+      <input type="hidden" name="number" value="{{.Number}}">
+      <input type="hidden" name="base" value="{{$.Base}}">
+      <button type="submit" class="secondary">Restaurar esta versión</button>
+    </form>
+    {{end}}
+  </li>
+{{end}}
+</ol>
+{{end}}

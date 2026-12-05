@@ -179,16 +179,17 @@ known, in metres above sea level.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `place_in_use`
 - **PUT** `/places/{id}/settings/visibility` — *Admin or board*. Says how open the place is: the
-  three levels and the lock, all at once (the path is not `/places/{id}/visibility`, which would
-  clash with `/places/types/{id}` in the router). A place is `club` at every level until somebody
-  opens it. It is a change of the place like any other (`updated_by`, `updated_at`) and it is
-  announced.
-  - body: `place*`, `location*`, `content*` (each `club` or `public`) and `protected*` (a boolean):
-    see `PlaceVisibility`
+  three levels, who edits it and the lock, all at once (the path is not `/places/{id}/visibility`,
+  which would clash with `/places/types/{id}` in the router). A place is `club` at every level, and
+  edited by the club, until somebody opens it. It is a change of the place like any other
+  (`updated_by`, `updated_at`, a revision of its history) and it is announced.
+  - body: `place*`, `location*`, `content*` (each `club`, `registered` or `public`), `edit` (`club`
+    or `registered`; the club if left out) and `protected*` (a boolean): see `PlaceVisibility`
   - returns: 200 `Place`
-  - errors: 400 `invalid_id`, `invalid_body`, `invalid_place_visibility` (a level that is neither),
-    `visibility_too_open` (the location or the content more open than the place), `place_protected`
-    (something public on a protected place); 403 `forbidden`; 404 `not_found`
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_place_visibility` (a level or an editor that
+    is not one of those), `visibility_too_open` (the location, the content or the editor more open
+    than the place), `place_protected` (something open to anybody but the club on a protected
+    place); 403 `forbidden`; 404 `not_found`
 - **PUT** `/places/{id}/links/osm` — *Any person in a group*. Says which element of the
   OpenStreetMap mirror the place is, instead of the one it was, if any: nothing else of the place
   changes (but `updated_by` and `updated_at`). The element stops being a candidate on the map. (The
@@ -558,21 +559,25 @@ zones below one.
 
 ### `PlaceVisibility`
 
-How open a place is, in three levels, each `club` (the members of the group `katiuskas` alone) or
-`public`:
+How open a place is, in three levels, each `club` (the members of the group `katiuskas` alone),
+`registered` (anybody with an account, which a member of the club has too) or `public` (anybody),
+from the most closed, and who edits it:
 
 | Field | Type |
 |---|---|
-| `place` | `club`/`public`: the place itself, with its name, type, state, zone and measures |
-| `location` | `club`/`public`: the main coordinate, the other points and how to get there |
-| `content` | `club`/`public`: the description, the technical sheet and the files |
-| `protected` | boolean: locks the place closed, nothing of it may be public |
+| `place` | `club`/`registered`/`public`: the place itself, with its name, type, state, zone and measures |
+| `location` | the same: the main coordinate, the other points and how to get there |
+| `content` | the same: the description, the technical sheet and the files |
+| `edit` | `club`/`registered`: who may change the place. The members of the club always may |
+| `protected` | boolean: locks the place closed, nothing of it may be open to anybody but the club |
 
 Where `place` is closed, whoever may not see it does not know it exists: it is not in the lists and
-reading it is a 404. `location` and `content` cannot be more open than `place`; a protected place
-has all three at `club`. Who wrote it is never public. A person of the group `katiuskas` sees every
-part, so for them `withheld` is never there; the parts are `place`, `measures`, `coordinates`,
-`points`, `access`, `sheet`, `files` and `authors`.
+reading it is a 404. `location`, `content` and `edit` cannot be more open than `place` (whoever
+cannot see a place cannot change it); a protected place has all four at `club`. Who wrote it is
+never public. A person of the group `katiuskas` sees every part, so for them `withheld` is never
+there; the parts are `place`, `measures`, `coordinates`, `points`, `access`, `sheet`, `files` and
+`authors`. A place made in the site starts with `place` and `content` `public`, `location`
+`registered` and `edit` `registered`; one made through this API, `club` everywhere.
 
 ### `Place`
 

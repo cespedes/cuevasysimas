@@ -260,6 +260,16 @@ func TestTheAccountsAreWiredWhenTheBotIsConfigured(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Registrarse") {
 		t.Errorf("the registration page: %d", rec.Code)
 	}
+	// Editing comes with the accounts: signed out, the page to add a place asks to sign in.
+	req = httptest.NewRequest(http.MethodGet, "https://cuevasysimas.es/lugares/nuevo", nil)
+	req.RemoteAddr = "192.0.2.1:1"
+	rec = httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/entrar" {
+		t.Errorf("adding a place signed out: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	req = httptest.NewRequest(http.MethodGet, "https://cuevasysimas.es/registro", nil)
+	req.RemoteAddr = "192.0.2.1:1"
 
 	// Without the bot there are no accounts and nothing runs beside the server.
 	cfg.RegistrationBotToken, cfg.RegistrationBotUsername, cfg.RegistrationOpen = "", "", false
@@ -278,7 +288,7 @@ func TestAnAssertionOfTheCataloguesOwnIssuerIsRefused(t *testing.T) {
 	c := newClient(t, "")
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	token, err := assertion.Sign(priv, assertion.Claims{
-		Issuer: access.SiteIssuer, Subject: "whoever", Name: "Intruso", Groups: []string{access.ClubGroup, access.RegisteredGroup},
+		Issuer: access.SiteIssuer, Subject: "whoever", Name: "Intruso", Groups: []string{access.ClubGroup},
 		IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix(),
 	})
 	if err != nil {

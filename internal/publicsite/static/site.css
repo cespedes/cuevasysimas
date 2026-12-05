@@ -102,3 +102,37 @@ button.link { background: none; padding: 0; color: #fff; text-decoration: underl
 .error { background: #f9e3e1; border: 1px solid #e0a9a4; padding: .6rem .8rem; border-radius: .3rem; }
 .steps { padding-left: 1.2rem; }
 .steps li { margin: .7rem 0; }
+
+/* Editing places. */
+.place-form fieldset { border: 1px solid var(--line); border-radius: .4rem; margin: 1rem 0; padding: .6rem 1rem 1rem; }
+.place-form legend { font-weight: 700; padding: 0 .4rem; }
+.place-form label { display: block; font-weight: 600; margin: .7rem 0 .25rem; }
+.place-form input[type=text], .place-form input[type=search], .place-form select, .place-form textarea { width: 100%; padding: .5rem .6rem; border: 1px solid #8f9aa5; border-radius: .3rem; font: inherit; min-width: 0; }
+.place-form textarea { resize: vertical; }
+.place-form .muted { font-weight: 400; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .3rem 1rem; }
+.inline { display: flex; gap: .5rem; }
+.zone-options { margin: .5rem 0; display: grid; gap: .2rem; }
+.zone-options .choice { font-weight: 400; margin: 0; }
+.point { display: grid; grid-template-columns: 9rem 1fr 7rem 7rem 5rem 1fr auto; gap: .4rem; margin: .4rem 0; align-items: center; }
+.point .remove { margin: 0; font-weight: 400; white-space: nowrap; }
+.actions { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+.place-actions { margin-top: 1.5rem; }
+button.secondary, a.button.secondary { background: var(--soft); color: var(--ink); border: 1px solid #b8b2a8; }
+.flash { background: #e3f3e6; border: 1px solid #a8d5b0; padding: .5rem .8rem; border-radius: .3rem; }
+.add-place { margin: .6rem 0; }
+.history { list-style: none; padding: 0; }
+.history li { border-bottom: 1px solid var(--line); padding: .8rem 0; }
+.rev-head .badge { margin-left: .4rem; }
+.summary { margin: .3rem 0; font-style: italic; }
+.changes { margin: .4rem 0; font-size: .95rem; }
+.changes div { display: grid; grid-template-columns: 10rem 1fr; gap: .5rem; padding: .15rem 0; }
+.changes dt { color: var(--muted); }
+.changes dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+del { background: #f9e3e1; text-decoration: line-through; }
+ins { background: #e3f3e6; text-decoration: none; }
+.restore { margin-top: .4rem; }
+@media (max-width: 52rem) {
+  .point { grid-template-columns: 1fr 1fr; padding: .5rem 0; border-bottom: 1px dashed var(--line); }
+  .changes div { grid-template-columns: 1fr; }
+}

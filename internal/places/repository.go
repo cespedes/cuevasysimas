@@ -47,7 +47,7 @@ const listColumns = `
 	p.id, p.type_id, t.name, p.kind, p.name, p.alt_names, COALESCE(p.state, ''), p.subtype_id, st.name, p.system_id, sy.name,
 	p.area_id, w.ids, w.where_text, w.names_text,
 	p.lat, p.lon, p.altitude_m, p.depth_m, p.horizontal_length_m, p.geology_id, g.name,
-	p.place_audience, p.location_audience, p.content_audience, p.protected`
+	p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected`
 
 // listFrom is a place with its type and, through the tree of zones, the ids and the names of the zone it
 // is in and of the ones it is in, from the most specific to the country (depth 0 is the zone itself). The
@@ -78,7 +78,7 @@ func (it *ListItem) scanTargets() []any {
 		&it.ID, &it.TypeID, &it.TypeName, &it.Kind, &it.Name, &it.AltNames, &it.State, &it.SubtypeID,
 		&it.Subtype, &it.SystemID, &it.System, &it.AreaID, &it.AreaIDs, &it.Where, &it.AreaNames, &it.Lat, &it.Lon, &it.AltitudeM, &it.DepthM, &it.HorizontalLengthM, &it.GeologyID,
 		&it.Geology,
-		&it.Visibility.Place, &it.Visibility.Location, &it.Visibility.Content, &it.Visibility.Protected,
+		&it.Visibility.Place, &it.Visibility.Location, &it.Visibility.Content, &it.Visibility.Edit, &it.Visibility.Protected,
 	}
 }
 
@@ -87,7 +87,7 @@ func (it *ListItem) scanTargets() []any {
 func (r *Repository) PlaceRefs(ctx context.Context, ids []int64) ([]placeRefRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT p.id, p.name, COALESCE(st.name, t.name), COALESCE(w.where_text, ''),
-			p.place_audience, p.location_audience, p.content_audience, p.protected`+listFrom+`
+			p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected`+listFrom+`
 		WHERE p.id = ANY($1)
 		ORDER BY p.name, p.id`, ids)
 	if err != nil {
@@ -98,7 +98,7 @@ func (r *Repository) PlaceRefs(ctx context.Context, ids []int64) ([]placeRefRow,
 	for rows.Next() {
 		var p placeRefRow
 		if err := rows.Scan(&p.ID, &p.Name, &p.TypeName, &p.Where,
-			&p.visibility.Place, &p.visibility.Location, &p.visibility.Content, &p.visibility.Protected); err != nil {
+			&p.visibility.Place, &p.visibility.Location, &p.visibility.Content, &p.visibility.Edit, &p.visibility.Protected); err != nil {
 			return nil, err
 		}
 		list = append(list, p)
@@ -213,17 +213,22 @@ func seenOf(osmType, osmID string) string {
 }
 
 func (r *Repository) CreatePlace(ctx context.Context, by int64, t Type, in Input) (Place, error) {
+	v := Visibility{Place: AudienceClub, Location: AudienceClub, Content: AudienceClub, Edit: AudienceClub}
+	if in.Visibility != nil {
+		v = *in.Visibility
+	}
 	var id int64
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO catalogue.places (type_id, kind, has_state, name, alt_names, state, subtype_id, system_id, area_id,
 			lat, lon, altitude_m, access, description, depth_m, horizontal_length_m, geology_id,
-			technical_sheet, osm_type, osm_id, osm_seen, created_by, updated_by)
+			technical_sheet, osm_type, osm_id, osm_seen, created_by, updated_by,
+			place_audience, location_audience, content_audience, edit_audience, protected)
 		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-			$19, $20, `+seenOf("$19", "$20")+`, $21, $21)
+			$19, $20, `+seenOf("$19", "$20")+`, $21, $21, $22, $23, $24, $25, $26)
 		RETURNING id
 	`, in.TypeID, t.Kind, t.HasState, in.Name, in.AltNames, in.State, in.SubtypeID, in.SystemID, in.AreaID,
 		*in.Lat, *in.Lon, in.AltitudeM, in.Access, in.Description, in.DepthM, in.HorizontalLengthM,
-		in.GeologyID, in.TechnicalSheet, in.OsmType, in.OsmID, by).Scan(&id)
+		in.GeologyID, in.TechnicalSheet, in.OsmType, in.OsmID, by, v.Place, v.Location, v.Content, v.Edit, v.Protected).Scan(&id)
 	if violates(err, "places_osm_element_fkey") {
 		return Place{}, ErrUnknownOsmElement
 	}
@@ -292,8 +297,16 @@ func (r *Repository) DeletePlace(ctx context.Context, id int64) ([]int64, error)
 	if err := lockPlace(ctx, tx, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM catalogue.place_points WHERE place_id = $1`, id); err != nil {
-		return nil, err
+	// Its points, its history and what was reported of it go with it; the references of a client do not (a
+	// place that a client uses is not deleted).
+	for _, q := range []string{
+		`DELETE FROM catalogue.place_points WHERE place_id = $1`,
+		`DELETE FROM catalogue.place_reports WHERE place_id = $1`,
+		`DELETE FROM catalogue.place_revisions WHERE place_id = $1`,
+	} {
+		if _, err := tx.Exec(ctx, q, id); err != nil {
+			return nil, err
+		}
 	}
 	rows, err := tx.Query(ctx, `DELETE FROM catalogue.place_files WHERE place_id = $1 RETURNING id`, id)
 	if err != nil {
@@ -338,8 +351,8 @@ func lockPlace(ctx context.Context, tx pgx.Tx, id int64) error {
 func (r *Repository) SetVisibility(ctx context.Context, id int64, by int64, v Visibility) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE catalogue.places SET place_audience = $2, location_audience = $3, content_audience = $4,
-			protected = $5, updated_by = $6, updated_at = clock_timestamp()
-		WHERE id = $1`, id, v.Place, v.Location, v.Content, v.Protected, by)
+			edit_audience = $5, protected = $6, updated_by = $7, updated_at = clock_timestamp()
+		WHERE id = $1`, id, v.Place, v.Location, v.Content, v.Edit, v.Protected, by)
 	if err != nil {
 		return err
 	}
@@ -386,7 +399,7 @@ func (r *Repository) GetPoint(ctx context.Context, placeID, id int64) (Point, er
 
 // touch records that somebody changed the place (its points are part of it).
 func touch(ctx context.Context, tx pgx.Tx, placeID int64, by int64) error {
-	_, err := tx.Exec(ctx, `UPDATE catalogue.places SET updated_by = $2, updated_at = now() WHERE id = $1`, placeID, by)
+	_, err := tx.Exec(ctx, `UPDATE catalogue.places SET updated_by = $2, updated_at = clock_timestamp() WHERE id = $1`, placeID, by)
 	return err
 }
 
@@ -721,7 +734,7 @@ func (r *Repository) DeleteSubtype(ctx context.Context, id int64) error {
 func (r *Repository) SetOsm(ctx context.Context, id int64, by int64, osmType *string, osmID *int64) (Place, error) {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE catalogue.places SET osm_type = $2, osm_id = $3, osm_seen = `+seenOf("$2", "$3")+`, updated_by = $4,
-			updated_at = now()
+			updated_at = clock_timestamp()
 		WHERE id = $1
 	`, id, osmType, osmID, by)
 	if violates(err, "places_osm_element_fkey") {

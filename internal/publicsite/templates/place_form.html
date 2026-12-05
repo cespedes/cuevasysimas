@@ -1,0 +1,122 @@
+{{define "content"}}
+{{with .Edit}}
+<h1>{{.Title}}</h1>
+{{if .Problems}}<div class="error" role="alert">{{range .Problems}}<p>{{.}}</p>{{end}}</div>{{end}}
+<form class="place-form" method="post" action="{{.Action}}">
+  {{if not .New}}<input type="hidden" name="base" value="{{.Base}}">{{end}}
+  <input type="hidden" name="area_id" value="{{index .Fields "area_id"}}">
+
+  {{if .Can.place}}
+  <fieldset>
+    <legend>El lugar</legend>
+    <label for="name">Nombre</label>
+    <input id="name" name="name" type="text" value="{{index .Fields "name"}}" required maxlength="200">
+    <label for="alt_names">Otros nombres <span class="muted">(uno por línea)</span></label>
+    <textarea id="alt_names" name="alt_names" rows="2">{{index .Fields "alt_names"}}</textarea>
+    <label for="type_id">Qué es</label>
+    <select id="type_id" name="type_id">
+      {{range .Types}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <label for="subtype_id">Si es una cavidad, de qué clase</label>
+    <select id="subtype_id" name="subtype_id">
+      <option value="">—</option>
+      {{range .Subtypes}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <label for="state">En qué estado está <span class="muted">(para lo que tiene estado)</span></label>
+    <select id="state" name="state">
+      {{range .States}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+
+    <label for="zone_query">Zona</label>
+    {{if .ZoneName}}<p class="zone-now">Ahora: <strong>{{.ZoneName}}</strong></p>{{end}}
+    <div class="inline">
+      <input id="zone_query" name="zone_query" type="search" placeholder="Escribe un municipio, provincia o país" maxlength="100" autocomplete="off">
+      <button type="submit" name="action" value="zone" class="secondary">Buscar zona</button>
+    </div>
+    {{if .ZoneOptions}}
+    <div role="group" aria-label="Zonas encontradas" class="zone-options">
+      {{range .ZoneOptions}}<label class="choice"><input type="radio" name="zone_choice" value="{{.ID}}"> {{.Path}}</label>{{end}}
+    </div>
+    {{end}}
+  </fieldset>
+  {{end}}
+
+  {{if .Can.coordinates}}
+  <fieldset>
+    <legend>Dónde está</legend>
+    <p class="muted">Coordenadas decimales (WGS84), por ejemplo 40.85123 y −3.65432.</p>
+    <div class="grid2">
+      <div><label for="lat">Latitud</label><input id="lat" name="lat" type="text" inputmode="decimal" value="{{index .Fields "lat"}}" required></div>
+      <div><label for="lon">Longitud</label><input id="lon" name="lon" type="text" inputmode="decimal" value="{{index .Fields "lon"}}" required></div>
+      <div><label for="altitude">Altitud (m)</label><input id="altitude" name="altitude" type="text" inputmode="numeric" value="{{index .Fields "altitude"}}"></div>
+    </div>
+  </fieldset>
+  {{end}}
+
+  {{if .Can.measures}}
+  <fieldset>
+    <legend>Medidas <span class="muted">(solo cavidades)</span></legend>
+    <div class="grid2">
+      <div><label for="depth">Profundidad (m)</label><input id="depth" name="depth" type="text" inputmode="numeric" value="{{index .Fields "depth"}}"></div>
+      <div><label for="length">Desarrollo horizontal (m)</label><input id="length" name="length" type="text" inputmode="numeric" value="{{index .Fields "length"}}"></div>
+      <div><label for="geology_id">Geología</label>
+        <select id="geology_id" name="geology_id"><option value="">—</option>
+          {{range .Geologies}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select></div>
+    </div>
+  </fieldset>
+  {{end}}
+
+  {{if .Can.points}}
+  <fieldset>
+    <legend>Otros puntos</legend>
+    <p class="muted">Aparcamiento, inicio de la aproximación, accesos… Para quitar uno, marca «Quitar». Las filas en blanco se ignoran.</p>
+    <input type="hidden" name="point_rows" value="{{len .Points}}">
+    {{range .Points}}
+    <div class="point">
+      <select name="point_kind_{{.N}}" aria-label="Qué es el punto {{.N}}">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <input name="point_name_{{.N}}" type="text" value="{{.Name}}" placeholder="Nombre" aria-label="Nombre del punto">
+      <input name="point_lat_{{.N}}" type="text" inputmode="decimal" value="{{.Lat}}" placeholder="Latitud" aria-label="Latitud del punto">
+      <input name="point_lon_{{.N}}" type="text" inputmode="decimal" value="{{.Lon}}" placeholder="Longitud" aria-label="Longitud del punto">
+      <input name="point_alt_{{.N}}" type="text" inputmode="numeric" value="{{.Altitude}}" placeholder="Altitud" aria-label="Altitud del punto">
+      <input name="point_note_{{.N}}" type="text" value="{{.Note}}" placeholder="Nota" aria-label="Nota del punto">
+      <label class="remove"><input type="checkbox" name="point_delete_{{.N}}" value="1"> Quitar</label>
+    </div>
+    {{end}}
+  </fieldset>
+  {{end}}
+
+  {{if .Can.access}}
+  <fieldset>
+    <legend>Cómo llegar</legend>
+    <textarea id="access" name="access" rows="4" aria-label="Cómo llegar">{{index .Fields "access"}}</textarea>
+  </fieldset>
+  {{end}}
+
+  {{if .Can.sheet}}
+  <fieldset>
+    <legend>Descripción y ficha técnica</legend>
+    <label for="description">Descripción</label>
+    <textarea id="description" name="description" rows="8">{{index .Fields "description"}}</textarea>
+    <label for="technical_sheet">Ficha técnica <span class="muted">(solo cavidades y cañones)</span></label>
+    <textarea id="technical_sheet" name="technical_sheet" rows="6">{{index .Fields "technical_sheet"}}</textarea>
+    <p class="muted">Puedes escribir listas con «- » al principio de cada línea, **negrita** y títulos con «## ».</p>
+  </fieldset>
+  {{end}}
+
+  {{if not .New}}
+  <fieldset>
+    <legend>Tu cambio</legend>
+    <label for="summary">Qué has cambiado y por qué <span class="muted">(opcional)</span></label>
+    <input id="summary" name="summary" type="text" value="{{index .Fields "summary"}}" maxlength="300">
+  </fieldset>
+  {{end}}
+
+  <p class="muted">Lo que escribes aquí lo verá la gente que pueda ver este lugar, con tu nombre en el historial. Si no es tuyo o no estás seguro, no lo escribas.</p>
+  <div class="actions">
+    <button type="submit" name="action" value="save">{{if .New}}Añadir el lugar{{else}}Guardar los cambios{{end}}</button>
+    <a href="{{.Cancel}}">Cancelar</a>
+  </div>
+</form>
+{{end}}
+{{end}}

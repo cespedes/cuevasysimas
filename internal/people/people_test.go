@@ -210,7 +210,7 @@ func TestRegistrationEndToEnd(t *testing.T) {
 	if person.DisplayName != "Ana" || person.Email != "ana@example.com" || person.Phone != "34600000000" || person.Subject == "" {
 		t.Errorf("the person: %+v", person)
 	}
-	if v := person.Viewer(); v.Issuer != access.SiteIssuer || v.Subject != person.Subject || len(v.Groups) != 1 || v.Groups[0] != access.RegisteredGroup {
+	if v := person.Viewer(); v.Issuer != access.SiteIssuer || v.Subject != person.Subject || len(v.Groups) != 0 || v.KindAt(time.Now()) != access.KindRegistered {
 		t.Errorf("the viewer: %+v", v)
 	}
 	if _, _, err := e.svc.CompleteRegistration(e.ctx, token, ""); !errors.Is(err, people.ErrNotFound) {

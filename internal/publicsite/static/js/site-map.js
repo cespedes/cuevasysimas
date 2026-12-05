@@ -126,7 +126,7 @@ async function initHome(root) {
     if (zone) params.set('zone', zone);
     status.textContent = 'Cargando…';
     try {
-      const response = await fetch(`/api/v1/public/places?${params}`, {
+      const response = await fetch(`/lugares.json?${params}`, {
         headers: { Accept: 'application/json' },
       });
       if (!response.ok) throw new Error(String(response.status));

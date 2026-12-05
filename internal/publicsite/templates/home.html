@@ -12,6 +12,8 @@
       </div>
     </form>
 
+    {{if .EditingOn}}<p class="add-place">{{if .Person}}<a class="button" href="/lugares/nuevo">Añadir un lugar</a>{{else}}<a href="/entrar">Entra</a> para añadir lugares.{{end}}</p>{{end}}
+
     <p id="results-count" class="count" aria-live="polite"></p>
     <ul id="results-list" class="results" hidden></ul>
 

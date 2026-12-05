@@ -443,6 +443,8 @@ type placeBody struct {
 	// takes them, an edit does not read them.
 	OsmType *string `json:"osm_type"`
 	OsmID   *int64  `json:"osm_id"`
+	// Visibility is never read from a request: it is set apart (settings/visibility).
+	Visibility *Visibility `json:"-"`
 }
 
 func (b placeBody) input() Input { return Input(b) }
@@ -523,8 +525,11 @@ func (h *Handler) setVisibility(w http.ResponseWriter, r *http.Request) {
 // visibilityChanges says what changed between two visibilities, for the notice; empty if nothing did.
 func visibilityChanges(before, after Visibility) string {
 	audience := func(a Audience) string {
-		if a == AudiencePublic {
+		switch a {
+		case AudiencePublic:
 			return "público"
+		case AudienceRegistered:
+			return "para las personas registradas"
 		}
 		return "solo el club"
 	}
@@ -539,6 +544,13 @@ func visibilityChanges(before, after Visibility) string {
 	} {
 		if level.before != level.after {
 			changes = append(changes, fmt.Sprintf("%s pasa de %s a %s", level.name, audience(level.before), audience(level.after)))
+		}
+	}
+	if before.Edit != after.Edit {
+		if after.Edit == AudienceRegistered {
+			changes = append(changes, "cualquier persona registrada puede editarlo")
+		} else {
+			changes = append(changes, "solo el club puede editarlo")
 		}
 	}
 	if before.Protected != after.Protected {

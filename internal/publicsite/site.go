@@ -72,6 +72,12 @@ type Handler struct {
 	registrationOpen bool
 	botUsername      string
 	signup, signin   *httpapi.IPRateLimiter
+
+	// Editing (editing.go): the places, the zones, who is told, and a limit for the forms that write.
+	editor   Editor
+	zones    Zones
+	notifier httpapi.MutationNotifier
+	edits    *httpapi.IPRateLimiter
 }
 
 // NewHandler makes the site at the address given, such as https://cuevasysimas.es: with none the site is
@@ -96,7 +102,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message", "place_form", "history", "report"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
@@ -116,12 +122,18 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	host := h.base.Hostname()
 	mux.Handle("GET "+host+"/{$}", h.route(h.home, true))
 	mux.Handle("GET "+host+"/lugares/{slug}", h.route(h.place, true))
+	mux.Handle("GET "+host+"/lugares.json", h.route(h.placesJSON, false))
 	mux.Handle("GET "+host+"/sitemap.xml", h.route(h.sitemap, false))
 	mux.Handle("GET "+host+"/robots.txt", h.route(h.robots, false))
 	mux.Handle("GET "+host+"/aviso-legal", h.route(h.page("notice", "Aviso legal"), false))
 	mux.Handle("GET "+host+"/privacidad", h.route(h.page("privacy", "Política de privacidad"), false))
 	mux.Handle("GET "+host+"/static/{path...}", h.route(h.static, false))
 	h.registerAccountRoutes(mux, host)
+}
+
+// flashes are the notices that a page shows after a change, by the word in its address.
+var flashes = map[string]string{
+	"guardado": "Cambios guardados.", "creado": "El lugar se ha añadido. Gracias.", "igual": "No habías cambiado nada.",
 }
 
 // tileHosts are the servers the maps ask for tiles (OpenStreetMap, the IGN and Esri).
@@ -209,6 +221,20 @@ type page struct {
 	// the browser to load the page again in a few seconds, for the one that waits for the phone.
 	Action, Button string
 	Refresh        bool
+
+	// Editing: the form of a place, its history (with the name of the place, the address of its page and the
+	// last revision, which a restoring says it was made against), what the page of a place offers, and the
+	// notice that follows a change.
+	Edit         *formView
+	History      []revisionView
+	HistoryPlace string
+	HistoryLink  string
+	Base         int
+	CanEdit      bool
+	CanReport    bool
+	Flash        string
+	PlaceLink    string
+	EditingOn    bool
 }
 
 // row is a place of the list of the home page.
@@ -224,7 +250,7 @@ func (h *Handler) newPage(r *http.Request, title, description, path string) page
 	data := page{
 		SiteName: SiteName, Title: title, Description: description, Canonical: h.canonical(path),
 		NoIndex: !h.legal.Complete(), Legal: h.legal, LegalComplete: h.legal.Complete(), Year: h.now().Year(),
-		AccountsOn: h.people != nil, RegistrationOpen: h.registrationOpen,
+		AccountsOn: h.people != nil, RegistrationOpen: h.registrationOpen, EditingOn: h.editor != nil,
 	}
 	if p, ok := personOf(r); ok {
 		data.Person = &p
@@ -263,12 +289,12 @@ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
 }
 
 // visible is the places that anybody may know exist.
-func (h *Handler) visible(ctx context.Context) ([]publicplaces.ListItem, error) {
+func (h *Handler) visible(ctx context.Context, viewer access.Viewer) ([]publicplaces.ListItem, error) {
 	items, err := h.catalogue.ListPlaces(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return publicplaces.ViewList(items, access.Anonymous(), h.now()), nil
+	return publicplaces.ViewList(items, viewer, h.now()), nil
 }
 
 func typeLabel(p publicplaces.ListItem) string {
@@ -279,7 +305,7 @@ func typeLabel(p publicplaces.ListItem) string {
 }
 
 func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
-	list, err := h.visible(r.Context())
+	list, err := h.visible(r.Context(), viewerOf(r))
 	if err != nil {
 		http.Error(w, "could not list the places", http.StatusInternalServerError)
 		return
@@ -321,7 +347,7 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A place that is closed and one that is not there are the same page.
-	seen, ok := publicplaces.ViewPlace(p, access.Anonymous(), h.now())
+	seen, ok := publicplaces.ViewPlace(p, viewerOf(r), h.now())
 	if !ok {
 		h.notFound(w, r)
 		return
@@ -337,6 +363,14 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 	}
 	data := h.newPage(r, seen.Name, description, placePath(seen.ID, seen.Name))
 	data.Place = &seen
+	if h.editor != nil {
+		if full, err := h.catalogue.GetPlace(r.Context(), id); err == nil {
+			data.CanEdit = h.canEdit(full, r)
+		}
+		_, data.CanReport = personOf(r)
+		data.PlaceLink = placePath(seen.ID, seen.Name)
+		data.Flash = flashes[r.URL.Query().Get("aviso")]
+	}
 	if seen.Coordinates != nil {
 		data.Map = true
 		data.MapData = mapData(seen)
@@ -415,7 +449,8 @@ func (h *Handler) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sitemap(w http.ResponseWriter, r *http.Request) {
-	list, err := h.visible(r.Context())
+	// The sitemap says what anybody may find, whoever asks.
+	list, err := h.visible(r.Context(), access.Anonymous())
 	if err != nil {
 		http.Error(w, "could not list the places", http.StatusInternalServerError)
 		return

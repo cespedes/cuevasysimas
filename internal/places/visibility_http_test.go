@@ -16,7 +16,7 @@ func TestANewPlaceIsClosed(t *testing.T) {
 	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
 	e.notifier.wait(t)
 	got := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil))
-	want := places.Visibility{Place: places.AudienceClub, Location: places.AudienceClub, Content: places.AudienceClub}
+	want := places.Visibility{Place: places.AudienceClub, Location: places.AudienceClub, Content: places.AudienceClub, Edit: places.AudienceClub}
 	if got.Visibility != want {
 		t.Errorf("visibility %+v, want %+v", got.Visibility, want)
 	}
@@ -89,16 +89,56 @@ func TestSetVisibility(t *testing.T) {
 	errorCode(t, e.json("PUT", visibilityPath(p), e.board.token, "not an object"), http.StatusBadRequest, "invalid_body")
 }
 
+// A level can be open to the registered, and a place says who edits it: the club alone if the request does not
+// say (what a client that does not know the setting means), or any registered person. It is announced.
+func TestVisibilityForTheRegisteredAndWhoEdits(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	e.notifier.wait(t)
+
+	rec := e.json("PUT", visibilityPath(p), e.board.token,
+		map[string]any{"place": "public", "location": "registered", "content": "public", "edit": "registered"})
+	status(t, rec, http.StatusOK)
+	got := decode[places.Place](t, rec).Visibility
+	if got != (places.Visibility{Place: places.AudiencePublic, Location: places.AudienceRegistered, Content: places.AudiencePublic, Edit: places.AudienceRegistered}) {
+		t.Errorf("the answer: %+v", got)
+	}
+	msg := e.notifier.wait(t)
+	for _, want := range []string{"la localización pasa de solo el club a para las personas registradas", "cualquier persona registrada puede editarlo"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the notice lacks %q: %q", want, msg)
+		}
+	}
+
+	// A request that does not say who edits means the club alone.
+	rec = e.json("PUT", visibilityPath(p), e.board.token, map[string]any{"place": "public", "location": "club", "content": "club"})
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec).Visibility.Edit; got != places.AudienceClub {
+		t.Errorf("edit left out: %q", got)
+	}
+
+	errorCode(t, e.json("PUT", visibilityPath(p), e.board.token,
+		map[string]any{"place": "public", "location": "club", "content": "club", "edit": "public"}), http.StatusBadRequest, "invalid_place_visibility")
+	errorCode(t, e.json("PUT", visibilityPath(p), e.board.token,
+		map[string]any{"place": "club", "location": "club", "content": "club", "edit": "registered"}), http.StatusBadRequest, "visibility_too_open")
+	errorCode(t, e.json("PUT", visibilityPath(p), e.board.token,
+		map[string]any{"place": "registered", "location": "registered", "content": "club", "edit": "club", "protected": true}), http.StatusBadRequest, "place_protected")
+}
+
 // The database says the same as the service, so that nothing else can write what must not be.
 func TestTheDatabaseKeepsTheVisibilityRules(t *testing.T) {
 	e := newEnv(t)
 	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
 	for name, set := range map[string]string{
-		"an unknown audience":             `place_audience = 'everyone'`,
-		"the location more open":          `location_audience = 'public'`,
-		"the content more open":           `content_audience = 'public'`,
-		"protected with the place public": `protected = true, place_audience = 'public'`,
-		"protected with the content open": `protected = true, place_audience = 'public', content_audience = 'public'`,
+		"an unknown audience":                                 `place_audience = 'everyone'`,
+		"the location more open":                              `location_audience = 'public'`,
+		"the content more open":                               `content_audience = 'public'`,
+		"protected with the place public":                     `protected = true, place_audience = 'public'`,
+		"protected with the content open":                     `protected = true, place_audience = 'public', content_audience = 'public'`,
+		"protected for the registered":                        `protected = true, place_audience = 'registered'`,
+		"edited by anybody":                                   `place_audience = 'public', edit_audience = 'public'`,
+		"edited by the registered a place only the club sees": `edit_audience = 'registered'`,
+		"protected and edited by the registered":              `protected = true, edit_audience = 'registered'`,
 	} {
 		if _, err := e.tx.Exec(t.Context(), `SAVEPOINT s`); err != nil {
 			t.Fatal(err)
@@ -112,5 +152,8 @@ func TestTheDatabaseKeepsTheVisibilityRules(t *testing.T) {
 	}
 	if _, err := e.tx.Exec(t.Context(), `UPDATE catalogue.places SET place_audience = 'public', location_audience = 'public' WHERE id = $1`, p.ID); err != nil {
 		t.Errorf("a place and its location public must be accepted: %v", err)
+	}
+	if _, err := e.tx.Exec(t.Context(), `UPDATE catalogue.places SET location_audience = 'registered', edit_audience = 'registered' WHERE id = $1`, p.ID); err != nil {
+		t.Errorf("a location for the registered and a place they edit must be accepted: %v", err)
 	}
 }

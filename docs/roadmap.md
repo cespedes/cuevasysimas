@@ -50,14 +50,21 @@ Decided:
    they see what anybody sees until step 4. Still to do here: whoever comes from an organization may
    *enter with it*, its client sending them with a signed assertion that the site exchanges for a
    short session, so that nobody has two accounts.
-3. **Editing in the site** by a registered person: create a place, change it, add points, files and
-   photos, with a **history of changes** per place (who, when, what), the way to revert one, limits
-   per person and a way to report. Nothing of the sort exists yet: every change is lost as it is
-   made. This is what makes an open wiki possible and has to come before the doors are opened.
-4. **Groups, organizations and permissions.** What a place says and who may see it or change it
-   generalized: the audience of each level is anybody, any registered person, a group, an
-   organization or a person, and so is who may edit (today any member edits, and `admin` and `board`
-   delete). The table of rules already treats `Group(name)` as an audience. Open: see below.
+3. **Editing in the site** (done, but for photos and files). A registered person adds a place,
+   changes it, adds and removes points, sees its **history** (who, when, a note, what changed),
+   restores an earlier version and reports it. Every change is a revision that the database keeps
+   whoever makes it (the clients' API too), nothing is deleted, two people editing at once are told
+   rather than overwritten, and what a person may not see or change stays as it is. A person of the
+   site is limited to 30 changes an hour and 10 places a day. Where it stands, and the defaults
+   chosen, are in `architecture.md`, "Editing in the site": a place made in the site starts public,
+   with where it is for the registered and editable by them. Missing: photos and files (their bytes
+   are not in the history), systems, the visibility from the site, and a page for whoever looks
+   after the catalogue to read the reports and undo what somebody did across many places.
+4. **Groups, organizations and permissions.** Done: three audiences (the club, the registered,
+   anybody) for each level and for who edits. To do: the audience of a level, and who edits, can
+   also be a group, an organization or a person (the table of rules already treats `Group(name)`
+   as an audience, and the club is one group among others), and `admin` and `board` stop being the
+   club's: who may change the visibility or delete is then a permission of its own. Open: see below.
 5. **Working without a connection** in the field, where a cave has no coverage, as the intranet does
    (the pages and the places that were seen, and changes that wait to be sent). The intranet's
    service worker and outbox are the model.
@@ -68,9 +75,11 @@ Decided:
   in the catalogue (somebody manages its members) are different things. Both probably have to exist.
   A group named in an assertion must be namespaced by its issuer (`katiuskas-intranet/katiuskas`),
   because two organizations may call theirs the same; today the claim is a bare name.
-- **Who may edit by default**: any registered person, with the history as the safeguard, or a
-  queue that somebody approves for what a person with no history proposes. Who answers for a place
-  that an organization closed and somebody else wants to change.
+- **Who may edit by default**: today any registered person may edit what is made in the site, with
+  the history and the limits as the safeguard, and the club's places only the club. Whether a
+  person with no history should have their first changes approved first, as a queue, and who answers
+  for a place that an organization closed and somebody else wants to change, are still open.
+  The defaults of a new place (`places.OpenVisibility`) are a decision to confirm.
 - **What can be restricted** per place and per person: the three levels of visibility (the place,
   where it is, what is said of it) are the ones the club asked for; whether editing needs its own
   levels, and whether a restriction can be attached to a zone and not a single place.

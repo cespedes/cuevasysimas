@@ -15,10 +15,8 @@ import "time"
 const (
 	ClubGroup      = "katiuskas"
 	IntranetIssuer = "katiuskas-intranet"
-	// SiteIssuer is the issuer of the people who registered in the site itself, which is the catalogue, and
-	// RegisteredGroup the group that all of them belong to.
-	SiteIssuer      = "cuevasysimas"
-	RegisteredGroup = "registered"
+	// SiteIssuer is the issuer of the people who registered in the site itself, which is the catalogue.
+	SiteIssuer = "cuevasysimas"
 )
 
 // Viewer is who is asking: an assertion made by an issuer (the intranet signs people in and says who

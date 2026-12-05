@@ -201,6 +201,8 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 			slog.Error("set up the accounts of the site", "error", err)
 			return nil, err
 		}
+		// Anybody who is signed in may add and correct places, with the history kept and every change told.
+		publicSite.WithEditing(placesService, areasService, notifier)
 		workers = append(workers, registrationbot.New(bot, peopleService, cfg.PublicSiteURL).Run)
 	}
 

@@ -248,6 +248,9 @@ type Input struct {
 	// created, from an element of the mirror, and an edit leaves them as they were.
 	OsmType *string
 	OsmID   *int64
+	// Visibility is how open a new place starts. Nil is the club alone for everything, and an edit leaves
+	// what the place has (the visibility is changed apart, by SetVisibility).
+	Visibility *Visibility
 }
 
 // Point is one of the other points of a place.

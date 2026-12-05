@@ -1,0 +1,12 @@
+{{define "content"}}
+<nav class="crumbs" aria-label="Migas"><a href="{{.HistoryLink}}">Volver al lugar</a></nav>
+<h1>Avisar de un problema</h1>
+<p class="lead">«{{.Message}}»</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<form class="form" method="post" action="{{.HistoryLink}}/avisar">
+  <label for="reason">¿Qué pasa?</label>
+  <textarea id="reason" name="reason" rows="5" required minlength="3" maxlength="1000">{{index .Form "reason"}}</textarea>
+  <p class="muted">Por ejemplo: un texto que es publicidad, un lugar repetido, algo que no debería ser público. Si puedes corregirlo tú, edita el lugar.</p>
+  <button type="submit">Enviar el aviso</button>
+</form>
+{{end}}

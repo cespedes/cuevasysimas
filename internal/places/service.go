@@ -188,6 +188,13 @@ func (s *Service) CreatePlace(ctx context.Context, by int64, in Input) (Place, e
 	if err != nil {
 		return Place{}, err
 	}
+	if in.Visibility != nil {
+		v := in.Visibility.normalized()
+		if err := v.Validate(); err != nil {
+			return Place{}, err
+		}
+		in.Visibility = &v
+	}
 	p, err := s.repo.CreatePlace(ctx, by, t, in)
 	return p, err
 }
@@ -207,6 +214,7 @@ func (s *Service) UpdatePlace(ctx context.Context, id int64, by int64, in Input)
 
 // SetVisibility changes how open a place is. Who may is for the handler to say (admin and board).
 func (s *Service) SetVisibility(ctx context.Context, id int64, by int64, v Visibility) (Place, error) {
+	v = v.normalized()
 	if err := v.Validate(); err != nil {
 		return Place{}, err
 	}

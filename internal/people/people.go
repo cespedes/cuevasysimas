@@ -94,11 +94,10 @@ type Person struct {
 	CreatedAt   time.Time
 }
 
-// Viewer is the person for the rules of the catalogue: a member of the group of the registered.
+// Viewer is the person for the rules of the catalogue: somebody with an account that belongs to no group, which
+// is what a registered person is (access.KindRegistered).
 func (p Person) Viewer() access.Viewer {
-	return access.Viewer{
-		Issuer: access.SiteIssuer, Subject: p.Subject, Name: p.DisplayName, Groups: []string{access.RegisteredGroup},
-	}
+	return access.Viewer{Issuer: access.SiteIssuer, Subject: p.Subject, Name: p.DisplayName}
 }
 
 type Service struct {
