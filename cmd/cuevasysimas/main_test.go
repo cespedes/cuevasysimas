@@ -42,7 +42,7 @@ func newClient(t *testing.T, siteURL string) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.NewService(accounts.NewRepository(tx)).RegisterIssuer(ctx, access.IntranetIssuer, "Club Katiuskas intranet", pub); err != nil {
+	if err := accounts.NewService(accounts.NewRepository(tx)).RegisterIssuer(ctx, testutil.IntranetIssuer, "Club Katiuskas intranet", pub); err != nil {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
@@ -80,7 +80,7 @@ func (c *client) assertion(subject, name string, groups, roles []string, lifetim
 	c.t.Helper()
 	now := time.Now()
 	token, err := assertion.Sign(c.priv, assertion.Claims{
-		Issuer: access.IntranetIssuer, Subject: subject, Name: name, Groups: groups, Roles: roles,
+		Issuer: testutil.IntranetIssuer, Subject: subject, Name: name, Groups: groups, Roles: roles,
 		IssuedAt: now.Unix(), ExpiresAt: now.Add(lifetime).Unix(),
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func (c *client) assertion(subject, name string, groups, roles []string, lifetim
 }
 
 func (c *client) member(name string) string {
-	return c.assertion("subject-of-"+name, name, []string{access.ClubGroup}, []string{"member"}, 5*time.Minute)
+	return c.assertion("subject-of-"+name, name, []string{testutil.ClubGroup}, []string{"member"}, 5*time.Minute)
 }
 
 func (c *client) do(method, host, path, token string, body any) *httptest.ResponseRecorder {
@@ -127,12 +127,12 @@ func TestAClientActsWithSignedAssertions(t *testing.T) {
 		t.Errorf("no assertion: %d, want 401", rec.Code)
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	forged, _ := assertion.Sign(other, assertion.Claims{Issuer: access.IntranetIssuer, Subject: "x", Name: "x", Groups: []string{access.ClubGroup},
+	forged, _ := assertion.Sign(other, assertion.Claims{Issuer: testutil.IntranetIssuer, Subject: "x", Name: "x", Groups: []string{testutil.ClubGroup},
 		IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix()})
 	if rec := c.do("POST", api, "/api/v1/places", forged, place); rec.Code != http.StatusUnauthorized {
 		t.Errorf("a forged assertion: %d, want 401", rec.Code)
 	}
-	stale := c.assertion("subject-of-ana", "ana", []string{access.ClubGroup}, nil, -time.Hour)
+	stale := c.assertion("subject-of-ana", "ana", []string{testutil.ClubGroup}, nil, -time.Hour)
 	if rec := c.do("POST", api, "/api/v1/places", stale, place); rec.Code != http.StatusUnauthorized {
 		t.Errorf("an expired assertion: %d, want 401", rec.Code)
 	}
@@ -156,7 +156,7 @@ func TestAClientActsWithSignedAssertions(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.CreatedBy != "ana" || created.Vis.Place != "club" {
+	if created.CreatedBy != "ana" || created.Vis.Place != "private" {
 		t.Errorf("created by the name the issuer gave, and closed: %+v", created)
 	}
 
@@ -164,7 +164,7 @@ func TestAClientActsWithSignedAssertions(t *testing.T) {
 	if rec := c.do("POST", api, "/api/v1/places/types", c.member("ana"), map[string]any{"name": "Mirador"}); rec.Code != http.StatusForbidden {
 		t.Errorf("a member managing types: %d, want 403", rec.Code)
 	}
-	admin := c.assertion("subject-of-juan", "juan", []string{access.ClubGroup}, []string{"admin"}, 5*time.Minute)
+	admin := c.assertion("subject-of-juan", "juan", []string{testutil.ClubGroup}, []string{"admin"}, 5*time.Minute)
 	if rec := c.do("POST", api, "/api/v1/places/types", admin, map[string]any{"name": "Mirador"}); rec.Code != http.StatusCreated {
 		t.Errorf("an admin managing types: %d %s", rec.Code, rec.Body.String())
 	}
@@ -288,7 +288,7 @@ func TestAnAssertionOfTheCataloguesOwnIssuerIsRefused(t *testing.T) {
 	c := newClient(t, "")
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
 	token, err := assertion.Sign(priv, assertion.Claims{
-		Issuer: access.SiteIssuer, Subject: "whoever", Name: "Intruso", Groups: []string{access.ClubGroup},
+		Issuer: access.SiteIssuer, Subject: "whoever", Name: "Intruso", Groups: []string{testutil.ClubGroup},
 		IssuedAt: time.Now().Unix(), ExpiresAt: time.Now().Add(time.Minute).Unix(),
 	})
 	if err != nil {
@@ -297,5 +297,70 @@ func TestAnAssertionOfTheCataloguesOwnIssuerIsRefused(t *testing.T) {
 	rec := c.do(http.MethodGet, "api.test", "/api/v1/places", token, nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("an assertion that says it comes from the site's own issuer: %d", rec.Code)
+	}
+}
+
+// Another organization is a client like the first: it registers its own key, its people make places that only
+// they see (the first club's members do not, for all that the club runs the catalogue), and it has the
+// parts of the API that are not for just anybody refused until it is trusted.
+func TestAnotherOrganizationIsAnotherClient(t *testing.T) {
+	c := newClient(t, "")
+	ctx := context.Background()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.NewService(accounts.NewRepository(c.tx)).RegisterIssuer(ctx, "cuevas-del-norte", "Grupo del Norte", pub); err != nil {
+		t.Fatal(err)
+	}
+	north := func(name string, roles ...string) string {
+		now := time.Now()
+		token, err := assertion.Sign(priv, assertion.Claims{
+			Issuer: "cuevas-del-norte", Subject: "norte-" + name, Name: name, Groups: []string{"socios"}, Roles: roles,
+			IssuedAt: now.Unix(), ExpiresAt: now.Add(5 * time.Minute).Unix(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	typeID, subtypeID, areaID := c.seeded()
+	api := "api.test"
+	rec := c.do("POST", api, "/api/v1/places", north("marta"), map[string]any{
+		"type_id": typeID, "subtype_id": subtypeID, "area_id": areaID, "name": "Sima del Norte", "lat": 43.0, "lon": -5.0,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("a person of another organization makes a place: %d %s", rec.Code, rec.Body.String())
+	}
+	var made struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/v1/places/%d", made.ID)
+	if rec := c.do("GET", api, path, north("pedro"), nil); rec.Code != http.StatusOK {
+		t.Errorf("their colleague sees it: %d", rec.Code)
+	}
+	if rec := c.do("GET", api, path, c.member("ana"), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a member of the first club does not: %d", rec.Code)
+	}
+	if rec := c.do("GET", api, path, c.assertion("subject-of-juan", "juan", []string{testutil.ClubGroup}, []string{"admin"}, 5*time.Minute), nil); rec.Code != http.StatusOK {
+		t.Errorf("a moderator of the catalogue sees every place: %d", rec.Code)
+	}
+	// Their board manages it, though nobody is an admin of the first club's.
+	if rec := c.do("DELETE", api, path, north("pedro"), nil); rec.Code != http.StatusForbidden {
+		t.Errorf("a colleague deleting it: %d, want 403", rec.Code)
+	}
+	for _, p := range []string{"/api/v1/systems", "/api/v1/osm/elements"} {
+		if rec := c.do("GET", api, p, north("marta", "admin"), nil); rec.Code != http.StatusForbidden {
+			t.Errorf("GET %s by an admin of an organization that is not trusted: %d, want 403", p, rec.Code)
+		}
+	}
+	if rec := c.do("POST", api, "/api/v1/places/types", north("marta", "admin"), map[string]any{"name": "Fuente"}); rec.Code != http.StatusForbidden {
+		t.Errorf("a type of place by the admin of another organization: %d, want 403", rec.Code)
+	}
+	if rec := c.do("DELETE", api, path, north("marta", "board"), nil); rec.Code != http.StatusNoContent {
+		t.Errorf("their board deleting it: %d, want 204", rec.Code)
 	}
 }

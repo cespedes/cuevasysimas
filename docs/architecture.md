@@ -75,19 +75,23 @@ subject and name, and **no group**, which is what *registered* means to the rule
 Anybody who is signed in can add and correct places (`internal/publicsite/editing.go`, forms that
 work with no script), as far as the place says:
 
-- **What a place says** (`places.Visibility`): three levels of who *sees* (the place, where it is,
-  what is said of it), each `club`, `registered` or `public`, and who *edits* (`club` or
-  `registered`). The club's members may always do everything. A person may change a part if a rule
-  says they may write it **and** they may see it: the form shows only those parts, and what a
+- **What a place says** (`places.Visibility` and its grants): three levels of who *sees* (the place,
+  where it is, what is said of it), each `private`, `registered` or `public`, and who *edits*
+  (`private` or `registered`). Those the place is granted to (a person, an organization, a group, a
+  role: `contract.md`, "Who may do what") see all of it and edit or manage it by their level; the
+  moderators do everything. A person may change a part if a rule says they may write it **and** they
+  may see it: the form shows only those parts, and what a
   person may not change stays as it is whatever is sent (`places.Service.Edit`). A place made in
   the site starts public, with where it is for the registered, and editable by them
   (`places.OpenVisibility`: a cave that anybody could find is a cave that anybody could harm); one
-  made by the club's intranet starts closed, as before. An admin changes it.
+  made through the clients' API starts private, granted to the groups of whoever makes it. Whoever
+  manages the place changes it.
 - **History**: every change leaves a revision with who made it, when, a note and the whole state
   after it, kept by the database (`database.md`), whoever makes it. Nothing is deleted: a restore
   is a new revision that says which it restored, so the vandal and whoever undid it are both in
-  the history. The history is open to the registered, and shows the members of the club by the
-  client that vouches for them (`Club Katiuskas intranet`), not by name, which only the club sees.
+  the history. The history is open to the registered, and shows the people that a client vouches
+  for by that client (`Club Katiuskas intranet`), not by name, which only the moderators and the
+  people of the same client see.
 - **Two people editing at once**: the form carries the number of the last revision it saw; if the
   place has changed when it is sent, nothing is written and the person is told, with what they typed
   kept and the new revision in the form, so that saving again is deciding to overwrite.
@@ -104,10 +108,10 @@ they may see (the public API knows no cookie).
 
 ## Principles
 
-- **Closed by default.** A place made through the clients' API is for the club's group alone until
-  somebody opens it, at a level of its own. A place that is closed does not exist for whoever may
-  not see it: no data, no count, a 404. (What is made in the site starts open, as a wiki: see
-  "Editing in the site".)
+- **Closed by default.** A place made through the clients' API is private, granted only to the
+  groups of whoever makes it, until somebody opens it, at a level of its own. A place that is closed
+  does not exist for whoever may not see it: no data, no count, a 404. (What is made in the site
+  starts open, as a wiki: see "Editing in the site".)
 - **The catalogue never asks the clients.** A person is proved by a signature that can be checked
   alone; it keeps no session and calls nobody. A client keeps the ids of what it uses and asks the
   names (`GET /places/refs`).

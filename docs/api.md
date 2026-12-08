@@ -21,9 +21,20 @@ Contents:
   file and the upload of a file, which is `multipart/form-data`.
 - **Who asks**: a client proves who is acting with an *assertion* that it signs (`Authorization:
   Bearer <assertion>`, see `contract.md`). "Any person in a group" means a valid assertion about
-  somebody who belongs to at least one group; the roles that some routes ask for (`admin`, `board`)
-  are those that the client's assertion says. The public routes and the pages need none, and give a
-  person who sends one what their groups may see.
+  somebody who belongs to at least one group. The public routes and the pages need none, and give a
+  person who sends one what they may see.
+- **What a place lets a person do** depends on the place: whoever may not see it does not know it
+  exists (`404`), and whoever sees it and may not do what they ask is refused (`403 forbidden`). A
+  person has principals that their assertion gives them, named with the issuer:
+  `person:<issuer>:<subject>`, `org:<issuer>` (everybody the issuer vouches for),
+  `group:<issuer>/<group>` and `role:<issuer>/<role>` (two organizations that call a group the same
+  do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
+  of visibility (`PlaceVisibility`).
+- **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
+  people with a group also use what has no rules of its own per place: the systems, the
+  OpenStreetMap mirror and the reference data; their admins manage the reference data, and their
+  admins and board members (the roles `admin` and `board`) *moderate*: they see, change and manage
+  every place. The same roles of an issuer that is not trusted are theirs only.
 - **Dates**: a "date" field is sent as `YYYY-MM-DD`, and a "datetime" field is a real timestamp.
 - **Errors**: `{"error": {"code": "…", "message": "…"}}`, with the matching HTTP code. A malformed
   JSON is always `400 invalid_body` and an unexpected failure `500 internal_error`; they are not
@@ -70,11 +81,16 @@ in a group who may know the place.
 ## Places
 
 The catalogue of places: caves and shafts, canyons, via ferratas, huts… A place has a type, one main
-coordinate and any number of other points. Any person in a group reads, creates and changes places
-and their points (the API says who created each place and who changed it last, and when); deleting a
-place is for admin and board, and the types of place and the geologies of the caves are managed by
-admin alone. Coordinates are WGS84 latitude and longitude, in degrees, and an altitude, when it is
-known, in metres above sea level.
+coordinate and any number of other points. Any person in a group reads the places that they may see,
+and creates places (which start private, granted to the groups of whoever makes them, to edit, and
+to the admins and the board of their issuer, to manage); changing a place and its points and files
+is for whoever the place lets (it is granted to them to edit, or it is open to the registered for
+editing), and deleting it, saying how open it is and who it is granted to is for whoever manages it
+(the API says who created each place and who changed it last, and when, to those it is granted to).
+The types of place and the geologies of the caves are managed by the admins of the trusted issuers.
+A request that changes a part of a place that the person may not change leaves that part as it is.
+Coordinates are WGS84 latitude and longitude, in degrees, and an altitude, when it is known, in
+metres above sea level.
 
 - **GET** `/places/types` — *Any person in a group*. The types of place (the cavities, the canyons
   and then the general ones, each in the order they were added), each with its `kind` (`cave` for
@@ -174,22 +190,37 @@ known, in metres above sea level.
   - returns: 200 `Place`
   - errors: as creating, plus 400 `invalid_id`, `invalid_body` (malformed, no field, an unknown
     field or one of the wrong type); 404 `not_found`; 409 `concurrent_update`
-- **DELETE** `/places/{id}` — *Admin or board*. Deletes a place with its points and its files,
-  unless a client uses it (see "Clients: references and names").
+- **DELETE** `/places/{id}` — *Whoever manages the place*. Deletes a place with its points, its
+  history and its files, unless a client uses it (see "Clients: references and names").
   - returns: 204
-  - errors: 400 `invalid_id`; 404 `not_found`; 409 `place_in_use`
-- **PUT** `/places/{id}/settings/visibility` — *Admin or board*. Says how open the place is: the
-  three levels, who edits it and the lock, all at once (the path is not `/places/{id}/visibility`,
-  which would clash with `/places/types/{id}` in the router). A place is `club` at every level, and
-  edited by the club, until somebody opens it. It is a change of the place like any other
-  (`updated_by`, `updated_at`, a revision of its history) and it is announced.
-  - body: `place*`, `location*`, `content*` (each `club`, `registered` or `public`), `edit` (`club`
-    or `registered`; the club if left out) and `protected*` (a boolean): see `PlaceVisibility`
+  - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`; 409 `place_in_use`
+- **PUT** `/places/{id}/settings/visibility` — *Whoever manages the place*. Says how open the place
+  is: the three levels, who edits it and the lock, all at once (the path is not
+  `/places/{id}/visibility`, which would clash with `/places/types/{id}` in the router). A place is
+  `private` at every level, and edited by nobody else, until somebody opens it. It is a change of
+  the place like any other (`updated_by`, `updated_at`, a revision of its history) and it is
+  announced.
+  - body: `place*`, `location*`, `content*` (each `private`, `registered` or `public`; `club` is
+    read as an old name for `private`), `edit` (`private` or `registered`; `private` if left out)
+    and `protected*` (a boolean): see `PlaceVisibility`
   - returns: 200 `Place`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_place_visibility` (a level or an editor that
     is not one of those), `visibility_too_open` (the location, the content or the editor more open
-    than the place), `place_protected` (something open to anybody but the club on a protected
-    place); 403 `forbidden`; 404 `not_found`
+    than the place), `place_protected` (something open to anybody but those it is granted to on a
+    protected place); 403 `forbidden`; 404 `not_found`
+- **GET** `/places/{id}/settings/grants` — *Whoever manages the place*. Who the place is granted to,
+  sorted by principal.
+  - returns: 200 `[Grant]`
+  - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`
+- **PUT** `/places/{id}/settings/grants` — *Whoever manages the place*. Replaces who the place is
+  granted to with the list in the body (an empty list takes everybody out: then only the moderators
+  see the place, whatever its levels say). A change of the place like any other (a revision of its
+  history), announced.
+  - body: `[Grant]`, at most 50, a principal once
+  - returns: 200 `Place`
+  - errors: 400 `invalid_id`, `invalid_body` (not a list), `invalid_grant` (a principal that is not
+    one, or a level that is not `see`, `edit` or `manage`), `duplicate_grant`, `too_many_grants`;
+    403 `forbidden`; 404 `not_found`
 - **PUT** `/places/{id}/links/osm` — *Any person in a group*. Says which element of the
   OpenStreetMap mirror the place is, instead of the one it was, if any: nothing else of the place
   changes (but `updated_by` and `updated_at`). The element stops being a candidate on the map. (The
@@ -239,7 +270,7 @@ known, in metres above sea level.
   (decided from its bytes) is shown by the browser, anything else is downloaded and sandboxed;
   `?download=1` forces a download.
   - errors: 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/places/{id}/files/{fileId}` — *Whoever attached it, admin or board*.
+- **DELETE** `/places/{id}/files/{fileId}` — *Whoever attached it, or whoever manages the place*.
   - returns: 204
   - errors: 400 `invalid_id`; 403 `place_file_not_yours`; 404 `not_found`
 
@@ -257,8 +288,8 @@ more); an invalid one is 401, never the public answer.
   - query: `q` (words that all have to be found in the name, the other names, the zone or what it
     is, ignoring case and accents; at most 200 characters), `zone` (a zone id: the places in it at
     any level), `bbox` (`west,south,east,north` in degrees; `west` may be greater than `east` across
-    the antimeridian; a place whose location the viewer may not see has no coordinate, so a box never
-    finds it)
+    the antimeridian; a place whose location the viewer may not see has no coordinate, so a box
+    never finds it)
   - returns: 200 `[PublicPlaceListItem]`
   - errors: 400 `invalid_filter`; 401 `unauthorized`; 429 `rate_limited`
 - **GET** `/public/places/{id}` — *Anybody*. One place as the viewer may see it. One that is closed
@@ -306,7 +337,9 @@ identifiers.
 A system is a group of cavities that are connected underground: a name, a description and files of
 its own, and the cavities that form it (each is a place of its own, in at most one system, and only
 a cavity can be in one). Any person in a group reads, creates and changes systems and sets their
-cavities and files; deleting one is for admin and board.
+cavities and files; deleting one is for admin and board. **The systems are for the people of the
+trusted issuers** (they have no rules of their own per place), and so are the OpenStreetMap
+mirror and the reference data.
 
 - **GET** `/systems` — *Any person in a group*. Every system by name (ignoring case), each with its
   cavities by name.
@@ -325,8 +358,8 @@ cavities and files; deleting one is for admin and board.
   - body: the same as creating
   - returns: 200 `System`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/systems/{id}` — *Admin or board*. Deletes a system with its files; its cavities stay,
-  in no system.
+- **DELETE** `/systems/{id}` — *Admin or board of a trusted issuer*. Deletes a system with its
+  files; its cavities stay, in no system.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
 - **PUT** `/systems/{id}/places` — *Any person in a group*. Makes the cavities of the system exactly
@@ -559,25 +592,35 @@ zones below one.
 
 ### `PlaceVisibility`
 
-How open a place is, in three levels, each `club` (the members of the group `katiuskas` alone),
-`registered` (anybody with an account, which a member of the club has too) or `public` (anybody),
-from the most closed, and who edits it:
+How open a place is, in three levels, each `private` (only those the place is granted to),
+`registered` (anybody with an account, which everybody a client vouches for has too) or `public`
+(anybody), from the most closed, and who edits it:
 
 | Field | Type |
 |---|---|
-| `place` | `club`/`registered`/`public`: the place itself, with its name, type, state, zone and measures |
+| `place` | `private`/`registered`/`public`: the place itself, with its name, type, state, zone and measures |
 | `location` | the same: the main coordinate, the other points and how to get there |
 | `content` | the same: the description, the technical sheet and the files |
-| `edit` | `club`/`registered`: who may change the place. The members of the club always may |
-| `protected` | boolean: locks the place closed, nothing of it may be open to anybody but the club |
+| `edit` | `private`/`registered`: who may change the place besides those it is granted to |
+| `protected` | boolean: locks the place closed, nothing of it may be open to anybody but those it is granted to |
 
 Where `place` is closed, whoever may not see it does not know it exists: it is not in the lists and
 reading it is a 404. `location`, `content` and `edit` cannot be more open than `place` (whoever
-cannot see a place cannot change it); a protected place has all four at `club`. Who wrote it is
-never public. A person of the group `katiuskas` sees every part, so for them `withheld` is never
-there; the parts are `place`, `measures`, `coordinates`, `points`, `access`, `sheet`, `files` and
-`authors`. A place made in the site starts with `place` and `content` `public`, `location`
-`registered` and `edit` `registered`; one made through this API, `club` everywhere.
+cannot see a place cannot change it); a protected place has all four at `private`. Whoever the place
+is granted to sees every part of it, whatever the levels say, so for them `withheld` is never there;
+who wrote it and when are for them and for the moderators only. The parts are `place`, `measures`,
+`coordinates`, `points`, `access`, `sheet`, `files` and `authors`. A place made in the site starts
+with `place` and `content` `public`, `location` `registered` and `edit` `registered`, granted to
+nobody; one made through this API, `private` everywhere, granted to the groups of whoever makes it.
+
+### `Grant`
+
+Gives a principal a level of access to a place:
+
+| Field | Type |
+|---|---|
+| `principal` | text: `person:<issuer>:<subject>`, `org:<issuer>` (everybody that issuer vouches for), `group:<issuer>/<group>` or `role:<issuer>/<role>`; at most 300 characters |
+| `level` | `see` (every part of the place), `edit` (also changes it) or `manage` (also changes how open it is, who it is granted to, and deletes it); each includes the one before |
 
 ### `Place`
 
@@ -598,6 +641,7 @@ Everything of a `PlaceListItem`, and:
 | `updated_at` | datetime |
 | `points` | `[PlacePoint]` |
 | `file_count` | number |
+| `grants` | `[Grant]`, who the place is granted to; only for whoever manages it (left out for anybody else) |
 
 `area_id` is the most specific zone it is in; `area_ids` are that zone and the ones it is in, the
 country first, so that a list can be filtered by any of them; `where` says them from the most

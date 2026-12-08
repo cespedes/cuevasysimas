@@ -20,39 +20,21 @@ type Handler struct {
 	service       *Service
 	authenticator *auth.Authenticator
 	notifier      httpapi.MutationNotifier
-	// rules say who may see and change what; every place is for the club alone until somebody opens it.
-	rules access.Rules
 }
 
 func NewHandler(service *Service, authenticator *auth.Authenticator, notifier httpapi.MutationNotifier) *Handler {
-	return &Handler{service: service, authenticator: authenticator, notifier: notifier, rules: access.ClubOnly()}
+	return &Handler{service: service, authenticator: authenticator, notifier: notifier}
 }
 
-// WithRules changes the rules the handler asks (the club alone by default).
-func (h *Handler) WithRules(rules access.Rules) *Handler {
-	h.rules = rules
-	return h
-}
-
-// gate is the question of every route: may this viewer do this to the place? A route that reads asks
-// for seeing it and one that changes anything for writing it, in both cases of the place as a whole
-// (access.PartPlace); the parts that can be more closed than the place are asked for where the
-// answer carries them. It runs inside Protect, so the viewer is a person of the session; with the
-// rules of the club, which is every person Protect lets in, it refuses nobody, and it is what refuses
-// them when the rules say otherwise (403 `forbidden`, as a missing role does).
+// gate runs inside Protect, so the viewer is a person that an issuer vouches for, with a group. What each
+// place lets them do is asked of the place, by guard and by the handlers that edit; here the only thing is
+// that a route that changes something finds the account of whoever acts, made the first time they do.
 func (h *Handler) gate(method string, next http.HandlerFunc) http.HandlerFunc {
-	action := access.ActionWrite
-	if method == http.MethodGet || method == http.MethodHead {
-		action = access.ActionSee
-	}
+	write := method != http.MethodGet && method != http.MethodHead
 	return func(w http.ResponseWriter, r *http.Request) {
-		viewer := auth.ViewerFromContext(r.Context())
-		if !h.rules.Allows(viewer, time.Now(), action, access.PartPlace) {
-			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-			return
-		}
-		if action == access.ActionWrite {
+		if write {
 			// Whoever changes something is an account of the catalogue, made the first time they act.
+			viewer := auth.ViewerFromContext(r.Context())
 			account, err := h.service.AccountOf(r.Context(), viewer)
 			if err != nil {
 				httpapi.WriteError(w, http.StatusForbidden, "forbidden", "this person cannot act on the catalogue")
@@ -64,63 +46,126 @@ func (h *Handler) gate(method string, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// RegisterRoutes: whoever the club vouches for reads the places and creates and changes them and their
-// points and attach files (the API says who changed what and when); a file is removed by whoever
-// attached it, admin or board; deleting a place is for admin and board; the types of place and the
-// geologies of the caves are managed by admin alone. A client asks the names of the places it keeps and
-// says which it uses, with any assertion about somebody in a group who may know the place.
+// guard is the question of a route about one place: is it there for this viewer (404 if it is closed to
+// them), and may they do the action to the part of it (403 `forbidden`)? A viewer who may manage the place may
+// do anything to it; `manage` asks only that. The place is put in the context for the handler.
+func (h *Handler) guard(action access.Action, part access.Part, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(w, r, "id")
+		if !ok {
+			return
+		}
+		p, err := h.service.GetPlace(r.Context(), id)
+		if err != nil {
+			writeError(w, err, "could not read the place")
+			return
+		}
+		viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
+		if !p.CanSee(viewer, now, access.PartPlace) {
+			writeError(w, ErrNotFound, "could not read the place")
+			return
+		}
+		allowed := false
+		switch action {
+		case access.ActionSee:
+			allowed = p.CanSee(viewer, now, part)
+		case access.ActionWrite:
+			allowed = p.CanEdit(viewer, now, part)
+		case access.ActionManage:
+			allowed = p.CanManage(viewer, now)
+		}
+		if !allowed {
+			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), placeContextKey{}, p)))
+	}
+}
+
+// writePlace answers with the place as the viewer may see it: after a change the person may no longer see all of
+// it, and who the place is granted to is for whoever manages it.
+func (h *Handler) writePlace(w http.ResponseWriter, r *http.Request, status int, p Place) {
+	seen, ok := p.ViewedBy(auth.ViewerFromContext(r.Context()), time.Now())
+	if !ok {
+		// What was done is done, and the place is no longer one the person may see: nothing of it is said.
+		httpapi.WriteJSON(w, status, map[string]any{})
+		return
+	}
+	httpapi.WriteJSON(w, status, seen)
+}
+
+type placeContextKey struct{}
+
+// guardedPlace is the place that guard found, as it is (not redacted): a handler that had it guarded may use it
+// to know what the viewer may change.
+func guardedPlace(ctx context.Context) (Place, bool) {
+	p, ok := ctx.Value(placeContextKey{}).(Place)
+	return p, ok
+}
+
+// RegisterRoutes: whoever an issuer vouches for, with a group, reads the places that they may see, creates
+// places (which start private, granted to their groups) and changes those that the place lets them (edit, or
+// manage for how open it is, who is granted and deleting it), with their points and files, each by what the
+// place says. What has no rules of its own per place (systems, the reference data and the zones that exist)
+// is for the people of the trusted issuers; their admins manage the reference data. A client asks the names
+// of the places it keeps and says which it uses, with any assertion about somebody in a group who may know
+// the place.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
+	edit, see := access.ActionWrite, access.ActionSee
 	mux.Handle("GET /api/v1/places/types", a.Protect(h.gate("GET", h.listTypes)))
-	mux.Handle("POST /api/v1/places/types", a.Protect(h.gate("POST", h.createType), "admin"))
-	mux.Handle("PUT /api/v1/places/types/{id}", a.Protect(h.gate("PUT", h.renameType), "admin"))
-	mux.Handle("DELETE /api/v1/places/types/{id}", a.Protect(h.gate("DELETE", h.deleteType), "admin"))
+	mux.Handle("POST /api/v1/places/types", a.ProtectTrusted(h.gate("POST", h.createType), "admin"))
+	mux.Handle("PUT /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("PUT", h.renameType), "admin"))
+	mux.Handle("DELETE /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteType), "admin"))
 
 	mux.Handle("GET /api/v1/places/geologies", a.Protect(h.gate("GET", h.listGeologies)))
-	mux.Handle("POST /api/v1/places/geologies", a.Protect(h.gate("POST", h.createGeology), "admin"))
-	mux.Handle("PUT /api/v1/places/geologies/{id}", a.Protect(h.gate("PUT", h.renameGeology), "admin"))
-	mux.Handle("DELETE /api/v1/places/geologies/{id}", a.Protect(h.gate("DELETE", h.deleteGeology), "admin"))
+	mux.Handle("POST /api/v1/places/geologies", a.ProtectTrusted(h.gate("POST", h.createGeology), "admin"))
+	mux.Handle("PUT /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("PUT", h.renameGeology), "admin"))
+	mux.Handle("DELETE /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteGeology), "admin"))
 
 	mux.Handle("GET /api/v1/places/subtypes", a.Protect(h.gate("GET", h.listSubtypes)))
-	mux.Handle("POST /api/v1/places/subtypes", a.Protect(h.gate("POST", h.createSubtype), "admin"))
-	mux.Handle("PUT /api/v1/places/subtypes/{id}", a.Protect(h.gate("PUT", h.renameSubtype), "admin"))
-	mux.Handle("DELETE /api/v1/places/subtypes/{id}", a.Protect(h.gate("DELETE", h.deleteSubtype), "admin"))
+	mux.Handle("POST /api/v1/places/subtypes", a.ProtectTrusted(h.gate("POST", h.createSubtype), "admin"))
+	mux.Handle("PUT /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("PUT", h.renameSubtype), "admin"))
+	mux.Handle("DELETE /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteSubtype), "admin"))
 
 	mux.Handle("GET /api/v1/places", a.Protect(h.gate("GET", h.list)))
 	mux.Handle("POST /api/v1/places", a.Protect(h.gate("POST", h.create)))
 	mux.Handle("GET /api/v1/places/{id}", a.Protect(h.gate("GET", h.get)))
-	mux.Handle("PUT /api/v1/places/{id}", a.Protect(h.gate("PUT", h.update)))
-	mux.Handle("PATCH /api/v1/places/{id}", a.Protect(h.gate("PATCH", h.patch)))
-	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.Protect(h.gate("PUT", h.setVisibility), "admin", "board"))
-	mux.Handle("DELETE /api/v1/places/{id}", a.Protect(h.gate("DELETE", h.delete), "admin", "board"))
-	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.Protect(h.gate("PUT", h.linkOsm)))
-	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.Protect(h.gate("DELETE", h.unlinkOsm)))
-	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.Protect(h.gate("POST", h.reviewOsm)))
+	mux.Handle("PUT /api/v1/places/{id}", a.Protect(h.guard(edit, access.PartPlace, h.gate("PUT", h.update))))
+	mux.Handle("PATCH /api/v1/places/{id}", a.Protect(h.guard(edit, access.PartPlace, h.gate("PATCH", h.patch))))
+	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
+	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
+	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
+	mux.Handle("DELETE /api/v1/places/{id}", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
+	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.Protect(h.guard(edit, access.PartPlace, h.gate("PUT", h.linkOsm))))
+	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.Protect(h.guard(edit, access.PartPlace, h.gate("DELETE", h.unlinkOsm))))
+	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.Protect(h.guard(edit, access.PartPlace, h.gate("POST", h.reviewOsm))))
 
 	// What a client that uses places asks and says: the names of the places it keeps the ids of, and which it uses.
 	mux.Handle("GET /api/v1/places/refs", a.Protect(h.refs))
 	mux.Handle("PUT /api/v1/places/{id}/references/{key}", a.Protect(h.addReference))
 	mux.Handle("DELETE /api/v1/places/{id}/references/{key}", a.Protect(h.removeReference))
 
-	mux.Handle("POST /api/v1/places/{id}/points", a.Protect(h.gate("POST", h.addPoint)))
-	mux.Handle("PUT /api/v1/places/{id}/points/{pointId}", a.Protect(h.gate("PUT", h.updatePoint)))
-	mux.Handle("DELETE /api/v1/places/{id}/points/{pointId}", a.Protect(h.gate("DELETE", h.deletePoint)))
+	mux.Handle("POST /api/v1/places/{id}/points", a.Protect(h.guard(edit, access.PartPoints, h.gate("POST", h.addPoint))))
+	mux.Handle("PUT /api/v1/places/{id}/points/{pointId}", a.Protect(h.guard(edit, access.PartPoints, h.gate("PUT", h.updatePoint))))
+	mux.Handle("DELETE /api/v1/places/{id}/points/{pointId}", a.Protect(h.guard(edit, access.PartPoints, h.gate("DELETE", h.deletePoint))))
 
-	mux.Handle("GET /api/v1/places/{id}/files", a.Protect(h.gate("GET", h.listFiles(placeOwner))))
-	mux.Handle("POST /api/v1/places/{id}/files", a.Protect(h.gate("POST", h.addFile(placeOwner))))
-	mux.Handle("GET /api/v1/places/{id}/files/{fileId}/file", a.Protect(h.gate("GET", h.file(placeOwner))))
-	mux.Handle("DELETE /api/v1/places/{id}/files/{fileId}", a.Protect(h.gate("DELETE", h.deleteFile(placeOwner))))
+	mux.Handle("GET /api/v1/places/{id}/files", a.Protect(h.guard(see, access.PartFiles, h.gate("GET", h.listFiles(placeOwner)))))
+	mux.Handle("POST /api/v1/places/{id}/files", a.Protect(h.guard(edit, access.PartFiles, h.gate("POST", h.addFile(placeOwner)))))
+	mux.Handle("GET /api/v1/places/{id}/files/{fileId}/file", a.Protect(h.guard(see, access.PartFiles, h.gate("GET", h.file(placeOwner)))))
+	mux.Handle("DELETE /api/v1/places/{id}/files/{fileId}", a.Protect(h.guard(edit, access.PartFiles, h.gate("DELETE", h.deleteFile(placeOwner)))))
 
-	mux.Handle("GET /api/v1/systems", a.Protect(h.gate("GET", h.listSystems)))
-	mux.Handle("POST /api/v1/systems", a.Protect(h.gate("POST", h.createSystem)))
-	mux.Handle("GET /api/v1/systems/{id}", a.Protect(h.gate("GET", h.getSystem)))
-	mux.Handle("PUT /api/v1/systems/{id}", a.Protect(h.gate("PUT", h.updateSystem)))
-	mux.Handle("DELETE /api/v1/systems/{id}", a.Protect(h.gate("DELETE", h.deleteSystem), "admin", "board"))
-	mux.Handle("PUT /api/v1/systems/{id}/places", a.Protect(h.gate("PUT", h.setSystemPlaces)))
-	mux.Handle("GET /api/v1/systems/{id}/files", a.Protect(h.gate("GET", h.listFiles(systemOwner))))
-	mux.Handle("POST /api/v1/systems/{id}/files", a.Protect(h.gate("POST", h.addFile(systemOwner))))
-	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.Protect(h.gate("GET", h.file(systemOwner))))
-	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.Protect(h.gate("DELETE", h.deleteFile(systemOwner))))
+	// Systems link caves of any place, with no rules of their own: the trusted issuers only.
+	mux.Handle("GET /api/v1/systems", a.ProtectTrusted(h.gate("GET", h.listSystems)))
+	mux.Handle("POST /api/v1/systems", a.ProtectTrusted(h.gate("POST", h.createSystem)))
+	mux.Handle("GET /api/v1/systems/{id}", a.ProtectTrusted(h.gate("GET", h.getSystem)))
+	mux.Handle("PUT /api/v1/systems/{id}", a.ProtectTrusted(h.gate("PUT", h.updateSystem)))
+	mux.Handle("DELETE /api/v1/systems/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteSystem), "admin", "board"))
+	mux.Handle("PUT /api/v1/systems/{id}/places", a.ProtectTrusted(h.gate("PUT", h.setSystemPlaces)))
+	mux.Handle("GET /api/v1/systems/{id}/files", a.ProtectTrusted(h.gate("GET", h.listFiles(systemOwner))))
+	mux.Handle("POST /api/v1/systems/{id}/files", a.ProtectTrusted(h.gate("POST", h.addFile(systemOwner))))
+	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.ProtectTrusted(h.gate("GET", h.file(systemOwner))))
+	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.ProtectTrusted(h.gate("DELETE", h.deleteFile(systemOwner))))
 }
 
 // actorLogin is how a notice names who acts: the name the issuer gave of the person (for the club, their
@@ -199,6 +244,9 @@ func writeError(w http.ResponseWriter, err error, fallback string) {
 		{ErrInvalidVisibility, http.StatusBadRequest, "invalid_place_visibility"},
 		{ErrVisibilityTooOpen, http.StatusBadRequest, "visibility_too_open"},
 		{ErrPlaceProtected, http.StatusBadRequest, "place_protected"},
+		{ErrInvalidGrant, http.StatusBadRequest, "invalid_grant"},
+		{ErrDuplicateGrant, http.StatusBadRequest, "duplicate_grant"},
+		{ErrTooManyGrants, http.StatusBadRequest, "too_many_grants"},
 	} {
 		if errors.Is(err, m.err) {
 			httpapi.WriteError(w, m.status, m.code, err.Error())
@@ -443,8 +491,10 @@ type placeBody struct {
 	// takes them, an edit does not read them.
 	OsmType *string `json:"osm_type"`
 	OsmID   *int64  `json:"osm_id"`
-	// Visibility is never read from a request: it is set apart (settings/visibility).
+	// Visibility and Grants are never read from a request: they are set apart (settings/visibility and
+	// settings/grants).
 	Visibility *Visibility `json:"-"`
+	Grants     []Grant     `json:"-"`
 }
 
 func (b placeBody) input() Input { return Input(b) }
@@ -519,7 +569,63 @@ func (h *Handler) setVisibility(w http.ResponseWriter, r *http.Request) {
 				h.actorLogin(r.Context()), p.Name, inWhere(p.Where), changes))
 		}
 	}
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
+}
+
+// getGrants (GET /places/{id}/settings/grants) says who the place is granted to: whoever manages it may read it.
+func (h *Handler) getGrants(w http.ResponseWriter, r *http.Request) {
+	p, _ := guardedPlace(r.Context())
+	grants := sortedGrants(p.grants)
+	httpapi.WriteJSON(w, http.StatusOK, grants)
+}
+
+// setGrants (PUT /places/{id}/settings/grants) replaces who the place is granted to: a list of {principal, level}.
+// It is a change of the place like any other, and it is announced.
+func (h *Handler) setGrants(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body []Grant
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body == nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "the body is a list of grants")
+		return
+	}
+	before, _ := guardedPlace(r.Context())
+	p, err := h.service.SetGrants(r.Context(), id, actorAccount(r.Context()), body)
+	if err != nil {
+		writeError(w, err, "could not change who the place is granted to")
+		return
+	}
+	if !equalGrants(before.grants, p.grants) {
+		httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🔑 %s ha cambiado a quién se concede el lugar «%s»%s: %s.",
+			h.actorLogin(r.Context()), p.Name, inWhere(p.Where), grantsSummary(p.grants)))
+	}
+	h.writePlace(w, r, http.StatusOK, p)
+}
+
+func equalGrants(a, b []Grant) bool {
+	a, b = sortedGrants(a), sortedGrants(b)
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func grantsSummary(grants []Grant) string {
+	if len(grants) == 0 {
+		return "a nadie"
+	}
+	parts := make([]string, len(grants))
+	for i, g := range sortedGrants(grants) {
+		parts[i] = g.Principal + " (" + string(g.Level) + ")"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // visibilityChanges says what changed between two visibilities, for the notice; empty if nothing did.
@@ -531,7 +637,7 @@ func visibilityChanges(before, after Visibility) string {
 		case AudienceRegistered:
 			return "para las personas registradas"
 		}
-		return "solo el club"
+		return "privado"
 	}
 	var changes []string
 	for _, level := range []struct {
@@ -550,7 +656,7 @@ func visibilityChanges(before, after Visibility) string {
 		if after.Edit == AudienceRegistered {
 			changes = append(changes, "cualquier persona registrada puede editarlo")
 		} else {
-			changes = append(changes, "solo el club puede editarlo")
+			changes = append(changes, "solo pueden editarlo las personas a las que se ha concedido")
 		}
 	}
 	if before.Protected != after.Protected {
@@ -569,14 +675,18 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
-	p, err := h.service.CreatePlace(r.Context(), actorAccount(r.Context()), body.input())
+	in := body.input()
+	// A place that a client makes is private, granted to the groups of whoever makes it (who edit it) and to
+	// the admins and the board of their issuer (who manage it).
+	in.Grants = CreatorGrants(auth.ViewerFromContext(r.Context()))
+	p, err := h.service.CreatePlace(r.Context(), actorAccount(r.Context()), in)
 	if err != nil {
 		writeError(w, err, "could not create the place")
 		return
 	}
 	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("📍 %s ha añadido el lugar «%s» (%s)%s.",
 		h.actorLogin(r.Context()), p.Name, p.TypeName, inWhere(p.Where)))
-	httpapi.WriteJSON(w, http.StatusCreated, p)
+	h.writePlace(w, r, http.StatusCreated, p)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -592,6 +702,16 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	before, beforeErr := h.service.GetPlace(r.Context(), id)
 	in := body.input()
 	in.OsmType, in.OsmID = nil, nil // The element a place is does not change with an edit.
+	// Only the parts of the place that the viewer may change are changed; the rest stays as it is, whatever
+	// the body says. The system is for the people of the trusted issuers (the systems are theirs).
+	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
+	if beforeErr == nil {
+		sentSystem := in.SystemID
+		in = restrictInput(inputOf(before), in, editableParts(before.ListItem, viewer, now))
+		if viewer.Trusted {
+			in.SystemID = sentSystem
+		}
+	}
 	p, err := h.service.UpdatePlace(r.Context(), id, actorAccount(r.Context()), in)
 	if err != nil {
 		writeError(w, err, "could not edit the place")
@@ -603,7 +723,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 				h.actorLogin(r.Context()), before.Name, inWhere(before.Where), strings.Join(diff, "\n")))
 		}
 	}
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
 }
 
 // patchFields are the fields of a place that a partial edit may name: those of an edit, but not the
@@ -640,13 +760,25 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	before, beforeErr := h.service.GetPlace(r.Context(), id)
+	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
 	p, err := h.service.PatchPlace(r.Context(), id, actorAccount(r.Context()), func(current Input) (Input, error) {
 		// Decoding into a body that already has the place's values changes only what the JSON names.
-		body := placeBody(current)
+		// (a copy: decoding writes through the pointers that it finds, which are those of `current` too)
+		body := placeBody(cloneInput(current))
 		if err := json.Unmarshal(raw, &body); err != nil {
 			return Input{}, errInvalidBody
 		}
-		return body.input(), nil
+		sent := body.input()
+		if beforeErr != nil {
+			return sent, nil
+		}
+		// Only the parts of the place that the viewer may change are changed (and the system, which is for
+		// the people of the trusted issuers).
+		merged := restrictInput(current, sent, editableParts(before.ListItem, viewer, now))
+		if viewer.Trusted {
+			merged.SystemID = sent.SystemID
+		}
+		return merged, nil
 	})
 	if errors.Is(err, errInvalidBody) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "a field has the wrong type")
@@ -662,7 +794,46 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 				h.actorLogin(r.Context()), before.Name, inWhere(before.Where), strings.Join(diff, "\n")))
 		}
 	}
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
+}
+
+// cloneInput is a copy of the input that shares no pointer with it.
+func cloneInput(in Input) Input {
+	copyOf := func(p *string) *string {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	copyInt := func(p *int) *int {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	copyID := func(p *int64) *int64 {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	copyFloat := func(p *float64) *float64 {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	out := in
+	out.AltNames = append([]string(nil), in.AltNames...)
+	out.SubtypeID, out.SystemID, out.GeologyID, out.OsmID = copyID(in.SubtypeID), copyID(in.SystemID), copyID(in.GeologyID), copyID(in.OsmID)
+	out.Lat, out.Lon = copyFloat(in.Lat), copyFloat(in.Lon)
+	out.AltitudeM, out.DepthM, out.HorizontalLengthM = copyInt(in.AltitudeM), copyInt(in.DepthM), copyInt(in.HorizontalLengthM)
+	out.Access, out.Description, out.TechnicalSheet, out.OsmType = copyOf(in.Access), copyOf(in.Description), copyOf(in.TechnicalSheet), copyOf(in.OsmType)
+	return out
 }
 
 // errInvalidBody is a field of a partial edit with a value of the wrong type.
@@ -690,7 +861,7 @@ func (h *Handler) linkOsm(w http.ResponseWriter, r *http.Request) {
 	}
 	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🔗 %s ha vinculado el lugar «%s»%s con un elemento de OpenStreetMap (%s %d).",
 		h.actorLogin(r.Context()), p.Name, inWhere(p.Where), body.OsmType, body.OsmID))
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
 }
 
 // reviewOsm says that what changed in the OpenStreetMap element of a place has been looked at: what it is now
@@ -705,7 +876,7 @@ func (h *Handler) reviewOsm(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, "could not mark the changes of the OpenStreetMap element as seen")
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
 }
 
 // unlinkOsm takes away the link of a place to an element of the OpenStreetMap mirror.
@@ -721,7 +892,7 @@ func (h *Handler) unlinkOsm(w http.ResponseWriter, r *http.Request) {
 	}
 	httpapi.NotifyAsync(h.notifier, fmt.Sprintf("🔗 %s ha desvinculado el lugar «%s»%s de OpenStreetMap.",
 		h.actorLogin(r.Context()), p.Name, inWhere(p.Where)))
-	httpapi.WriteJSON(w, http.StatusOK, p)
+	h.writePlace(w, r, http.StatusOK, p)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {

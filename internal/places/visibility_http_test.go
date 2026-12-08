@@ -16,7 +16,7 @@ func TestANewPlaceIsClosed(t *testing.T) {
 	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
 	e.notifier.wait(t)
 	got := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil))
-	want := places.Visibility{Place: places.AudienceClub, Location: places.AudienceClub, Content: places.AudienceClub, Edit: places.AudienceClub}
+	want := places.Visibility{Place: places.AudiencePrivate, Location: places.AudiencePrivate, Content: places.AudiencePrivate, Edit: places.AudiencePrivate}
 	if got.Visibility != want {
 		t.Errorf("visibility %+v, want %+v", got.Visibility, want)
 	}
@@ -49,14 +49,14 @@ func TestSetVisibility(t *testing.T) {
 	rec := e.json("PUT", visibilityPath(p), e.board.token, open)
 	status(t, rec, http.StatusOK)
 	got := decode[places.Place](t, rec)
-	if got.Visibility.Place != places.AudiencePublic || got.Visibility.Location != places.AudienceClub {
+	if got.Visibility.Place != places.AudiencePublic || got.Visibility.Location != places.AudiencePrivate {
 		t.Errorf("the answer must be the place as it is now, got %+v", got.Visibility)
 	}
 	if got.UpdatedBy != e.board.user.Login {
 		t.Errorf("updated_by %q, want the board member %q", got.UpdatedBy, e.board.user.Login)
 	}
 	msg := e.notifier.wait(t)
-	if !strings.Contains(msg, "ha cambiado la visibilidad del lugar «Cueva del Agua»") || !strings.Contains(msg, "el lugar pasa de solo el club a público") {
+	if !strings.Contains(msg, "ha cambiado la visibilidad del lugar «Cueva del Agua»") || !strings.Contains(msg, "el lugar pasa de privado a público") {
 		t.Errorf("notice %q", msg)
 	}
 	if strings.Contains(msg, "la localización") {
@@ -68,11 +68,11 @@ func TestSetVisibility(t *testing.T) {
 	closed := map[string]any{"place": "club", "location": "club", "content": "club", "protected": true}
 	status(t, e.json("PUT", visibilityPath(p), e.admin.token, closed), http.StatusOK)
 	msg = e.notifier.wait(t)
-	if !strings.Contains(msg, "el lugar pasa de público a solo el club") || !strings.Contains(msg, "queda protegido") {
+	if !strings.Contains(msg, "el lugar pasa de público a privado") || !strings.Contains(msg, "queda protegido") {
 		t.Errorf("notice %q", msg)
 	}
 	read := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil))
-	if !read.Visibility.Protected || read.Visibility.Place != places.AudienceClub {
+	if !read.Visibility.Protected || read.Visibility.Place != places.AudiencePrivate {
 		t.Errorf("a read says %+v", read.Visibility)
 	}
 
@@ -104,7 +104,7 @@ func TestVisibilityForTheRegisteredAndWhoEdits(t *testing.T) {
 		t.Errorf("the answer: %+v", got)
 	}
 	msg := e.notifier.wait(t)
-	for _, want := range []string{"la localización pasa de solo el club a para las personas registradas", "cualquier persona registrada puede editarlo"} {
+	for _, want := range []string{"la localización pasa de privado a para las personas registradas", "cualquier persona registrada puede editarlo"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the notice lacks %q: %q", want, msg)
 		}
@@ -113,7 +113,7 @@ func TestVisibilityForTheRegisteredAndWhoEdits(t *testing.T) {
 	// A request that does not say who edits means the club alone.
 	rec = e.json("PUT", visibilityPath(p), e.board.token, map[string]any{"place": "public", "location": "club", "content": "club"})
 	status(t, rec, http.StatusOK)
-	if got := decode[places.Place](t, rec).Visibility.Edit; got != places.AudienceClub {
+	if got := decode[places.Place](t, rec).Visibility.Edit; got != places.AudiencePrivate {
 		t.Errorf("edit left out: %q", got)
 	}
 

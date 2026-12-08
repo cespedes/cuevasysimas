@@ -1,6 +1,7 @@
 package places_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,16 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cespedes/cuevasysimas/internal/access"
 	"github.com/cespedes/cuevasysimas/internal/places"
+	"github.com/cespedes/cuevasysimas/internal/testutil"
 )
-
-// servedWith is a second router over the same catalogue whose handler asks other rules.
-func (e *env) servedWith(rules access.Rules) *http.ServeMux {
-	mux := http.NewServeMux()
-	places.NewHandler(e.service, e.authenticator, e.notifier).WithRules(rules).RegisterRoutes(mux)
-	return mux
-}
 
 func call(mux *http.ServeMux, method, path, token string) int {
 	req := httptest.NewRequest(method, path, strings.NewReader("{}"))
@@ -28,72 +22,70 @@ func call(mux *http.ServeMux, method, path, token string) int {
 	return rec.Code
 }
 
-// The routes the rules gate, one of each kind: those that read, those that change, the reference
-// data, the systems and the files.
-var gatedRoutes = []struct{ method, path string }{
-	{"GET", "/api/v1/places"},
-	{"GET", "/api/v1/places/987654"},
-	{"GET", "/api/v1/places/types"},
-	{"GET", "/api/v1/places/987654/files"},
-	{"GET", "/api/v1/systems"},
-	{"POST", "/api/v1/places"},
-	{"PUT", "/api/v1/places/987654"},
-	{"PATCH", "/api/v1/places/987654"},
-	{"DELETE", "/api/v1/places/987654"},
-	{"POST", "/api/v1/places/987654/points"},
-	{"POST", "/api/v1/places/987654/files"},
-	{"POST", "/api/v1/systems"},
-	{"PUT", "/api/v1/systems/987654/places"},
-	{"POST", "/api/v1/places/types"},
+// outsiders: a person of an organization that is not trusted (a group and the same roles as the club's admin),
+// and a person that an issuer vouches for with no group at all.
+func (e *env) otherOrg(roles ...string) string {
+	var known bool
+	if err := e.tx.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM catalogue.issuers WHERE issuer = 'other-org')`).Scan(&known); err != nil {
+		e.t.Fatal(err)
+	}
+	if !known {
+		var account int64
+		if err := e.tx.QueryRow(context.Background(), `INSERT INTO catalogue.accounts (kind, display_name) VALUES ('service', 'Otra organización') RETURNING id`).Scan(&account); err != nil {
+			e.t.Fatal(err)
+		}
+		if _, err := e.tx.Exec(context.Background(), `INSERT INTO catalogue.issuers (issuer, account_id) VALUES ('other-org', $1)`, account); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return testutil.TokenForOrganization(e.resolver, e.other.user.ID, "other-org", []string{"g"}, roles...)
 }
 
-// The rules decide, not the role: with none every route is refused to everybody who signs in, an admin
-// included; with the club's, only changing needs a role on top; and a rule for seeing opens the
-// reading and nothing that changes.
-func TestRulesGateEveryRoute(t *testing.T) {
+// What the people of the trusted issuers may use and the rest may not: the parts of the API that have no rules
+// per place (the systems, the OpenStreetMap mirror, the reference data and the zones that exist). Whoever
+// is vouched for with a group may read the catalogue and make places.
+func TestRoutesByWhoMayUseThem(t *testing.T) {
 	e := newEnv(t)
-	people := map[string]string{"member": e.member.token, "board": e.board.token, "admin": e.admin.token}
+	other := e.otherOrg("admin", "board")
+	noGroup := testutil.TokenWithoutGroup(e.resolver, e.member.user.ID, "admin")
 
-	denyAll := e.servedWith(access.Rules{})
-	for name, token := range people {
-		for _, r := range gatedRoutes {
-			if got := call(denyAll, r.method, r.path, token); got != http.StatusForbidden {
-				t.Errorf("no rules, %s: %s %s = %d, want 403", name, r.method, r.path, got)
-			}
+	trustedOnly := []struct{ method, path string }{
+		{"GET", "/api/v1/systems"},
+		{"POST", "/api/v1/systems"},
+		{"GET", "/api/v1/systems/987654"},
+		{"PUT", "/api/v1/systems/987654/places"},
+		{"GET", "/api/v1/systems/987654/files"},
+		{"POST", "/api/v1/places/types"},
+		{"PUT", "/api/v1/places/geologies/987654"},
+		{"DELETE", "/api/v1/places/subtypes/987654"},
+	}
+	for _, r := range trustedOnly {
+		if got := call(e.mux, r.method, r.path, other); got != http.StatusForbidden {
+			t.Errorf("an admin of another organization: %s %s = %d, want 403", r.method, r.path, got)
+		}
+		if got := call(e.mux, r.method, r.path, e.admin.token); got == http.StatusForbidden || got == http.StatusUnauthorized {
+			t.Errorf("an admin of a trusted issuer: %s %s = %d", r.method, r.path, got)
 		}
 	}
-
-	// Seeing open to the club, and writing open to nobody: the reading goes through (to a 200, or to a
-	// 404 for the place that is not there), the changes do not.
-	seeOnly := e.servedWith(access.Rules{{Part: access.PartPlace, Action: access.ActionSee, Audience: access.Group(access.ClubGroup)}})
-	for name, token := range people {
-		for _, r := range gatedRoutes {
-			got := call(seeOnly, r.method, r.path, token)
-			if r.method == "GET" && got == http.StatusForbidden {
-				t.Errorf("see only, %s: %s %s refused", name, r.method, r.path)
-			}
-			if r.method != "GET" && got != http.StatusForbidden {
-				t.Errorf("see only, %s: %s %s = %d, want 403", name, r.method, r.path, got)
-			}
-		}
-	}
-
-	// Seeing open to anybody registered is the same for a person who signs in, and the club's rules,
-	// which every other test uses, refuse nobody of them.
-	for name, rules := range map[string]access.Rules{
-		"registered may see": {{Part: access.PartPlace, Action: access.ActionSee, Audience: access.Registered()}},
-		"public may see":     {{Part: access.PartPlace, Action: access.ActionSee, Audience: access.Public()}},
+	// The reference data is read by anybody vouched for with a group, and places are made by them.
+	for _, r := range []struct{ method, path string }{
+		{"GET", "/api/v1/places"}, {"GET", "/api/v1/places/types"}, {"GET", "/api/v1/places/subtypes"},
+		{"GET", "/api/v1/places/geologies"}, {"GET", "/api/v1/places/refs?ids=1"},
 	} {
-		mux := e.servedWith(rules)
-		if got := call(mux, "GET", "/api/v1/places", e.member.token); got != http.StatusOK {
-			t.Errorf("%s: GET /places = %d, want 200", name, got)
-		}
-		if got := call(mux, "POST", "/api/v1/places", e.member.token); got != http.StatusForbidden {
-			t.Errorf("%s: POST /places = %d, want 403", name, got)
+		if got := call(e.mux, r.method, r.path, other); got != http.StatusOK {
+			t.Errorf("a person of another organization: %s %s = %d, want 200", r.method, r.path, got)
 		}
 	}
-	if got := call(e.mux, "GET", "/api/v1/places", e.member.token); got != http.StatusOK {
-		t.Errorf("the club's rules: GET /places = %d, want 200", got)
+	// With no group the API has nothing to say, whatever roles the issuer gives them.
+	for _, r := range []struct{ method, path string }{{"GET", "/api/v1/places"}, {"POST", "/api/v1/places"}, {"GET", "/api/v1/places/types"}} {
+		if got := call(e.mux, r.method, r.path, noGroup); got != http.StatusForbidden {
+			t.Errorf("no group: %s %s = %d, want 403", r.method, r.path, got)
+		}
+	}
+	for _, path := range []string{"/api/v1/places", "/api/v1/systems"} {
+		if got := call(e.mux, "GET", path, ""); got != http.StatusUnauthorized {
+			t.Errorf("no token: GET %s = %d, want 401", path, got)
+		}
 	}
 }
 
@@ -108,9 +100,10 @@ func isForClients(line string) bool {
 	return false
 }
 
-// A route added without the gate would open to anybody the rules do not mean: every route of the
-// handler goes through it.
-func TestEveryRouteIsGated(t *testing.T) {
+// A route added without its gate would open to anybody: every route of the handler asks for who is signed in,
+// every route that is about one place (to read a part of it, change it or manage it) goes through the guard
+// that asks the place, and the systems, which have no rules of their own, are for the trusted issuers.
+func TestEveryRouteHasItsGate(t *testing.T) {
 	src, err := os.ReadFile("handler.go")
 	if err != nil {
 		t.Fatal(err)
@@ -119,9 +112,22 @@ func TestEveryRouteIsGated(t *testing.T) {
 	if len(routes) < 30 {
 		t.Fatalf("found only %d routes in handler.go: has the way they are registered changed?", len(routes))
 	}
+	about := regexp.MustCompile(`/api/v1/places/\{id\}`)
 	for _, line := range routes {
+		trimmed := strings.TrimSpace(line)
+		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") {
+			t.Errorf("a route that does not ask who is signed in: %s", trimmed)
+		}
 		if !strings.Contains(line, "h.gate(") && !isForClients(line) {
-			t.Errorf("a route without the gate: %s", strings.TrimSpace(line))
+			t.Errorf("a route without the gate: %s", trimmed)
+		}
+		if strings.Contains(line, "/api/v1/systems") && !strings.Contains(line, "a.ProtectTrusted(") {
+			t.Errorf("a route of the systems for anybody: %s", trimmed)
+		}
+		// The place of the path: its own reading is redacted by the handler (GET /places/{id}), the clients'
+		// routes ask for themselves, and everything else asks the place.
+		if about.MatchString(line) && !isForClients(line) && !strings.Contains(line, `"GET /api/v1/places/{id}"`) && !strings.Contains(line, "h.guard(") {
+			t.Errorf("a route about a place that does not ask the place: %s", trimmed)
 		}
 	}
 }

@@ -24,8 +24,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/cespedes/cuevasysimas/internal/access"
 )
 
 const defaultTestDSN = "postgres://cuevasysimas:cuevasysimas@localhost:64722/cuevasysimas_test?sslmode=disable"
@@ -81,7 +79,7 @@ func registerIntranet(t *testing.T, tx pgx.Tx) {
 	if err := tx.QueryRow(ctx, `INSERT INTO catalogue.accounts (kind, display_name) VALUES ('service', 'Test client') RETURNING id`).Scan(&account); err != nil {
 		t.Fatalf("register the test client: %v", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO catalogue.issuers (issuer, account_id) VALUES ($1, $2)`, access.IntranetIssuer, account); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO catalogue.issuers (issuer, account_id, trusted) VALUES ($1, $2, true)`, IntranetIssuer, account); err != nil {
 		t.Fatalf("register the test client: %v", err)
 	}
 }

@@ -11,11 +11,17 @@ own, and an Ed25519 public key. It makes its own key pair (`issuer keygen` does,
 better tool), keeps the private key and gives the catalogue the public one:
 
 ```sh
-issuer register -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <base64>
+issuer register -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <base64> [-trusted]
 ```
 
 Registering again with another key changes it; the catalogue takes the change up within a minute. An
-issuer with no key cannot vouch for anybody.
+issuer with no key cannot vouch for anybody. The name of an issuer is letters, digits, dots, dashes
+and underscores, because it goes in the names of the principals below.
+
+An issuer is **trusted** only if it is one of those that look after the catalogue with the project
+(the intranet of the first club is); `-trusted` says so and `-untrusted` takes it away, and nothing
+else is told by asking. What that means is below, in "Who may do what". Every other client is a
+client like any, and the catalogue is the same for all of them.
 
 ## The assertion
 
@@ -36,8 +42,8 @@ the issuer, and both are base64url with no padding.
 | `iss` | the issuer: the name the client was registered with |
 | `sub` | who the person is for the client: opaque, and the same for the same person every time. It is never the person's name or e-mail, and the catalogue never reads anything from it |
 | `name` | how the client calls the person: what is shown as the author of a change. The catalogue keeps the last one it was given |
-| `groups` | the groups the person belongs to (`katiuskas` for the members of the club) |
-| `roles` | what they are in them (`admin`, `board`…): the catalogue asks for `admin` and `board` on some routes |
+| `groups` | the groups the person belongs to, by the client's own names (the catalogue adds the issuer where it compares them) |
+| `roles` | what they are in them. Only `admin` and `board` mean anything to the catalogue, and only for a trusted issuer (moderators) and for the places that the client's people made |
 | `iat`, `exp` | when it was made and when it stops holding, in seconds of Unix time. At most ten minutes apart; the clocks may differ by thirty seconds |
 
 An assertion that is malformed, signed with another key, expired, or about nobody (no `iss`, `sub`
@@ -46,6 +52,33 @@ for clients: the catalogue's API has nothing to say to them.
 
 A client makes its assertions with a few lines of the standard library (`crypto/ed25519`); the same
 lines are in `internal/assertion` (`Sign`), and are copied, not shared.
+
+## Who may do what
+
+The catalogue knows no club, no organization and no group by name: a person is what the assertion
+says, and each place says to whom it is open.
+
+- **Principals.** The assertion gives a person principals, which are named with the issuer so that
+  two organizations that call a group the same do not mix: `person:<issuer>:<subject>` (themselves),
+  `org:<issuer>` (everybody the issuer vouches for), `group:<issuer>/<group>` for each group they
+  belong to and `role:<issuer>/<role>` for each role they hold.
+- **Grants.** A place is granted to principals, each at a level: `see` (every part of the place),
+  `edit` (also change it) or `manage` (also change how open it is and who it is granted to, and
+  delete it). A place made through the API is granted, to edit, to the groups of whoever makes it
+  and, to manage, to the roles `admin` and `board` of their issuer; whoever manages a place changes
+  the grants (`PUT /places/{id}/settings/grants`). So an organization sees and edits its own places
+  and not the others'.
+- **Levels.** Besides the grants, a place has three levels of visibility (the place, where it is,
+  what is said of it) that are `private`, `registered` (anybody with an account) or `public`, and
+  says whether any registered person may edit it.
+- **Moderators.** A person of a **trusted** issuer who holds the role `admin` or `board` moderates:
+  they see, change and manage every place, and (admins) manage the reference data. The same roles of
+  an issuer that is not trusted are theirs only. The people of a trusted issuer who belong to a
+  group also use what has no rules of its own per place (the systems, the OpenStreetMap mirror and
+  the reference data); the rest of the API is open to any person in a group, each place answering
+  for itself (a place that a person may not see is a 404, one they see and may not change a 403).
+- **People of the site** are vouched for by the catalogue itself, as the issuer `cuevasysimas`, with
+  no group: they are *registered*.
 
 ## What the catalogue does with a person
 

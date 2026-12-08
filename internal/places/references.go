@@ -41,7 +41,7 @@ func (s *Service) PlaceRefs(ctx context.Context, viewer access.Viewer, ids []int
 	}
 	now := time.Now()
 	for _, row := range rows {
-		if row.visibility.CanSee(viewer, now, access.PartPlace) {
+		if (ListItem{Visibility: row.visibility, grants: row.grants}).CanSee(viewer, now, access.PartPlace) {
 			refs = append(refs, row.PlaceRef)
 		}
 	}
@@ -52,6 +52,7 @@ func (s *Service) PlaceRefs(ctx context.Context, viewer access.Viewer, ids []int
 type placeRefRow struct {
 	PlaceRef
 	visibility Visibility
+	grants     []Grant
 }
 
 // AddReference says that a client uses a place. The key is the client's own (an activity, for the intranet)

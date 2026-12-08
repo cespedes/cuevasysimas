@@ -195,6 +195,9 @@ func (s *Service) CreatePlace(ctx context.Context, by int64, in Input) (Place, e
 		}
 		in.Visibility = &v
 	}
+	if err := ValidateGrants(in.Grants); err != nil {
+		return Place{}, err
+	}
 	p, err := s.repo.CreatePlace(ctx, by, t, in)
 	return p, err
 }
@@ -223,6 +226,17 @@ func (s *Service) SetVisibility(ctx context.Context, id int64, by int64, v Visib
 	}
 	p, err := s.repo.GetPlace(ctx, id)
 	return p, err
+}
+
+// SetGrants replaces who the place is granted to. Who may is for the handler to say (whoever manages it).
+func (s *Service) SetGrants(ctx context.Context, id int64, by int64, grants []Grant) (Place, error) {
+	if err := ValidateGrants(grants); err != nil {
+		return Place{}, err
+	}
+	if err := s.repo.SetGrants(ctx, id, by, sortedGrants(grants)); err != nil {
+		return Place{}, err
+	}
+	return s.repo.GetPlace(ctx, id)
 }
 
 // patchAttempts is how many times a partial edit starts again when somebody saves the place between

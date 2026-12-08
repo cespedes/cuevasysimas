@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/cespedes/cuevasysimas/internal/access"
 	"github.com/cespedes/cuevasysimas/internal/accounts"
 	"github.com/cespedes/cuevasysimas/internal/auth"
 	"github.com/cespedes/cuevasysimas/internal/places"
@@ -70,6 +71,8 @@ func (e *env) place(name string, v places.Visibility) places.Place {
 		AltitudeM: &altitude, DepthM: &depth, Access: text("Por la pista de la derecha"),
 		Description: text("Una cueva estrecha"), TechnicalSheet: text("P10, P20"),
 		AltNames: []string{"La Boca"},
+		// The club's: its members edit it.
+		Grants: places.CreatorGrants(access.Viewer{Issuer: testutil.IntranetIssuer, Groups: []string{testutil.ClubGroup}}),
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -124,7 +127,7 @@ func keys(m map[string]any) []string {
 	return out
 }
 
-const club, public = places.AudienceClub, places.AudiencePublic
+const club, public = places.AudiencePrivate, places.AudiencePublic
 
 // What an anonymous reader gets of a place depends on its visibility, level by level: a closed place is not
 // there (as a place that does not exist is not), one open at the level of the place has its name, zone and

@@ -31,9 +31,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/areas/geocode", a.Protect(h.geocode))
 	mux.Handle("GET /api/v1/areas/{id}", a.Protect(h.get))
 	mux.Handle("POST /api/v1/areas", a.Protect(h.create))
-	mux.Handle("PUT /api/v1/areas/{id}", a.Protect(h.update, "admin"))
-	mux.Handle("DELETE /api/v1/areas/{id}", a.Protect(h.delete, "admin"))
-	mux.Handle("POST /api/v1/areas/{id}/merge", a.Protect(h.merge, "admin"))
+	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrusted(h.update, "admin"))
+	mux.Handle("DELETE /api/v1/areas/{id}", a.ProtectTrusted(h.delete, "admin"))
+	mux.Handle("POST /api/v1/areas/{id}/merge", a.ProtectTrusted(h.merge, "admin"))
 }
 
 // actorLogin is how a notice names who acts: the name the issuer gave of the person (for the club, their
@@ -183,7 +183,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if body.ParentID != nil && *body.ParentID == 0 {
 		body.ParentID = nil
 	}
-	if current, _ := auth.UserFromContext(r.Context()); body.ParentID == nil && !current.HasAnyRole("admin") {
+	if current, _ := auth.UserFromContext(r.Context()); body.ParentID == nil && !current.IsAdmin() {
 		writeError(w, ErrRootAdminOnly, "could not add the zone")
 		return
 	}
@@ -194,7 +194,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusForbidden, "forbidden", "this person cannot act on the catalogue")
 		return
 	}
-	a, err := h.service.Create(r.Context(), body.ParentID, body.Name, body.Kind, current.HasAnyRole("admin"), account.ID)
+	a, err := h.service.Create(r.Context(), body.ParentID, body.Name, body.Kind, current.IsAdmin(), account.ID)
 	if err != nil {
 		writeError(w, err, "could not add the zone")
 		return

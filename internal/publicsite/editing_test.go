@@ -345,7 +345,7 @@ func TestWhatTheRegisteredMayDo(t *testing.T) {
 	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
 	closed := e.place("Cueva cerrada", vis(club, club, club))
 	readOnly := e.place("Cueva de solo lectura", vis(public, public, public))
-	v := places.Visibility{Place: places.AudienceRegistered, Location: places.AudienceRegistered, Content: places.AudienceRegistered, Edit: places.AudienceClub}
+	v := places.Visibility{Place: places.AudienceRegistered, Location: places.AudienceRegistered, Content: places.AudienceRegistered, Edit: places.AudiencePrivate}
 	if _, err := e.service.SetVisibility(context.Background(), readOnly.ID, e.by, v); err != nil {
 		t.Fatal(err)
 	}

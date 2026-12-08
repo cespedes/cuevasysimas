@@ -16,9 +16,9 @@ group of people or for an organization.
 
 Decided:
 
-- **The club is one group among others and is not special.** Nothing in the code or the rules may
-  name it as the only one. Today it is the only one (`access.ClubGroup`, the audience `club`, a
-  visibility that is `club` or `public`): that is a starting point to be generalized, not a rule.
+- **The club is one organization among others and is not special.** Nothing in the code names it:
+  it is an issuer that is marked trusted (it runs the catalogue with the project), and its
+  places are granted to its group like the places of any other organization are to theirs.
 - **Other organizations and clubs can do what the club does**: be a client (an issuer), keep their
   own people, edit from their own application, and have groups and rules of their own.
 - **The members of the Katiuskas keep editing from the intranet.** The site is another way in, for
@@ -46,10 +46,10 @@ Decided:
    other sites and the ones that cost an email are limited per address. Whether new people may
    register is a setting (`REGISTRATION_OPEN`), so the site can be tried in testing and opened
    later; the privacy policy speaks of the accounts when there are any (`architecture.md`, "The
-   people of the site"). A registered person is in the group `registered`, which no rule uses yet:
-   they see what anybody sees until step 4. Still to do here: whoever comes from an organization may
-   *enter with it*, its client sending them with a signed assertion that the site exchanges for a
-   short session, so that nobody has two accounts.
+   people of the site"). A registered person is a viewer that belongs to no group, which the rules
+   call *registered*: they see the levels that are open to the registered (step 3). Still to do
+   here: whoever comes from an organization may *enter with it*, its client sending them with a
+   signed assertion that the site exchanges for a short session, so that nobody has two accounts.
 3. **Editing in the site** (done, but for photos and files). A registered person adds a place,
    changes it, adds and removes points, sees its **history** (who, when, a note, what changed),
    restores an earlier version and reports it. Every change is a revision that the database keeps
@@ -60,11 +60,19 @@ Decided:
    with where it is for the registered and editable by them. Missing: photos and files (their bytes
    are not in the history), systems, the visibility from the site, and a page for whoever looks
    after the catalogue to read the reports and undo what somebody did across many places.
-4. **Groups, organizations and permissions.** Done: three audiences (the club, the registered,
-   anybody) for each level and for who edits. To do: the audience of a level, and who edits, can
-   also be a group, an organization or a person (the table of rules already treats `Group(name)`
-   as an audience, and the club is one group among others), and `admin` and `board` stop being the
-   club's: who may change the visibility or delete is then a permission of its own. Open: see below.
+4. **Groups, organizations and permissions** (done, but for what is below). The club is one
+   organization among others and nothing in the code names it. A person has principals named with
+   their issuer (themselves, their organization, each group, each role), so two organizations that
+   call a group the same do not mix; a place is *granted* to principals at a level (`see`, `edit`,
+   `manage`) and has three levels of visibility (`private`, `registered`, `public`) and who edits
+   it; the places and the people of an organization are its own, and a **trusted** issuer (one that
+   looks after the catalogue, a setting of the issuer) has moderators, its admins and board members.
+   Every route that is about a place asks the place. See `contract.md`, "Who may do what". Still to
+   do: a page in the site for whoever manages a place to say who it is granted to (today it is the
+   API, which the intranet calls); groups made in the catalogue itself, with members that somebody
+   manages, for the people who registered in the site; and the systems, files and OpenStreetMap
+   mirror for organizations that are not trusted (they have no rules per place yet, and are the
+   trusted issuers').
 5. **Working without a connection** in the field, where a cave has no coverage, as the intranet does
    (the pages and the places that were seen, and changes that wait to be sent). The intranet's
    service worker and outbox are the model.
@@ -104,9 +112,18 @@ Decided:
 The catalogue is born inside the intranet of the club and has to leave it once, without two sources
 of truth: edition of places frozen for a short time, the data copied (`pg_dump --data-only
 --schema=catalogue` and the directory of the place files), the issuer registered with its key
-(`issuer register`), the intranet forwarding its members' requests with signed assertions, and the
-schema dropped from the intranet's database. Until then this repository is tried next to the
-intranet with a copy of the real data.
+(`issuer register -trusted`), the intranet forwarding its members' requests with signed assertions,
+and the schema dropped from the intranet's database. Until then this repository is tried next to
+the intranet with a copy of the real data.
+
+The data is loaded **between the migrations**, because it comes with the audiences of the
+intranet's time (`club`, and no grants): migrate the new database to the baseline (`goose up-to 1`),
+load the dump, and then `goose up`, which gives the places their first revision, renames `club` to
+`private`, gives every place the grants that the club had by code and marks the intranet's issuer
+as trusted. The intranet only has to change its dialog for how open a place is when it starts
+forwarding (`private` instead of `club`, which is still read, and `registered` and who edits are
+new); its people are the issuer `katiuskas-intranet` with the group `katiuskas`, which is what the
+grants say.
 
 ## Smaller things
 

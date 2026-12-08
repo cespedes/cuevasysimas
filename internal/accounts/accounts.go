@@ -124,8 +124,11 @@ func (r *Repository) ensure(ctx context.Context, issuer, subject, name string) (
 // cmd/issuer does.
 func (s *Service) RegisterIssuer(ctx context.Context, issuer, name string, key ed25519.PublicKey) error {
 	issuer, name = strings.TrimSpace(issuer), strings.TrimSpace(name)
-	if issuer == "" || name == "" {
+	if name == "" {
 		return errors.New("an issuer needs a name and a display name")
+	}
+	if !access.ValidIssuerName(issuer) {
+		return errors.New("the name of an issuer is letters, digits, dots, dashes and underscores, and starts with a letter or a digit")
 	}
 	if len(key) != ed25519.PublicKeySize {
 		return ErrBadKey
@@ -151,16 +154,45 @@ func (s *Service) RegisterIssuer(ctx context.Context, issuer, name string, key e
 	return tx.Commit(ctx)
 }
 
-// IssuerKey is the public key that an issuer signs with, which assertion.Resolver asks for. An issuer that
-// is not registered, or has no key yet, is ErrUnknownIssuer.
-func (s *Service) IssuerKey(ctx context.Context, issuer string) (ed25519.PublicKey, error) {
+// IssuerInfo is what the catalogue knows of an issuer that can vouch for people: the key it signs with and
+// whether it is one of those that look after the catalogue (trusted).
+type IssuerInfo struct {
+	Key     ed25519.PublicKey
+	Trusted bool
+}
+
+// Issuer is what the catalogue knows of an issuer, which assertion.Resolver asks for. An issuer that is not
+// registered, or has no key yet, is ErrUnknownIssuer.
+func (s *Service) Issuer(ctx context.Context, issuer string) (IssuerInfo, error) {
 	var key []byte
-	err := s.repo.pool.QueryRow(ctx, `SELECT public_key FROM catalogue.issuers WHERE issuer = $1`, issuer).Scan(&key)
+	var trusted bool
+	err := s.repo.pool.QueryRow(ctx, `SELECT public_key, trusted FROM catalogue.issuers WHERE issuer = $1`, issuer).Scan(&key, &trusted)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && len(key) != ed25519.PublicKeySize) {
-		return nil, ErrUnknownIssuer
+		return IssuerInfo{}, ErrUnknownIssuer
 	}
 	if err != nil {
-		return nil, err
+		return IssuerInfo{}, err
 	}
-	return ed25519.PublicKey(key), nil
+	return IssuerInfo{Key: ed25519.PublicKey(key), Trusted: trusted}, nil
+}
+
+// IssuerKey is the public key that an issuer signs with. An issuer that is not registered, or has no key yet,
+// is ErrUnknownIssuer.
+func (s *Service) IssuerKey(ctx context.Context, issuer string) (ed25519.PublicKey, error) {
+	info, err := s.Issuer(ctx, issuer)
+	return info.Key, err
+}
+
+// SetTrusted says whether an issuer is one of those that look after the catalogue (cmd/issuer does it). Its
+// people with a group may then use the whole of the clients' API, and its admins and board members moderate.
+// An issuer that is not registered is ErrUnknownIssuer.
+func (s *Service) SetTrusted(ctx context.Context, issuer string, trusted bool) error {
+	tag, err := s.repo.pool.Exec(ctx, `UPDATE catalogue.issuers SET trusted = $2 WHERE issuer = $1`, issuer, trusted)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUnknownIssuer
+	}
+	return nil
 }

@@ -201,7 +201,7 @@ func (s *Service) AddFile(ctx context.Context, o fileOwner, uploadedBy int64, ti
 	return f, nil
 }
 
-// RemoveFile deletes a file: whoever attached it may, and so may admin and board (privileged). It
+// RemoveFile deletes a file: whoever attached it may, and so may whoever manages the place (privileged). It
 // answers with the file, for the message that tells who removed what.
 func (s *Service) RemoveFile(ctx context.Context, o fileOwner, id int64, requesterID int64, privileged bool) (File, error) {
 	f, uploaderID, err := s.repo.GetFile(ctx, o, id)

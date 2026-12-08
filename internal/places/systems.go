@@ -126,10 +126,12 @@ func (r *Repository) GetSystem(ctx context.Context, id int64) (System, error) {
 	s.Places = []SystemPlace{}
 	for rows.Next() {
 		var p SystemPlace
-		targets := append(p.ListItem.scanTargets(), &p.Access, &p.Description, &p.TechnicalSheet)
+		var raw rawGrants
+		targets := append(p.ListItem.scanTargets(&raw), &p.Access, &p.Description, &p.TechnicalSheet)
 		if err := rows.Scan(targets...); err != nil {
 			return System{}, err
 		}
+		p.grants = parseGrants(raw)
 		if p.AltNames == nil {
 			p.AltNames = []string{}
 		}

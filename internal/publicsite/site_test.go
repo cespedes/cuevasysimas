@@ -60,7 +60,7 @@ func vis(place, location, content places.Audience) places.Visibility {
 	return places.Visibility{Place: place, Location: location, Content: content}
 }
 
-const club, public = places.AudienceClub, places.AudiencePublic
+const club, public = places.AudiencePrivate, places.AudiencePublic
 
 func (e *env) place(name string, v places.Visibility) places.Place {
 	e.t.Helper()

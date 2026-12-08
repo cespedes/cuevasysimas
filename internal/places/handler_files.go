@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/cespedes/cuevasysimas/internal/auth"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
@@ -156,6 +157,17 @@ func (h *Handler) file(owner ownerMaker) http.HandlerFunc {
 	}
 }
 
+// mayRemoveAnyFile says whether the viewer may remove a file that somebody else attached: they manage the place,
+// or, for a system, they moderate the catalogue.
+func (h *Handler) mayRemoveAnyFile(ctx context.Context, o fileOwner) bool {
+	viewer, now := auth.ViewerFromContext(ctx), time.Now()
+	if o.isSystem() {
+		return viewer.Moderator(now)
+	}
+	p, err := h.service.GetPlace(ctx, o.id)
+	return err == nil && p.CanManage(viewer, now)
+}
+
 func (h *Handler) deleteFile(owner ownerMaker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r, "id")
@@ -167,8 +179,7 @@ func (h *Handler) deleteFile(owner ownerMaker) http.HandlerFunc {
 			return
 		}
 		o := owner(id)
-		current, _ := auth.UserFromContext(r.Context())
-		f, err := h.service.RemoveFile(r.Context(), o, fileID, actorAccount(r.Context()), current.HasAnyRole("admin", "board"))
+		f, err := h.service.RemoveFile(r.Context(), o, fileID, actorAccount(r.Context()), h.mayRemoveAnyFile(r.Context(), o))
 		if err != nil {
 			writeError(w, err, "could not delete the file")
 			return

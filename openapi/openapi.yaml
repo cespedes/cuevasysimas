@@ -12,8 +12,16 @@ info:
     or undoes something, and has no body.
 
     Every endpoint that requires bearerAuth requires an assertion about somebody who belongs to at least
-    one group; the roles some endpoints ask for (admin, board) are those that the assertion says. A missing
-    or invalid assertion is 401, and one about somebody in no group, or without the role, 403.
+    one group. A missing or invalid assertion is 401, and one about somebody in no group, or without what the
+    endpoint asks, 403. What each place lets a person do depends on the place: whoever may not see it does not
+    know it exists (404), and whoever sees it and may not do what they ask is refused (403). A person is known
+    by principals that the assertion gives them and that are named with the issuer, so that two organizations
+    that call a group the same do not mix: `person:<issuer>:<subject>`, `org:<issuer>` (everybody it
+    vouches for), `group:<issuer>/<group>` and `role:<issuer>/<role>`. A trusted issuer is one that looks after
+    the catalogue (`issuer register -trusted`): its people with a group may also use what has no rules of its
+    own per place (the systems, the OpenStreetMap mirror and the reference data), its admins manage the
+    reference data, and its admins and board members (the roles `admin` and `board`) moderate the catalogue:
+    they see, change and manage every place.
 
     Errors. Every error response has the shape `{"error": {"code": "...", "message": "..."}}` (see the
     Error schema). A malformed JSON body is always `400 invalid_body` and an unexpected failure `500 internal_error`,
@@ -107,7 +115,7 @@ paths:
         '400':
           description: invalid_body or place_type_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '409':
           description: duplicate_place_type.
   /places/types/{id}:
@@ -138,7 +146,7 @@ paths:
         '400':
           description: invalid_id, invalid_body or place_type_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -154,7 +162,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -198,7 +206,7 @@ paths:
         '400':
           description: invalid_body or subtype_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '409':
           description: duplicate_subtype.
   /places/subtypes/{id}:
@@ -229,7 +237,7 @@ paths:
         '400':
           description: invalid_id, invalid_body or subtype_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -245,7 +253,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -290,7 +298,7 @@ paths:
         '400':
           description: invalid_body or geology_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '409':
           description: duplicate_geology.
   /places/geologies/{id}:
@@ -321,7 +329,7 @@ paths:
         '400':
           description: invalid_id, invalid_body or geology_name_required.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -337,7 +345,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -467,8 +475,8 @@ paths:
           description: concurrent_update.
     delete:
       summary: Delete a place
-      description: Admin or board. With its points and its files. 409 place_in_use when an activity went
-        to it.
+      description: Whoever manages the place (see `PlaceVisibility` and the grants), or a moderator. With its
+        points, its history and its files. 409 place_in_use when a client uses it (a reference).
       security:
       - bearerAuth: []
       responses:
@@ -477,7 +485,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin or board.
+          description: forbidden — may see the place but not manage it.
         '404':
           $ref: '#/components/responses/NotFound'
   /places/{id}/settings/visibility:
@@ -489,15 +497,15 @@ paths:
         type: integer
     put:
       summary: Say how open a place is
-      description: 'Admin or board. Replaces the three levels, who edits and the lock at once: `place`,
-        `location`, `content` and `protected` are required, `edit` is the club if it is left out. Each
-        level is `club` (the members of the club alone), `registered` (anybody with an account) or
-        `public`, from the most closed. A place is `club` at every level, edited by the club, until
-        somebody opens it. The location, the content and who edits cannot be more open than the place,
-        and a protected place cannot have anything open to anybody but the club. It is a change of the
-        place like any other (it says who and when, it is a revision of its history, and it is
-        announced). The path is not /places/{id}/visibility because that would clash with the reference
-        data under /places/types.
+      description: 'Whoever manages the place, or a moderator. Replaces the three levels, who edits and the
+        lock at once: `place`, `location`, `content` and `protected` are required, `edit` is `private` if it
+        is left out. Each level is `private` (only those the place is granted to; `club` is read as an old
+        name for it), `registered` (anybody with an account) or `public`, from the most closed. A place is
+        `private` at every level until somebody opens it. The location, the content and who edits cannot be
+        more open than the place, and a protected place cannot have anything open to anybody but those it
+        is granted to. It is a change of the place like any other (it says who and when, it is a revision
+        of its history, and it is announced). The path is not /places/{id}/visibility because that would
+        clash with the reference data under /places/types.
 
         '
       security:
@@ -516,12 +524,71 @@ paths:
               schema:
                 $ref: '#/components/schemas/Place'
         '400':
-          description: invalid_id, invalid_body, invalid_place_visibility (a level that is not club, registered
-            or public, or an editor that is not club or registered), visibility_too_open (location, content or
-            editor more open than the place) or place_protected (something open to anybody but the club on a
-            protected place).
+          description: invalid_id, invalid_body, invalid_place_visibility (a level that is not private,
+            registered or public, or an editor that is not private or registered), visibility_too_open
+            (location, content or editor more open than the place) or place_protected (something open to
+            anybody but those it is granted to on a protected place).
         '403':
-          description: forbidden — neither admin nor board.
+          description: forbidden — may see the place but not manage it.
+        '404':
+          description: not_found.
+  /places/{id}/settings/grants:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      summary: Who a place is granted to
+      description: Whoever manages the place, or a moderator. The grants, sorted by principal.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The grants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Grant'
+        '400':
+          description: invalid_id.
+        '403':
+          description: forbidden — may see the place but not manage it.
+        '404':
+          description: not_found.
+    put:
+      summary: Say who a place is granted to
+      description: 'Whoever manages the place, or a moderator. Replaces all the grants at once with the list
+        in the body (an empty list takes everybody out: then only the moderators see the place, whatever
+        its levels say). It is a change of the place like any other (a revision of its history, and it is
+        announced). At most 50, and a principal only once.
+
+        '
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/Grant'
+      responses:
+        '200':
+          description: The place
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+        '400':
+          description: invalid_id, invalid_body (the body is not a list), invalid_grant (a principal that
+            is not one, or a level that is not see, edit or manage), duplicate_grant or too_many_grants.
+        '403':
+          description: forbidden — may see the place but not manage it.
         '404':
           description: not_found.
   /places/{id}/links/osm:
@@ -794,7 +861,7 @@ paths:
   /places/{id}/files/{fileId}:
     delete:
       summary: Remove a file of a place
-      description: Whoever attached it, admin or board. It counts as a change of the place.
+      description: Whoever attached it, or whoever manages the place. It counts as a change of the place.
       security:
       - bearerAuth: []
       parameters:
@@ -907,7 +974,7 @@ paths:
           description: duplicate_system.
     delete:
       summary: Delete a system
-      description: Admin or board. With its files; its cavities stay, in no system.
+      description: Admin or board of a trusted issuer. With its files; its cavities stay, in no system.
       security:
       - bearerAuth: []
       responses:
@@ -916,7 +983,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin or board.
+          description: Requires admin or board of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
   /systems/{id}/places:
@@ -1062,7 +1129,7 @@ paths:
   /systems/{id}/files/{fileId}:
     delete:
       summary: Remove a file of a system
-      description: Whoever attached it, admin or board. It counts as a change of the system.
+      description: Whoever attached it, or a moderator. It counts as a change of the system.
       security:
       - bearerAuth: []
       parameters:
@@ -1675,7 +1742,7 @@ paths:
           description: invalid_id, invalid_body, area_name_required, area_text_too_long or unknown_area
             (the new parent).
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1691,7 +1758,7 @@ paths:
         '400':
           description: invalid_id.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1735,7 +1802,7 @@ paths:
         '400':
           description: invalid_id, invalid_body or area_merge_self.
         '403':
-          description: Requires admin.
+          description: Requires admin of a trusted issuer.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -2229,8 +2296,8 @@ components:
         withheld:
           type: array
           description: 'The parts of the place that the viewer may not see and that were left out (zero
-            or empty). Always left out for the members of the club, who are the only people who reach
-            these routes for now.
+            or empty). Always left out for whoever is granted the place or moderates the catalogue, who see
+            every part of it.
 
             '
           items:
@@ -2369,21 +2436,23 @@ components:
       - protected
       description: 'How open a place is, in three levels, and who edits it. Where `place` is closed whoever
         may not see it does not know it exists (it is not in the lists and is a 404). Who wrote it is
-        never public.
+        only for those the place is granted to. Whoever is granted the place sees all of it whatever the
+        levels say.
 
         '
       properties:
         place:
           type: string
           enum:
-          - club
+          - private
           - registered
           - public
-          description: 'The place itself: that it exists, with its name, type, state, zone and measures.'
+          description: 'The place itself: that it exists, with its name, type, state, zone and measures.
+            `club` is read as an old name for `private`; an answer says `private`.'
         location:
           type: string
           enum:
-          - club
+          - private
           - registered
           - public
           description: The main coordinate, the other points and how to get there. Not more open than
@@ -2391,22 +2460,41 @@ components:
         content:
           type: string
           enum:
-          - club
+          - private
           - registered
           - public
           description: The description, the technical sheet and the files. Not more open than `place`.
         edit:
           type: string
           enum:
-          - club
+          - private
           - registered
-          description: 'Who may change the place: the members of the club alone, or any registered person
-            who may see it (the members of the club always may). Not more open than `place`. Always there
-            in an answer; left out of a request it means the club.'
+          description: 'Who may change the place besides those it is granted to: nobody else (`private`) or
+            any registered person who may see it. Not more open than `place`. Always there in an answer;
+            left out of a request it means `private`.'
         protected:
           type: boolean
           description: 'Locks the place closed (bats, archaeology, private land…): nothing of a protected
-            place may be open to anybody but the club, nor edited by anybody else.'
+            place may be open to anybody but those it is granted to, nor edited by anybody else.'
+    Grant:
+      type: object
+      required:
+      - principal
+      - level
+      description: Gives a person, an organization, a group or a role access to a place.
+      properties:
+        principal:
+          type: string
+          description: 'Who: `person:<issuer>:<subject>`, `org:<issuer>` (everybody that issuer vouches for),
+            `group:<issuer>/<group>` or `role:<issuer>/<role>`. At most 300 characters.'
+        level:
+          type: string
+          enum:
+          - see
+          - edit
+          - manage
+          description: '`see` sees every part of the place, `edit` also changes it, `manage` also changes how
+            open it is, who it is granted to, and deletes it. Each includes the one before.'
     Place:
       description: A place with everything about it.
       allOf:
@@ -2466,6 +2554,12 @@ components:
           file_count:
             type: integer
             description: How many files are attached (GET /places/{id}/files).
+          grants:
+            type: array
+            description: Who the place is granted to. Only whoever manages the place, or a moderator, is given
+              them; left out for anybody else.
+            items:
+              $ref: '#/components/schemas/Grant'
     PlacePointInput:
       type: object
       required:

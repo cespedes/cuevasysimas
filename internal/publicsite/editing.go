@@ -128,7 +128,7 @@ func (h *Handler) placeLink(p places.Place) string { return placePath(p.ID, p.Na
 
 // canEditAny says whether the viewer may change the place at all.
 func (h *Handler) canEdit(p places.Place, r *http.Request) bool {
-	return p.Visibility.CanEdit(viewerOf(r), h.now(), access.PartPlace)
+	return p.CanEdit(viewerOf(r), h.now(), access.PartPlace)
 }
 
 // ---- the form
@@ -253,7 +253,7 @@ func pointsOf(p places.Place) []pointRow {
 // partsOf are the parts of the form that the viewer may change, under the names the template uses.
 func (h *Handler) partsOf(p places.Place, r *http.Request) map[string]bool {
 	viewer, now := viewerOf(r), h.now()
-	can := func(part access.Part) bool { return p.Visibility.CanEdit(viewer, now, part) }
+	can := func(part access.Part) bool { return p.CanEdit(viewer, now, part) }
 	return map[string]bool{
 		"place": can(access.PartPlace), "measures": can(access.PartMeasures), "coordinates": can(access.PartCoordinates),
 		"points": can(access.PartPoints), "access": can(access.PartAccess), "sheet": can(access.PartSheet),
@@ -771,7 +771,7 @@ var fieldLabels = map[string]string{
 	"name": "Nombre", "alt_names": "Otros nombres", "type": "Tipo", "subtype": "Subtipo", "state": "Estado", "zone": "Zona",
 	"coordinates": "Coordenadas", "altitude": "Altitud", "depth": "Profundidad", "length": "Desarrollo horizontal",
 	"geology": "Geología", "access": "Cómo llegar", "description": "Descripción", "sheet": "Ficha técnica",
-	"points": "Otros puntos", "visibility": "Visibilidad", "system": "Sistema", "osm": "Vínculo con OpenStreetMap",
+	"points": "Otros puntos", "visibility": "Visibilidad", "grants": "Permisos", "system": "Sistema", "osm": "Vínculo con OpenStreetMap",
 }
 
 func (h *Handler) historyPage(w http.ResponseWriter, r *http.Request) {
@@ -789,11 +789,12 @@ func (h *Handler) historyPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := h.canEdit(p, r)
-	club := viewerOf(r).InGroup(access.ClubGroup, h.now())
+	viewer, now := viewerOf(r), h.now()
+	manages := p.CanManage(viewer, now)
 	var rows []revisionView
 	for i, e := range entries {
 		row := revisionView{
-			Number: e.Number, Author: e.Author.Label(club), When: e.CreatedAt.Local().Format("02/01/2006 15:04"),
+			Number: e.Number, Author: e.Author.Label(viewer, now), When: e.CreatedAt.Local().Format("02/01/2006 15:04"),
 			Kind: e.Kind, Summary: e.Summary, Reverts: e.Reverts, CanRestore: canEdit && i > 0,
 		}
 		for _, c := range e.Changes {
@@ -801,8 +802,8 @@ func (h *Handler) historyPage(w http.ResponseWriter, r *http.Request) {
 			if label == "" {
 				continue
 			}
-			if c.Field == "visibility" && !club {
-				continue // The settings are for the club to see.
+			if (c.Field == "visibility" || c.Field == "grants") && !manages {
+				continue // How open a place is, and who it is granted to, are for whoever manages it to see.
 			}
 			cv := changeView{Label: label, Old: c.Old, New: c.New, Long: c.Long}
 			if c.Long {

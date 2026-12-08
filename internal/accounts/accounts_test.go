@@ -12,7 +12,7 @@ import (
 )
 
 func intranet(subject, name string) access.Viewer {
-	return access.Viewer{Issuer: access.IntranetIssuer, Subject: subject, Name: name, Groups: []string{access.ClubGroup}}
+	return access.Viewer{Issuer: testutil.IntranetIssuer, Subject: subject, Name: name, Groups: []string{testutil.ClubGroup}}
 }
 
 // The first time a person acts they get an account, the same one every time after, and a new name from
@@ -42,11 +42,11 @@ func TestEnsureMakesOneAccountPerIdentity(t *testing.T) {
 		t.Errorf("another person has another account: %+v %v", other, err)
 	}
 
-	found, ok, err := svc.Of(ctx, access.IntranetIssuer, "subject-ana")
+	found, ok, err := svc.Of(ctx, testutil.IntranetIssuer, "subject-ana")
 	if err != nil || !ok || found.ID != first.ID || found.DisplayName != "ana.perez" {
 		t.Errorf("Of: %+v %v %v", found, ok, err)
 	}
-	if _, ok, err := svc.Of(ctx, access.IntranetIssuer, "nobody"); err != nil || ok {
+	if _, ok, err := svc.Of(ctx, testutil.IntranetIssuer, "nobody"); err != nil || ok {
 		t.Errorf("a person who never acted has no account: %v %v", ok, err)
 	}
 }
@@ -59,8 +59,8 @@ func TestEnsureRefusesWhoCannotHaveAnAccount(t *testing.T) {
 	ctx := context.Background()
 	for name, v := range map[string]access.Viewer{
 		"anonymous":  access.Anonymous(),
-		"no subject": {Issuer: access.IntranetIssuer, Name: "ana"},
-		"no name":    {Issuer: access.IntranetIssuer, Subject: "s"},
+		"no subject": {Issuer: testutil.IntranetIssuer, Name: "ana"},
+		"no name":    {Issuer: testutil.IntranetIssuer, Subject: "s"},
 	} {
 		if _, err := svc.Ensure(ctx, v); !errors.Is(err, accounts.ErrNotSignedIn) {
 			t.Errorf("%s: %v, want ErrNotSignedIn", name, err)
@@ -77,7 +77,7 @@ func TestTheIntranetIsAServiceAccount(t *testing.T) {
 	var kind, name string
 	err := tx.QueryRow(context.Background(), `
 		SELECT a.kind, a.display_name FROM catalogue.issuers i JOIN catalogue.accounts a ON a.id = i.account_id
-		WHERE i.issuer = $1`, access.IntranetIssuer).Scan(&kind, &name)
+		WHERE i.issuer = $1`, testutil.IntranetIssuer).Scan(&kind, &name)
 	if err != nil || kind != "service" || name == "" {
 		t.Errorf("the intranet: kind %q name %q err %v", kind, name, err)
 	}
@@ -130,5 +130,46 @@ func TestRegisterIssuerAndItsKey(t *testing.T) {
 	}
 	if err := svc.RegisterIssuer(ctx, "keyless", "Sin clave", key1); err != nil {
 		t.Errorf("giving a key to an issuer that has none: %v", err)
+	}
+}
+
+// An issuer is trusted if it is one of those that look after the catalogue: a flag that is set apart from its
+// key, which changing the key does not touch.
+func TestIssuerTrust(t *testing.T) {
+	tx := testutil.NewTx(t)
+	svc := accounts.NewService(accounts.NewRepository(tx))
+	ctx := context.Background()
+	key := make([]byte, ed25519.PublicKeySize)
+	key[0] = 7
+	if err := svc.SetTrusted(ctx, "nobody", true); !errors.Is(err, accounts.ErrUnknownIssuer) {
+		t.Errorf("an issuer that does not exist: %v", err)
+	}
+	if err := svc.RegisterIssuer(ctx, "newcomer", "Newcomer", key); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := svc.Issuer(ctx, "newcomer"); err != nil || info.Trusted || string(info.Key) != string(key) {
+		t.Fatalf("a new issuer is not trusted: %+v %v", info, err)
+	}
+	if err := svc.SetTrusted(ctx, "newcomer", true); err != nil {
+		t.Fatal(err)
+	}
+	key[0] = 8
+	if err := svc.RegisterIssuer(ctx, "newcomer", "Newcomer", key); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := svc.Issuer(ctx, "newcomer"); err != nil || !info.Trusted {
+		t.Errorf("changing the key does not change the trust: %+v %v", info, err)
+	}
+	if err := svc.SetTrusted(ctx, "newcomer", false); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := svc.Issuer(ctx, "newcomer"); info.Trusted {
+		t.Error("trust can be taken away")
+	}
+	// The names of issuers go in principals, which use ':' and '/': a name with them is refused.
+	for _, bad := range []string{"a/b", "a:b", "a b", "-a", ""} {
+		if err := svc.RegisterIssuer(ctx, bad, "X", key); err == nil {
+			t.Errorf("%q accepted as the name of an issuer", bad)
+		}
 	}
 }

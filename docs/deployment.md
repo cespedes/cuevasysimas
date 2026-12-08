@@ -153,13 +153,18 @@ database, with the key that belongs to that environment's intranet:
 ```sh
 sudo -u cuevasysimas /opt/cuevasysimas/bin/issuer keygen        # prints a public and a private key
 sudo -u cuevasysimas env DATABASE_URL='<production url>' /opt/cuevasysimas/bin/issuer register \
-  -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <public key>
+  -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <public key> -trusted
 # the same with the testing url and the testing intranet's key
 ```
 
-The server takes up a changed key within a minute. The intranet then gets
-`CATALOGUE_URL=https://cuevasysimas.es` (testing: `https://testing.cuevasysimas.es`),
-`CATALOGUE_ISSUER=katiuskas-intranet` and `CATALOGUE_PRIVATE_KEY=<private key>` in its own settings.
+`-trusted` is for the issuers that look after the catalogue with the project, like the intranet of
+the club: its people with a group may use the systems, the OpenStreetMap mirror and the reference
+data, and its admins and board members moderate (see all and manage all). **Another organization is
+registered without it**: its people see and edit the places that are theirs (the ones they make, or
+that are granted to them) and nothing else. The server takes up a changed key, or a changed trust,
+within a minute. The intranet then gets `CATALOGUE_URL=https://cuevasysimas.es` (testing:
+`https://testing.cuevasysimas.es`), `CATALOGUE_ISSUER=katiuskas-intranet` and
+`CATALOGUE_PRIVATE_KEY=<private key>` in its own settings.
 
 Caddy looks after the HTTPS and may keep what the server marks as public (`Cache-Control: public`);
 it must send the address of the visitor as `X-Forwarded-For` (`reverse_proxy` does), which is what

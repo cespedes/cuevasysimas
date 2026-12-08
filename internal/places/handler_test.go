@@ -233,7 +233,7 @@ func TestPermissions(t *testing.T) {
 		{"PATCH", placePath(place, ""), map[string]any{"name": "Cambiada"}},
 		{"POST", placePath(place, "/points"), map[string]any{"kind": "parking", "lat": 40.0, "lon": -3.0}},
 	}
-	deleters := []call{{"DELETE", "/api/v1/places/987654", nil}}
+	deleters := []call{{"DELETE", placePath(place, ""), nil}}
 	typesAdmin := []call{
 		{"POST", "/api/v1/places/types", map[string]any{"name": "Fuente"}},
 		{"PUT", "/api/v1/places/types/987654", map[string]any{"name": "X"}},

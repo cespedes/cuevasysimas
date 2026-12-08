@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -47,7 +48,8 @@ const listColumns = `
 	p.id, p.type_id, t.name, p.kind, p.name, p.alt_names, COALESCE(p.state, ''), p.subtype_id, st.name, p.system_id, sy.name,
 	p.area_id, w.ids, w.where_text, w.names_text,
 	p.lat, p.lon, p.altitude_m, p.depth_m, p.horizontal_length_m, p.geology_id, g.name,
-	p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected`
+	p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected,
+	COALESCE(gr.grants, '{}')`
 
 // listFrom is a place with its type and, through the tree of zones, the ids and the names of the zone it
 // is in and of the ones it is in, from the most specific to the country (depth 0 is the zone itself). The
@@ -71,14 +73,36 @@ const listFrom = `
 			) AS where_text,
 			string_agg(name, ', ' ORDER BY depth) AS names_text
 		FROM up
-	) w ON true`
+	) w ON true
+	LEFT JOIN LATERAL (
+		SELECT array_agg(g.principal || ' ' || g.level ORDER BY g.principal) AS grants
+		FROM catalogue.place_grants g WHERE g.place_id = p.id
+	) gr ON true`
 
-func (it *ListItem) scanTargets() []any {
+// rawGrants is what the query gives of the grants: "<principal> <level>" each, which parseGrants reads.
+type rawGrants []string
+
+func parseGrants(raw rawGrants) []Grant {
+	grants := make([]Grant, 0, len(raw))
+	for _, r := range raw {
+		i := strings.LastIndexByte(r, ' ')
+		if i < 0 {
+			continue
+		}
+		grants = append(grants, Grant{Principal: r[:i], Level: GrantLevel(r[i+1:])})
+	}
+	return grants
+}
+
+// scanTargets are what a row of listColumns is read into; the grants come as text in `raw`, which finish turns
+// into the grants of the place.
+func (it *ListItem) scanTargets(raw *rawGrants) []any {
 	return []any{
 		&it.ID, &it.TypeID, &it.TypeName, &it.Kind, &it.Name, &it.AltNames, &it.State, &it.SubtypeID,
 		&it.Subtype, &it.SystemID, &it.System, &it.AreaID, &it.AreaIDs, &it.Where, &it.AreaNames, &it.Lat, &it.Lon, &it.AltitudeM, &it.DepthM, &it.HorizontalLengthM, &it.GeologyID,
 		&it.Geology,
 		&it.Visibility.Place, &it.Visibility.Location, &it.Visibility.Content, &it.Visibility.Edit, &it.Visibility.Protected,
+		raw,
 	}
 }
 
@@ -87,7 +111,8 @@ func (it *ListItem) scanTargets() []any {
 func (r *Repository) PlaceRefs(ctx context.Context, ids []int64) ([]placeRefRow, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT p.id, p.name, COALESCE(st.name, t.name), COALESCE(w.where_text, ''),
-			p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected`+listFrom+`
+			p.place_audience, p.location_audience, p.content_audience, p.edit_audience, p.protected,
+			COALESCE(gr.grants, '{}')`+listFrom+`
 		WHERE p.id = ANY($1)
 		ORDER BY p.name, p.id`, ids)
 	if err != nil {
@@ -97,10 +122,12 @@ func (r *Repository) PlaceRefs(ctx context.Context, ids []int64) ([]placeRefRow,
 	list := []placeRefRow{}
 	for rows.Next() {
 		var p placeRefRow
+		var raw rawGrants
 		if err := rows.Scan(&p.ID, &p.Name, &p.TypeName, &p.Where,
-			&p.visibility.Place, &p.visibility.Location, &p.visibility.Content, &p.visibility.Edit, &p.visibility.Protected); err != nil {
+			&p.visibility.Place, &p.visibility.Location, &p.visibility.Content, &p.visibility.Edit, &p.visibility.Protected, &raw); err != nil {
 			return nil, err
 		}
+		p.grants = parseGrants(raw)
 		list = append(list, p)
 	}
 	return list, rows.Err()
@@ -118,9 +145,11 @@ func (r *Repository) ListPlaces(ctx context.Context) ([]ListItem, error) {
 	list := []ListItem{}
 	for rows.Next() {
 		var it ListItem
-		if err := rows.Scan(it.scanTargets()...); err != nil {
+		var raw rawGrants
+		if err := rows.Scan(it.scanTargets(&raw)...); err != nil {
 			return nil, err
 		}
+		it.grants = parseGrants(raw)
 		if it.AltNames == nil {
 			it.AltNames = []string{}
 		}
@@ -143,7 +172,8 @@ func (r *Repository) ListPlaces(ctx context.Context) ([]ListItem, error) {
 // GetPlace is a place with its points.
 func (r *Repository) GetPlace(ctx context.Context, id int64) (Place, error) {
 	var p Place
-	targets := append(p.ListItem.scanTargets(), &p.Access, &p.Description, &p.TechnicalSheet,
+	var raw rawGrants
+	targets := append(p.ListItem.scanTargets(&raw), &p.Access, &p.Description, &p.TechnicalSheet,
 		&p.OsmType, &p.OsmID, &p.CreatedBy, &p.CreatedAt, &p.UpdatedBy, &p.UpdatedAt)
 	err := r.pool.QueryRow(ctx, `
 		SELECT`+listColumns+`, p.access, p.description, p.technical_sheet, p.osm_type, p.osm_id,
@@ -157,6 +187,8 @@ func (r *Repository) GetPlace(ctx context.Context, id int64) (Place, error) {
 	if err != nil {
 		return Place{}, err
 	}
+	p.grants = parseGrants(raw)
+	p.Grants = p.grants
 	if p.AltNames == nil {
 		p.AltNames = []string{}
 	}
@@ -213,12 +245,17 @@ func seenOf(osmType, osmID string) string {
 }
 
 func (r *Repository) CreatePlace(ctx context.Context, by int64, t Type, in Input) (Place, error) {
-	v := Visibility{Place: AudienceClub, Location: AudienceClub, Content: AudienceClub, Edit: AudienceClub}
+	v := Visibility{Place: AudiencePrivate, Location: AudiencePrivate, Content: AudiencePrivate, Edit: AudiencePrivate}
 	if in.Visibility != nil {
 		v = *in.Visibility
 	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return Place{}, err
+	}
+	defer tx.Rollback(ctx)
 	var id int64
-	err := r.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO catalogue.places (type_id, kind, has_state, name, alt_names, state, subtype_id, system_id, area_id,
 			lat, lon, altitude_m, access, description, depth_m, horizontal_length_m, geology_id,
 			technical_sheet, osm_type, osm_id, osm_seen, created_by, updated_by,
@@ -241,7 +278,50 @@ func (r *Repository) CreatePlace(ctx context.Context, by int64, t Type, in Input
 	if err != nil {
 		return Place{}, err
 	}
+	for _, g := range in.Grants {
+		if _, err := tx.Exec(ctx, `INSERT INTO catalogue.place_grants (place_id, principal, level) VALUES ($1, $2, $3)
+			ON CONFLICT (place_id, principal) DO NOTHING`, id, g.Principal, g.Level); err != nil {
+			return Place{}, err
+		}
+	}
+	// The revision of the creation is made when the place is inserted, before its grants: the grants are
+	// part of the first state, so it is made again with them.
+	if len(in.Grants) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE catalogue.place_revisions SET snapshot = catalogue.place_snapshot($1)
+			WHERE place_id = $1 AND number = 1`, id); err != nil {
+			return Place{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Place{}, err
+	}
 	return r.GetPlace(ctx, id)
+}
+
+// SetGrants replaces who a place is granted to, as a change of the place like any other (who made it, when, and a
+// revision that the history shows).
+func (r *Repository) SetGrants(ctx context.Context, id int64, by int64, grants []Grant) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockPlace(ctx, tx, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM catalogue.place_grants WHERE place_id = $1`, id); err != nil {
+		return err
+	}
+	for _, g := range grants {
+		if _, err := tx.Exec(ctx, `INSERT INTO catalogue.place_grants (place_id, principal, level) VALUES ($1, $2, $3)`,
+			id, g.Principal, g.Level); err != nil {
+			return err
+		}
+	}
+	if err := touch(ctx, tx, id, by); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // UpdatePlace replaces every field of a place (and who changed it, and when).
@@ -301,6 +381,7 @@ func (r *Repository) DeletePlace(ctx context.Context, id int64) ([]int64, error)
 	// place that a client uses is not deleted).
 	for _, q := range []string{
 		`DELETE FROM catalogue.place_points WHERE place_id = $1`,
+		`DELETE FROM catalogue.place_grants WHERE place_id = $1`,
 		`DELETE FROM catalogue.place_reports WHERE place_id = $1`,
 		`DELETE FROM catalogue.place_revisions WHERE place_id = $1`,
 	} {

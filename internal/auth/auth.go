@@ -34,9 +34,15 @@ type AuthenticatedUser struct {
 	// says them.
 	Groups []string
 	Roles  []string
+	// Trusted says that the issuer is one of those that look after the catalogue.
+	Trusted bool
 	// ExpiresAt is when the assertion stops being true.
 	ExpiresAt time.Time
 }
+
+// IsAdmin reports whether the user is an admin of the catalogue: they hold the role of admin of an issuer that
+// is trusted. The admin of another issuer is admin of that organization only.
+func (u AuthenticatedUser) IsAdmin() bool { return u.Trusted && u.HasAnyRole("admin") }
 
 // HasAnyRole reports whether the user holds at least one of the given roles.
 func (u AuthenticatedUser) HasAnyRole(names ...string) bool {
@@ -145,6 +151,19 @@ func requireGroup(next http.Handler) http.Handler {
 	})
 }
 
+// requireTrusted rejects the request unless the issuer of the user is one of those that look after the
+// catalogue.
+func requireTrusted(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := UserFromContext(r.Context())
+		if !ok || !user.Trusted {
+			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func UserFromContext(ctx context.Context) (AuthenticatedUser, bool) {
 	user, ok := ctx.Value(userContextKey).(AuthenticatedUser)
 	return user, ok
@@ -160,10 +179,22 @@ func (a *Authenticator) Protect(next http.HandlerFunc, roles ...string) http.Han
 	return a.RequireAuth(requireGroup(handler))
 }
 
+// ProtectTrusted is Protect for what only the people of the trusted issuers may do: the parts of the clients'
+// API that have no rules of their own per place (systems, the OpenStreetMap mirror, the reference data), which
+// are therefore not for just any organization. The roles, if given, are also asked.
+func (a *Authenticator) ProtectTrusted(next http.HandlerFunc, roles ...string) http.Handler {
+	var handler http.Handler = next
+	if len(roles) > 0 {
+		handler = RequireRole(roles...)(handler)
+	}
+	return a.RequireAuth(requireGroup(requireTrusted(handler)))
+}
+
 // ViewerOf is the viewer an authenticated user is for the rules of the catalogue.
 func ViewerOf(user AuthenticatedUser) access.Viewer {
 	return access.Viewer{
-		Issuer: user.Issuer, Subject: user.Subject, Name: user.Name, Groups: user.Groups, ExpiresAt: user.ExpiresAt,
+		Issuer: user.Issuer, Subject: user.Subject, Name: user.Name, Groups: user.Groups, Roles: user.Roles,
+		Trusted: user.Trusted, ExpiresAt: user.ExpiresAt,
 	}
 }
 

@@ -15,8 +15,8 @@ import (
 
 // withheld are the parts of a place with this visibility that the viewer may not see; ok is whether
 // they may see the place at all.
-func (v Visibility) withheld(viewer access.Viewer, now time.Time) (parts []access.Part, ok bool) {
-	rules := v.Rules()
+func (it ListItem) withheld(viewer access.Viewer, now time.Time) (parts []access.Part, ok bool) {
+	rules := it.Rules()
 	if !rules.Allows(viewer, now, access.ActionSee, access.PartPlace) {
 		return nil, false
 	}
@@ -52,7 +52,7 @@ func (it *ListItem) redact(parts []access.Part) {
 // ViewedBy is the listing's data of the place as the viewer may see it, and whether they may know it
 // exists.
 func (it ListItem) ViewedBy(viewer access.Viewer, now time.Time) (ListItem, bool) {
-	parts, ok := it.Visibility.withheld(viewer, now)
+	parts, ok := it.withheld(viewer, now)
 	if !ok {
 		return ListItem{}, false
 	}
@@ -73,7 +73,7 @@ func VisibleTo(list []ListItem, viewer access.Viewer, now time.Time) []ListItem 
 
 // ViewedBy is the place as the viewer may see it, and whether they may know it exists.
 func (p Place) ViewedBy(viewer access.Viewer, now time.Time) (Place, bool) {
-	parts, ok := p.Visibility.withheld(viewer, now)
+	parts, ok := p.ListItem.withheld(viewer, now)
 	if !ok {
 		return Place{}, false
 	}
@@ -97,12 +97,16 @@ func (p Place) ViewedBy(viewer access.Viewer, now time.Time) (Place, bool) {
 		p.CreatedBy, p.CreatedAt = "", time.Time{}
 		p.UpdatedBy, p.UpdatedAt = "", time.Time{}
 	}
+	// Who the place is granted to is for whoever manages it.
+	if !p.ListItem.CanManage(viewer, now) {
+		p.Grants = nil
+	}
 	return p, true
 }
 
 // ViewedBy is the cavity of a system as the viewer may see it, and whether they may know it exists.
 func (p SystemPlace) ViewedBy(viewer access.Viewer, now time.Time) (SystemPlace, bool) {
-	parts, ok := p.Visibility.withheld(viewer, now)
+	parts, ok := p.ListItem.withheld(viewer, now)
 	if !ok {
 		return SystemPlace{}, false
 	}
@@ -126,11 +130,15 @@ func (p SystemPlace) ViewedBy(viewer access.Viewer, now time.Time) (SystemPlace,
 // cavities they may see, each as they may see it: a system links caves, so showing one that is closed
 // would say where another is. A system none of whose cavities they see is not there for them. What
 // belongs to the system itself (its description and files) follows the most closed of its cavities:
-// they get it only if they see the content of every one, and never who wrote it. The club sees every
-// system whole, and a system with no cavities (which the club may keep) is for the club alone.
+// they get it only if they see the content of every one, and never who wrote it. The moderators see every
+// system whole, and a system with no cavities (which those who keep them may keep) is for the people of the
+// trusted issuers.
 func (s System) ViewedBy(viewer access.Viewer, now time.Time) (System, bool) {
-	if viewer.InGroup(access.ClubGroup, now) {
+	if viewer.Moderator(now) {
 		return s, true
+	}
+	if len(s.Places) == 0 {
+		return s, viewer.Trusted && viewer.KindAt(now) != access.KindAnonymous
 	}
 	seen := make([]SystemPlace, 0, len(s.Places))
 	allContent := true
@@ -152,7 +160,10 @@ func (s System) ViewedBy(viewer access.Viewer, now time.Time) (System, bool) {
 	if !allContent {
 		s.Description, s.FileCount = nil, 0
 	}
-	s.CreatedBy, s.CreatedAt = "", time.Time{}
-	s.UpdatedBy, s.UpdatedAt = "", time.Time{}
+	// Who made a system is for the people of the trusted issuers, whose API the systems are.
+	if !viewer.Trusted || viewer.KindAt(now) == access.KindAnonymous {
+		s.CreatedBy, s.CreatedAt = "", time.Time{}
+		s.UpdatedBy, s.UpdatedAt = "", time.Time{}
+	}
 	return s, true
 }

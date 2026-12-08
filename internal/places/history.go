@@ -13,7 +13,7 @@ import (
 // shows the start of both.
 type Change struct {
 	// Field is the part that changed: name, alt_names, type, subtype, state, zone, coordinates, altitude,
-	// depth, length, geology, access, description, sheet, points, visibility, system or osm.
+	// depth, length, geology, access, description, sheet, points, visibility, grants, system or osm.
 	Field    string
 	Old, New string
 	// Long is set for the texts, which the page shows apart.
@@ -65,6 +65,14 @@ func pointLine(p SnapshotPoint) string {
 	return line + " " + coordinates(p.Lat, p.Lon)
 }
 
+func grantsText(grants []Grant) string {
+	lines := make([]string, len(grants))
+	for i, g := range grants {
+		lines[i] = g.Principal + ": " + string(g.Level)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func visibilityText(v Visibility) string {
 	audience := func(a Audience) string {
 		switch a {
@@ -73,7 +81,7 @@ func visibilityText(v Visibility) string {
 		case AudienceRegistered:
 			return "registrados"
 		}
-		return "club"
+		return "privado"
 	}
 	s := fmt.Sprintf("lugar: %s, localización: %s, contenido: %s, edita: %s", audience(v.Place), audience(v.Location), audience(v.Content), audience(v.Edit))
 	if v.Protected {
@@ -127,6 +135,9 @@ func Diff(from, to Snapshot, n Names) []Change {
 	}
 	if from.Visibility != to.Visibility {
 		add("visibility", visibilityText(from.Visibility), visibilityText(to.Visibility))
+	}
+	if from.Grants != nil && to.Grants != nil && !reflect.DeepEqual(*from.Grants, *to.Grants) {
+		add("grants", grantsText(*from.Grants), grantsText(*to.Grants))
 	}
 	if !reflect.DeepEqual(from.SystemID, to.SystemID) {
 		add("system", fmt.Sprint(from.SystemID != nil), fmt.Sprint(to.SystemID != nil))

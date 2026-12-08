@@ -15,6 +15,13 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/auth"
 )
 
+// The club of the tests: an organization whose intranet is the first client of the catalogue, one of those that
+// look after it (trusted), with a group of its members. Nothing outside the tests names it.
+const (
+	IntranetIssuer = "katiuskas-intranet"
+	ClubGroup      = "katiuskas"
+)
+
 // FakeResolver is an in-memory auth.SessionResolver, so that the tests of the handlers can make a session for
 // anybody without signing an assertion (internal/assertion has its own tests of the real one).
 type FakeResolver map[string]auth.AuthenticatedUser
@@ -40,7 +47,7 @@ func TokenFor(resolver FakeResolver, id int64, roleNames ...string) string {
 	token := fmt.Sprintf("test-token-%d-%s", id, strings.Join(roleNames, ","))
 	subject, name := identityOf(id)
 	resolver[token] = auth.AuthenticatedUser{
-		Issuer: access.IntranetIssuer, Subject: subject, Name: name, Groups: []string{access.ClubGroup}, Roles: roleNames,
+		Issuer: IntranetIssuer, Subject: subject, Name: name, Groups: []string{ClubGroup}, Roles: roleNames, Trusted: true,
 	}
 	return token
 }
@@ -50,7 +57,16 @@ func TokenFor(resolver FakeResolver, id int64, roleNames ...string) string {
 func TokenWithoutGroup(resolver FakeResolver, id int64, roleNames ...string) string {
 	token := fmt.Sprintf("test-token-nogroup-%d-%s", id, strings.Join(roleNames, ","))
 	subject, name := identityOf(id)
-	resolver[token] = auth.AuthenticatedUser{Issuer: access.IntranetIssuer, Subject: subject, Name: name, Roles: roleNames}
+	resolver[token] = auth.AuthenticatedUser{Issuer: IntranetIssuer, Subject: subject, Name: name, Roles: roleNames, Trusted: true}
+	return token
+}
+
+// TokenForOrganization is a session for a person of another organization, which is not trusted: the issuer, the
+// groups and the roles it vouches for them with.
+func TokenForOrganization(resolver FakeResolver, id int64, issuer string, groups []string, roleNames ...string) string {
+	token := fmt.Sprintf("test-token-%s-%d-%s-%s", issuer, id, strings.Join(groups, "+"), strings.Join(roleNames, ","))
+	subject, name := identityOf(id)
+	resolver[token] = auth.AuthenticatedUser{Issuer: issuer, Subject: subject, Name: name, Groups: groups, Roles: roleNames}
 	return token
 }
 
@@ -99,7 +115,7 @@ func CatalogueAccount(t *testing.T, tx pgx.Tx, who Identified) int64 {
 	t.Helper()
 	subject, name := who.Identity()
 	account, err := accounts.NewService(accounts.NewRepository(tx)).Ensure(context.Background(), access.Viewer{
-		Issuer: access.IntranetIssuer, Subject: subject, Name: name,
+		Issuer: IntranetIssuer, Subject: subject, Name: name,
 	})
 	if err != nil {
 		t.Fatalf("the catalogue account of %s: %v", name, err)

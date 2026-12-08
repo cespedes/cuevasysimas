@@ -1,22 +1,32 @@
 // Package access decides who may see and change what, for the catalogue of places and whatever comes
-// after it. It knows nothing about the club: a Viewer is an assertion made by some issuer (the intranet
-// is the first), the rules say which audiences may do which action on which part of a resource, and a
-// question about them is always answered by Rules.Allows, never by a handler or by the frontend.
+// after it. It knows nothing about any club or organization: a Viewer is an assertion made by some issuer
+// (the intranet of a club is the first), the rules say which audiences may do which action on which part of a
+// resource, and a question about them is always answered by Rules.Allows, never by a handler or by the
+// frontend.
 //
-// An audience is one of three kinds, in a scale: anybody (public), anybody who has an account
-// (registered) and the members of a group (the club's is ClubGroup). Nothing is public unless a rule
-// says so: no rule, no access.
+// A person is known by principals, which an issuer's assertion gives them and which are named with the issuer
+// so that two organizations that call a group the same do not mix: the person themselves, the organization
+// (the issuer, everybody it vouches for), each group they are in and each role they hold there. An audience is
+// anybody (public), anybody who has an account (registered), whoever has any of some principals, or the
+// moderators of the catalogue. Nothing is public unless a rule says so: no rule, no access.
 package access
 
-import "time"
+import (
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+)
 
-// ClubGroup is the group of the members of the club, the first group of the catalogue, and
-// IntranetIssuer the issuer that vouches for them: the intranet of the club, the first client.
+// SiteIssuer is the issuer of the people who registered in the site itself, which is the catalogue.
+const SiteIssuer = "cuevasysimas"
+
+// The roles that the catalogue asks of the people of the issuers that look after it (the trusted ones): an
+// admin or a board member of those moderates the catalogue. They are the same words the intranet of the first
+// club uses; another issuer that wants moderators gives them the same.
 const (
-	ClubGroup      = "katiuskas"
-	IntranetIssuer = "katiuskas-intranet"
-	// SiteIssuer is the issuer of the people who registered in the site itself, which is the catalogue.
-	SiteIssuer = "cuevasysimas"
+	RoleAdmin = "admin"
+	RoleBoard = "board"
 )
 
 // Viewer is who is asking: an assertion made by an issuer (the intranet signs people in and says who
@@ -30,8 +40,14 @@ type Viewer struct {
 	// Name is how the issuer calls the person, which the catalogue shows as the author of a change. The
 	// issuer may change it, and the catalogue keeps the last one it was given.
 	Name string
-	// Groups are the groups the viewer belongs to.
+	// Groups are the groups the viewer belongs to and Roles what they are in them, as the issuer says them
+	// (bare: the issuer is added where they are compared).
 	Groups []string
+	Roles  []string
+	// Trusted says that the issuer is one of those that look after the catalogue (a flag of the issuer, set
+	// when it was registered): its people with a group may use the whole of the clients' API, and its admins
+	// and board members moderate the catalogue.
+	Trusted bool
 	// ExpiresAt is when the assertion stops being true; the zero value means it does not expire (a
 	// session that is checked on every request).
 	ExpiresAt time.Time
@@ -55,20 +71,6 @@ func (v Viewer) active(now time.Time) bool {
 	return v.Subject != "" && (v.ExpiresAt.IsZero() || now.Before(v.ExpiresAt))
 }
 
-// InGroup says whether the viewer belongs to the group, at `now`: an assertion that has expired, or
-// has no subject, says nothing.
-func (v Viewer) InGroup(group string, now time.Time) bool {
-	if !v.active(now) {
-		return false
-	}
-	for _, g := range v.Groups {
-		if g == group {
-			return true
-		}
-	}
-	return false
-}
-
 // KindAt is what kind of viewer this is at `now`; one whose assertion has expired is anonymous.
 func (v Viewer) KindAt(now time.Time) Kind {
 	switch {
@@ -81,20 +83,125 @@ func (v Viewer) KindAt(now time.Time) Kind {
 	}
 }
 
-// AudienceKind is the kind of an audience: anybody, anybody with an account, or a group.
+// issuerName is what an issuer may be called: it goes in the principals, which use ":" and "/" as separators.
+var issuerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
+
+// ValidIssuerName says whether a name can be that of an issuer.
+func ValidIssuerName(name string) bool { return issuerName.MatchString(name) }
+
+// PersonPrincipal, OrgPrincipal, GroupPrincipal and RolePrincipal name a principal: a person (by the issuer and
+// the subject it knows them by), an organization (an issuer: everybody it vouches for), a group of an
+// organization and a role in it.
+func PersonPrincipal(issuer, subject string) string { return "person:" + issuer + ":" + subject }
+func OrgPrincipal(issuer string) string             { return "org:" + issuer }
+func GroupPrincipal(issuer, group string) string    { return "group:" + issuer + "/" + group }
+func RolePrincipal(issuer, role string) string      { return "role:" + issuer + "/" + role }
+
+// MaxPrincipalLength is the longest a principal may be.
+const MaxPrincipalLength = 300
+
+// ValidPrincipal says whether a text is a principal: person:<issuer>:<subject>, org:<issuer>,
+// group:<issuer>/<group> or role:<issuer>/<role>.
+func ValidPrincipal(p string) bool {
+	if len(p) > MaxPrincipalLength || strings.TrimSpace(p) != p {
+		return false
+	}
+	for _, r := range p {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	kind, rest, ok := strings.Cut(p, ":")
+	if !ok {
+		return false
+	}
+	switch kind {
+	case "person":
+		issuer, subject, ok := strings.Cut(rest, ":")
+		return ok && ValidIssuerName(issuer) && subject != ""
+	case "org":
+		return ValidIssuerName(rest)
+	case "group", "role":
+		issuer, name, ok := strings.Cut(rest, "/")
+		return ok && ValidIssuerName(issuer) && name != ""
+	}
+	return false
+}
+
+// Principals are the principals of the viewer at `now`: none for somebody who is not signed in or whose
+// assertion has expired.
+func (v Viewer) Principals(now time.Time) []string {
+	if !v.active(now) || v.Issuer == "" {
+		return nil
+	}
+	out := []string{PersonPrincipal(v.Issuer, v.Subject), OrgPrincipal(v.Issuer)}
+	for _, g := range v.Groups {
+		out = append(out, GroupPrincipal(v.Issuer, g))
+	}
+	for _, r := range v.Roles {
+		out = append(out, RolePrincipal(v.Issuer, r))
+	}
+	return out
+}
+
+// hasAny says whether the viewer has any of the principals.
+func (v Viewer) hasAny(principals []string, now time.Time) bool {
+	if len(principals) == 0 {
+		return false
+	}
+	for _, mine := range v.Principals(now) {
+		for _, p := range principals {
+			if mine == p {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Moderator says whether the viewer looks after the catalogue: they are vouched for by a trusted issuer and
+// hold its role of admin or board. Their issuer vouches for that, as for anything else it says of them.
+func (v Viewer) Moderator(now time.Time) bool {
+	if !v.Trusted || !v.active(now) {
+		return false
+	}
+	for _, r := range v.Roles {
+		if r == RoleAdmin || r == RoleBoard {
+			return true
+		}
+	}
+	return false
+}
+
+// HasRole says whether the viewer holds the role (the issuer's own word), at `now`.
+func (v Viewer) HasRole(role string, now time.Time) bool {
+	if !v.active(now) {
+		return false
+	}
+	for _, r := range v.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// AudienceKind is the kind of an audience: anybody, anybody with an account, whoever has some principals, or
+// the moderators.
 type AudienceKind string
 
 const (
 	AudiencePublic     AudienceKind = "public"
 	AudienceRegistered AudienceKind = "registered"
-	AudienceGroup      AudienceKind = "group"
+	AudiencePrincipals AudienceKind = "principals"
+	AudienceModerators AudienceKind = "moderators"
 )
 
 // Audience is who a rule is for.
 type Audience struct {
 	Kind AudienceKind
-	// Group is the group of an audience of kind group; empty otherwise.
-	Group string
+	// Principals are those of an audience of kind principals: whoever has any of them.
+	Principals []string
 }
 
 // Public is anybody, signed in or not.
@@ -103,19 +210,26 @@ func Public() Audience { return Audience{Kind: AudiencePublic} }
 // Registered is anybody with an account, whatever they belong to (a member of a group has one).
 func Registered() Audience { return Audience{Kind: AudienceRegistered} }
 
-// Group is the members of a group.
-func Group(name string) Audience { return Audience{Kind: AudienceGroup, Group: name} }
+// Principals is whoever has any of the principals: a person, an organization, a group or a role.
+func Principals(principals ...string) Audience {
+	return Audience{Kind: AudiencePrincipals, Principals: principals}
+}
+
+// Moderators are the people who look after the catalogue.
+func Moderators() Audience { return Audience{Kind: AudienceModerators} }
 
 // Admits says whether the viewer is in the audience at `now`. An audience of a kind that is not one of
-// the three admits nobody.
+// the four admits nobody.
 func (a Audience) Admits(v Viewer, now time.Time) bool {
 	switch a.Kind {
 	case AudiencePublic:
 		return true
 	case AudienceRegistered:
 		return v.KindAt(now) != KindAnonymous
-	case AudienceGroup:
-		return a.Group != "" && v.InGroup(a.Group, now)
+	case AudiencePrincipals:
+		return v.hasAny(a.Principals, now)
+	case AudienceModerators:
+		return v.Moderator(now)
 	default:
 		return false
 	}
@@ -155,8 +269,11 @@ type Action string
 const (
 	// ActionSee is reading it.
 	ActionSee Action = "see"
-	// ActionWrite is creating, changing or deleting it. It does not include seeing it: a rule says it.
+	// ActionWrite is changing it. It does not include seeing it: a rule says it.
 	ActionWrite Action = "write"
+	// ActionManage is what is done to the place as a whole and to who may do what to it: changing how open it
+	// is, who is granted access to it, and deleting it.
+	ActionManage Action = "manage"
 )
 
 // Rule says that an audience may do an action on a part.
@@ -177,16 +294,4 @@ func (rs Rules) Allows(v Viewer, now time.Time, action Action, part Part) bool {
 		}
 	}
 	return false
-}
-
-// ClubOnly is the rules of a resource that is for the club's members alone: they see and change every
-// part, and nobody else sees or changes anything. It is what every place has until somebody opens it.
-func ClubOnly() Rules {
-	rules := make(Rules, 0, 2*len(Parts))
-	for _, part := range Parts {
-		for _, action := range []Action{ActionSee, ActionWrite} {
-			rules = append(rules, Rule{Part: part, Action: action, Audience: Group(ClubGroup)})
-		}
-	}
-	return rules
 }

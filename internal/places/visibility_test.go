@@ -1,6 +1,7 @@
 package places_test
 
 import (
+	"github.com/cespedes/cuevasysimas/internal/testutil"
 	"slices"
 	"testing"
 	"time"
@@ -17,15 +18,23 @@ type viewer struct {
 	club bool
 }
 
-// Everybody who can ask: nobody, an account, the club's members (and one who is also in another
-// group), a member of another group and a club member whose assertion has expired.
+// Everybody who can ask: nobody, an account, the club's members (and one who is also in another group), a member
+// of another organization that has a group of the same name, and a club member whose assertion has expired.
 var viewers = []viewer{
 	{"anonymous", access.Anonymous(), false},
 	{"registered", access.Viewer{Issuer: "site", Subject: "r"}, false},
-	{"club", access.Viewer{Issuer: "intranet", Subject: "m", Groups: []string{access.ClubGroup}}, true},
-	{"club and another group", access.Viewer{Issuer: "intranet", Subject: "b", Groups: []string{access.ClubGroup, "x"}}, true},
+	{"club", access.Viewer{Issuer: "intranet", Subject: "m", Groups: []string{testutil.ClubGroup}, Trusted: true}, true},
+	{"club and another group", access.Viewer{Issuer: "intranet", Subject: "b", Groups: []string{testutil.ClubGroup, "x"}, Trusted: true}, true},
 	{"another group", access.Viewer{Issuer: "x", Subject: "o", Groups: []string{"x"}}, false},
-	{"expired club member", access.Viewer{Issuer: "intranet", Subject: "e", Groups: []string{access.ClubGroup}, ExpiresAt: now.Add(-time.Minute)}, false},
+	{"the same group of another organization", access.Viewer{Issuer: "x", Subject: "p", Groups: []string{testutil.ClubGroup}}, false},
+	{"expired club member", access.Viewer{Issuer: "intranet", Subject: "e", Groups: []string{testutil.ClubGroup}, Trusted: true, ExpiresAt: now.Add(-time.Minute)}, false},
+}
+
+// clubGrants are what the places of the club are granted to: its members edit them, and its admins and board
+// manage them (the viewers above have the issuer "intranet").
+var clubGrants = []places.Grant{
+	{Principal: access.GroupPrincipal("intranet", testutil.ClubGroup), Level: places.GrantEdit},
+	{Principal: access.RolePrincipal("intranet", "admin"), Level: places.GrantManage},
 }
 
 func vis(place, location, content places.Audience) places.Visibility {
@@ -33,7 +42,7 @@ func vis(place, location, content places.Audience) places.Visibility {
 }
 
 func TestVisibilityValidate(t *testing.T) {
-	const club, public = places.AudienceClub, places.AudiencePublic
+	const club, public = places.AudiencePrivate, places.AudiencePublic
 	cases := []struct {
 		name string
 		v    places.Visibility
@@ -58,37 +67,6 @@ func TestVisibilityValidate(t *testing.T) {
 	}
 }
 
-// What each viewer may see, for each visibility, written out by hand (not derived from the rules): the
-// club sees every part whatever the visibility is; anybody else sees the levels that are public, and
-// never who wrote it nor the activities.
-func TestVisibilityRulesCrossedWithEveryViewerAndPart(t *testing.T) {
-	const club, public = places.AudienceClub, places.AudiencePublic
-	level := map[access.Part]string{
-		access.PartPlace: "place", access.PartMeasures: "place",
-		access.PartCoordinates: "location", access.PartPoints: "location", access.PartAccess: "location",
-		access.PartSheet: "content", access.PartFiles: "content",
-		access.PartAuthors: "never",
-	}
-	for _, v := range []places.Visibility{
-		vis(club, club, club), vis(public, club, club), vis(public, public, club), vis(public, club, public),
-		vis(public, public, public),
-	} {
-		open := map[string]bool{"place": v.Place == public, "location": v.Location == public, "content": v.Content == public}
-		for _, who := range viewers {
-			for _, part := range access.Parts {
-				want := who.club || open[level[part]]
-				if got := v.CanSee(who.v, now, part); got != want {
-					t.Errorf("%+v, %s, %s: sees = %v, want %v", v, who.name, part, got, want)
-				}
-				// Nobody outside the club writes anything.
-				if got := v.Rules().Allows(who.v, now, access.ActionWrite, part); got != who.club {
-					t.Errorf("%+v, %s, %s: writes = %v, want %v", v, who.name, part, got, who.club)
-				}
-			}
-		}
-	}
-}
-
 func samplePlace(v places.Visibility) places.Place {
 	access, description, sheet := "by the road", "a cave", "pitches"
 	depth, altitude, geology := 40, 900, int64(1)
@@ -97,7 +75,7 @@ func samplePlace(v places.Visibility) places.Place {
 		ListItem: places.ListItem{
 			ID: 1, Name: "Cueva", Lat: 40.5, Lon: -3.7, AltitudeM: &altitude, DepthM: &depth,
 			GeologyID: &geology, Geology: &geologyName, OsmChanged: true, Visibility: v,
-		},
+		}.WithGrants(clubGrants),
 		Access: &access, Description: &description, TechnicalSheet: &sheet,
 		OsmType: new("node"), OsmID: new(int64(7)), OsmChanges: []places.OsmChange{{Key: "position"}},
 		CreatedBy: "ana", CreatedAt: now, UpdatedBy: "beto", UpdatedAt: now,
@@ -108,7 +86,7 @@ func samplePlace(v places.Visibility) places.Place {
 // A place seen by who may not know it is there is gone; one whose parts are closed has them left out,
 // and says which.
 func TestPlaceViewedBy(t *testing.T) {
-	const club, public = places.AudienceClub, places.AudiencePublic
+	const club, public = places.AudiencePrivate, places.AudiencePublic
 	for _, who := range viewers {
 		// Closed: not there for anybody outside the club; whole for the club, with nothing withheld.
 		p, ok := samplePlace(vis(club, club, club)).ViewedBy(who.v, now)
@@ -164,11 +142,11 @@ func TestPlaceViewedBy(t *testing.T) {
 // The listing keeps the places a viewer may know exist, each as they may see it, and counts nothing
 // else: the places that are closed are not in it.
 func TestVisibleToListsOnlyWhatMayBeKnown(t *testing.T) {
-	const club, public = places.AudienceClub, places.AudiencePublic
+	const club, public = places.AudiencePrivate, places.AudiencePublic
 	list := []places.ListItem{
-		{ID: 1, Name: "A", Lat: 1, Lon: 1, Visibility: vis(club, club, club)},
-		{ID: 2, Name: "B", Lat: 2, Lon: 2, Visibility: vis(public, club, club)},
-		{ID: 3, Name: "C", Lat: 3, Lon: 3, Visibility: vis(public, public, public)},
+		(places.ListItem{ID: 1, Name: "A", Lat: 1, Lon: 1, Visibility: vis(club, club, club)}).WithGrants(clubGrants),
+		(places.ListItem{ID: 2, Name: "B", Lat: 2, Lon: 2, Visibility: vis(public, club, club)}).WithGrants(clubGrants),
+		(places.ListItem{ID: 3, Name: "C", Lat: 3, Lon: 3, Visibility: vis(public, public, public)}).WithGrants(clubGrants),
 	}
 	ids := func(l []places.ListItem) []int64 {
 		out := []int64{}
@@ -195,9 +173,9 @@ func TestVisibleToListsOnlyWhatMayBeKnown(t *testing.T) {
 // A system links caves: a viewer sees the cavities they may see, and the system is not there when they
 // see none. Its description and files need the content of every cavity.
 func TestSystemViewedBy(t *testing.T) {
-	const club, public = places.AudienceClub, places.AudiencePublic
+	const club, public = places.AudiencePrivate, places.AudiencePublic
 	cavity := func(id int64, v places.Visibility) places.SystemPlace {
-		return places.SystemPlace{ListItem: places.ListItem{ID: id, Lat: 5, Visibility: v}, Points: []places.Point{{ID: 1}}, Files: []places.File{{ID: 1}}}
+		return places.SystemPlace{ListItem: places.ListItem{ID: id, Lat: 5, Visibility: v}.WithGrants(clubGrants), Points: []places.Point{{ID: 1}}, Files: []places.File{{ID: 1}}}
 	}
 	description := "connected"
 	system := places.System{

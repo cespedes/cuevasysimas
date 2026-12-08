@@ -19,13 +19,13 @@ func NewHandler(service *Service, authenticator *auth.Authenticator) *Handler {
 	return &Handler{service: service, authenticator: authenticator}
 }
 
-// RegisterRoutes: whoever can sign in reads the mirror. Nothing here changes it: only cmd/osmsync does.
+// RegisterRoutes: the people of the trusted issuers read the mirror. Nothing here changes it: only cmd/osmsync does.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
-	mux.Handle("GET /api/v1/osm/elements", a.Protect(h.list))
-	mux.Handle("GET /api/v1/osm/elements/{type}/{id}", a.Protect(h.get))
-	mux.Handle("GET /api/v1/osm/nearby", a.Protect(h.nearby))
-	mux.Handle("GET /api/v1/osm/search", a.Protect(h.search))
+	mux.Handle("GET /api/v1/osm/elements", a.ProtectTrusted(h.list))
+	mux.Handle("GET /api/v1/osm/elements/{type}/{id}", a.ProtectTrusted(h.get))
+	mux.Handle("GET /api/v1/osm/nearby", a.ProtectTrusted(h.nearby))
+	mux.Handle("GET /api/v1/osm/search", a.ProtectTrusted(h.search))
 }
 
 func writeError(w http.ResponseWriter, err error, fallback string) {

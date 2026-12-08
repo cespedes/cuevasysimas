@@ -36,6 +36,17 @@ func TestResolverChecksTheKeyOfTheIssuer(t *testing.T) {
 		t.Errorf("who it is: %+v", user)
 	}
 
+	// The trust of the issuer is the user's, and a new resolver (the key is kept for a minute) sees it change.
+	if user.Trusted {
+		t.Error("a new issuer is not trusted")
+	}
+	if err := svc.SetTrusted(ctx, "club", true); err != nil {
+		t.Fatal(err)
+	}
+	if user, err := assertion.NewResolver(svc).Authenticate(ctx, token, "", ""); err != nil || !user.Trusted {
+		t.Errorf("a trusted issuer: %+v %v", user, err)
+	}
+
 	// An issuer that is not registered, one registered with no key, one that signs with another key, and a
 	// token that is nothing: all of them are refused the same way.
 	_, otherPriv := keys(t)

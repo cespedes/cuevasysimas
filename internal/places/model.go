@@ -187,6 +187,9 @@ type ListItem struct {
 	OsmChanged bool `json:"osm_changed,omitempty"`
 	// Visibility is how open the place is: who may see what of it.
 	Visibility Visibility `json:"visibility"`
+	// grants are who the place is granted to, which the rules of the place are made from. They are not part of
+	// the listing: the answer of a place gives them (Place.Grants) to whoever may manage it.
+	grants []Grant
 	// Withheld lists the parts of the place that the viewer may not see and that have been left out of
 	// what they are given (the values of a part that is withheld are empty or zero). It is always empty
 	// for the members of the club, who see everything.
@@ -223,6 +226,8 @@ type Place struct {
 	Points    []Point   `json:"points"`
 	// FileCount is how many files are attached to it (GET /places/{id}/files lists them).
 	FileCount int `json:"file_count"`
+	// Grants are who the place is granted to; only whoever may manage the place is given them.
+	Grants []Grant `json:"grants,omitempty"`
 }
 
 // Input is what creating or editing a place takes: every field the person can change (an edit
@@ -248,9 +253,11 @@ type Input struct {
 	// created, from an element of the mirror, and an edit leaves them as they were.
 	OsmType *string
 	OsmID   *int64
-	// Visibility is how open a new place starts. Nil is the club alone for everything, and an edit leaves
-	// what the place has (the visibility is changed apart, by SetVisibility).
+	// Visibility is how open a new place starts. Nil is private for everything, and an edit leaves what the
+	// place has (the visibility is changed apart, by SetVisibility).
 	Visibility *Visibility
+	// Grants are who a new place is granted to. An edit leaves them (they are changed apart, by SetGrants).
+	Grants []Grant
 }
 
 // Point is one of the other points of a place.

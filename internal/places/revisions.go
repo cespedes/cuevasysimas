@@ -70,26 +70,28 @@ type SnapshotPoint struct {
 // to edit (the visibility, the OpenStreetMap element and the system), which is kept to say that it changed.
 // The function catalogue.place_snapshot makes it.
 type Snapshot struct {
-	TypeID            int64           `json:"type_id"`
-	SubtypeID         *int64          `json:"subtype_id"`
-	Name              string          `json:"name"`
-	AltNames          []string        `json:"alt_names"`
-	State             *string         `json:"state"`
-	AreaID            int64           `json:"area_id"`
-	Lat               float64         `json:"lat"`
-	Lon               float64         `json:"lon"`
-	AltitudeM         *int            `json:"altitude_m"`
-	DepthM            *int            `json:"depth_m"`
-	HorizontalLengthM *int            `json:"horizontal_length_m"`
-	GeologyID         *int64          `json:"geology_id"`
-	Access            *string         `json:"access"`
-	Description       *string         `json:"description"`
-	TechnicalSheet    *string         `json:"technical_sheet"`
-	SystemID          *int64          `json:"system_id"`
-	OsmType           *string         `json:"osm_type"`
-	OsmID             *int64          `json:"osm_id"`
-	Visibility        Visibility      `json:"visibility"`
-	Points            []SnapshotPoint `json:"points"`
+	TypeID            int64      `json:"type_id"`
+	SubtypeID         *int64     `json:"subtype_id"`
+	Name              string     `json:"name"`
+	AltNames          []string   `json:"alt_names"`
+	State             *string    `json:"state"`
+	AreaID            int64      `json:"area_id"`
+	Lat               float64    `json:"lat"`
+	Lon               float64    `json:"lon"`
+	AltitudeM         *int       `json:"altitude_m"`
+	DepthM            *int       `json:"depth_m"`
+	HorizontalLengthM *int       `json:"horizontal_length_m"`
+	GeologyID         *int64     `json:"geology_id"`
+	Access            *string    `json:"access"`
+	Description       *string    `json:"description"`
+	TechnicalSheet    *string    `json:"technical_sheet"`
+	SystemID          *int64     `json:"system_id"`
+	OsmType           *string    `json:"osm_type"`
+	OsmID             *int64     `json:"osm_id"`
+	Visibility        Visibility `json:"visibility"`
+	// Grants is nil in a revision made before the grants existed, which a diff does not compare.
+	Grants *[]Grant        `json:"grants"`
+	Points []SnapshotPoint `json:"points"`
 }
 
 // Author is whoever made a revision, as it may be said: the name they are shown by and, for a person that a
@@ -99,15 +101,16 @@ type Snapshot struct {
 type Author struct {
 	AccountID int64
 	Name      string
-	// Origin is the display name of the client that vouches for them, empty for somebody who registered in
-	// the site itself.
+	// Issuer is the client that vouches for them and Origin its display name, both empty for somebody who
+	// registered in the site itself.
+	Issuer string
 	Origin string
 }
 
-// Label is how the author is said to somebody: by name to the club, and for a person that a client vouches
-// for, by that client to everybody else.
-func (a Author) Label(club bool) string {
-	if a.Origin == "" || club {
+// Label is how the author is said to a viewer: by name, unless a client vouches for them, and then by that
+// client to everybody but the moderators and the people of the same client (an organization knows its own).
+func (a Author) Label(viewer access.Viewer, now time.Time) string {
+	if a.Origin == "" || viewer.Moderator(now) || (viewer.Issuer == a.Issuer && viewer.KindAt(now) != access.KindAnonymous) {
 		return a.Name
 	}
 	return a.Origin
@@ -129,6 +132,8 @@ type Revision struct {
 // ----- the repository -----
 
 const revisionColumns = `r.number, r.account_id, a.display_name,
+	COALESCE((SELECT i.issuer FROM catalogue.account_identities i
+		WHERE i.account_id = a.id AND i.issuer <> $2 ORDER BY i.issuer LIMIT 1), ''),
 	COALESCE((SELECT sa.display_name FROM catalogue.account_identities i
 		JOIN catalogue.issuers iss ON iss.issuer = i.issuer JOIN catalogue.accounts sa ON sa.id = iss.account_id
 		WHERE i.account_id = a.id AND i.issuer <> $2 ORDER BY i.issuer LIMIT 1), ''),
@@ -136,7 +141,7 @@ const revisionColumns = `r.number, r.account_id, a.display_name,
 
 func scanRevision(row pgx.Row, rev *Revision) error {
 	var raw []byte
-	err := row.Scan(&rev.Number, &rev.Author.AccountID, &rev.Author.Name, &rev.Author.Origin, &rev.CreatedAt,
+	err := row.Scan(&rev.Number, &rev.Author.AccountID, &rev.Author.Name, &rev.Author.Issuer, &rev.Author.Origin, &rev.CreatedAt,
 		&rev.Kind, &rev.Summary, &rev.Reverts, &raw)
 	if err != nil {
 		return err
@@ -319,19 +324,18 @@ type Edit struct {
 }
 
 // editableParts are the parts of the place that the viewer may change.
-func editableParts(v Visibility, viewer access.Viewer, now time.Time) map[access.Part]bool {
+func editableParts(p ListItem, viewer access.Viewer, now time.Time) map[access.Part]bool {
 	parts := map[access.Part]bool{}
 	for _, part := range access.Parts {
-		parts[part] = v.CanEdit(viewer, now, part)
+		parts[part] = p.CanEdit(viewer, now, part)
 	}
 	return parts
 }
 
-// overlay is the input that results from putting what the person sent over the place as it is, for the parts
-// they may change; the rest stays as it was, and so do the points when they may not change them. It leaves
-// the OpenStreetMap element and the system alone: they are not edited here.
-func overlay(current Place, sent Input, sentPoints []PointInput, parts map[access.Part]bool) (Input, []PointInput) {
-	in := inputOf(current)
+// restrictInput puts what was sent over what the place is, for the parts that the person may change: the rest
+// stays as it is. The system and the OpenStreetMap element are never taken from what was sent.
+func restrictInput(current, sent Input, parts map[access.Part]bool) Input {
+	in := current
 	if parts[access.PartPlace] {
 		in.TypeID, in.Name, in.AltNames, in.State, in.SubtypeID, in.AreaID = sent.TypeID, sent.Name, sent.AltNames, sent.State, sent.SubtypeID, sent.AreaID
 	}
@@ -347,6 +351,14 @@ func overlay(current Place, sent Input, sentPoints []PointInput, parts map[acces
 	if parts[access.PartSheet] {
 		in.Description, in.TechnicalSheet = sent.Description, sent.TechnicalSheet
 	}
+	return in
+}
+
+// overlay is the input that results from putting what the person sent over the place as it is, for the parts
+// they may change; the rest stays as it was, and so do the points when they may not change them. It leaves
+// the OpenStreetMap element and the system alone: they are not edited here.
+func overlay(current Place, sent Input, sentPoints []PointInput, parts map[access.Part]bool) (Input, []PointInput) {
+	in := restrictInput(inputOf(current), sent, parts)
 	points := make([]PointInput, len(current.Points))
 	for i, p := range current.Points {
 		lat, lon := p.Lat, p.Lon
@@ -372,7 +384,7 @@ func (s *Service) apply(ctx context.Context, id, by int64, viewer access.Viewer,
 	if err != nil {
 		return Place{}, err
 	}
-	parts := editableParts(current.Visibility, viewer, time.Now())
+	parts := editableParts(current.ListItem, viewer, time.Now())
 	if !parts[access.PartPlace] {
 		return Place{}, ErrNotEditable
 	}

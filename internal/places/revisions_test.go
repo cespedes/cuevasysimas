@@ -28,7 +28,7 @@ func siteAccount(t *testing.T, tx pgx.Tx, name string) int64 {
 }
 
 var (
-	clubViewer       = access.Viewer{Issuer: "katiuskas-intranet", Subject: "club", Groups: []string{access.ClubGroup}}
+	clubViewer       = access.Viewer{Issuer: testutil.IntranetIssuer, Subject: "club", Groups: []string{testutil.ClubGroup}, Trusted: true}
 	registeredViewer = access.Viewer{Issuer: "cuevasysimas", Subject: "ana"}
 )
 
@@ -48,7 +48,7 @@ func newRevEnv(t *testing.T) *revEnv {
 	v := places.OpenVisibility
 	p, err := e.service.CreatePlace(context.Background(), r.club, places.Input{
 		TypeID: e.cavidad, SubtypeID: &e.subCueva, Name: "Cueva del Agua", AreaID: valdemanco, Lat: &lat, Lon: &lon,
-		Description: &desc, State: "open", Visibility: &v,
+		Description: &desc, State: "open", Visibility: &v, Grants: places.CreatorGrants(clubViewer),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestEveryChangeLeavesARevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := places.OpenVisibility
-	v.Location = places.AudienceClub
+	v.Location = places.AudiencePrivate
 	if _, err := r.service.SetVisibility(ctx, r.place.ID, r.club, v); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestEveryChangeLeavesARevision(t *testing.T) {
 	if !strings.Contains(h[2].Changes[0].New, "parking «El aparcamiento» 40.86000, -3.66000") {
 		t.Errorf("the point: %+v", h[2].Changes[0])
 	}
-	if !strings.Contains(h[0].Changes[0].Old, "localización: registrados") || !strings.Contains(h[0].Changes[0].New, "localización: club") {
+	if !strings.Contains(h[0].Changes[0].Old, "localización: registrados") || !strings.Contains(h[0].Changes[0].New, "localización: privado") {
 		t.Errorf("the visibility: %+v", h[0].Changes[0])
 	}
 	// The limit shows fewer, and the oldest of them still says what it changed.
@@ -192,18 +192,31 @@ func TestEditingAPlaceAsARegisteredPerson(t *testing.T) {
 	if got := fields(h[0].Changes); got != "name,alt_names,description,points" {
 		t.Errorf("changed: %s", got)
 	}
-	// The author of the creation is a member of the club, who the registered know only by the client.
-	if h[1].Author.Origin != "Club Katiuskas intranet" && h[1].Author.Origin == "" {
+	// The author of the creation is a person of a client, who the registered know only by the client; the
+	// moderators and the people of the same client know them by name.
+	if h[1].Author.Origin == "" || h[1].Author.Issuer != testutil.IntranetIssuer {
 		t.Errorf("origin of a person of a client: %+v", h[1].Author)
 	}
-	if got := h[1].Author.Label(false); got != h[1].Author.Origin {
+	if got := h[1].Author.Label(registeredViewer, now); got != h[1].Author.Origin {
 		t.Errorf("a registered person sees only the client: %q", got)
 	}
-	if got := h[1].Author.Label(true); got != h[1].Author.Name {
-		t.Errorf("the club sees the name: %q", got)
+	if got := h[1].Author.Label(access.Anonymous(), now); got != h[1].Author.Origin {
+		t.Errorf("nor does anybody else: %q", got)
 	}
-	if got := h[0].Author.Label(false); got != "Ana" {
-		t.Errorf("a registered person is shown by name: %q", got)
+	moderator := access.Viewer{Issuer: testutil.IntranetIssuer, Subject: "m", Groups: []string{testutil.ClubGroup}, Roles: []string{"admin"}, Trusted: true}
+	if got := h[1].Author.Label(moderator, now); got != h[1].Author.Name {
+		t.Errorf("a moderator sees the name: %q", got)
+	}
+	sameClient := access.Viewer{Issuer: testutil.IntranetIssuer, Subject: "n", Groups: []string{"other-group"}}
+	if got := h[1].Author.Label(sameClient, now); got != h[1].Author.Name {
+		t.Errorf("a person of the same client sees the name: %q", got)
+	}
+	otherClient := access.Viewer{Issuer: "other-org", Subject: "o", Groups: []string{testutil.ClubGroup}, Roles: []string{"admin"}, Trusted: false}
+	if got := h[1].Author.Label(otherClient, now); got != h[1].Author.Origin {
+		t.Errorf("an admin of another organization does not: %q", got)
+	}
+	if got := h[0].Author.Label(access.Anonymous(), now); got != "Ana" {
+		t.Errorf("a person who registered in the site is shown by name: %q", got)
 	}
 }
 
@@ -212,7 +225,7 @@ func TestWhoMayEdit(t *testing.T) {
 	ctx := context.Background()
 	// A place that only the club edits is not edited by a registered person, though they see it.
 	v := places.OpenVisibility
-	v.Edit = places.AudienceClub
+	v.Edit = places.AudiencePrivate
 	if _, err := r.service.SetVisibility(ctx, r.place.ID, r.club, v); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +254,7 @@ func TestWhatAPersonMayNotSeeIsNotChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := places.OpenVisibility
-	v.Location = places.AudienceClub
+	v.Location = places.AudiencePrivate
 	if _, err := r.service.SetVisibility(ctx, r.place.ID, r.club, v); err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +480,7 @@ func TestANewPlaceCanStartOpen(t *testing.T) {
 		t.Errorf("visibility: %+v", r.place.Visibility)
 	}
 	lat, lon := 40.0, -3.0
-	bad := places.Visibility{Place: places.AudienceClub, Location: places.AudiencePublic, Content: places.AudienceClub}
+	bad := places.Visibility{Place: places.AudiencePrivate, Location: places.AudiencePublic, Content: places.AudiencePrivate}
 	if _, err := r.service.CreatePlace(context.Background(), r.club, places.Input{
 		TypeID: r.cavidad, SubtypeID: &r.subCueva, Name: "X", AreaID: valdemanco, Lat: &lat, Lon: &lon, Visibility: &bad,
 	}); !errors.Is(err, places.ErrVisibilityTooOpen) {
@@ -477,7 +490,7 @@ func TestANewPlaceCanStartOpen(t *testing.T) {
 	p, err := r.service.CreatePlace(context.Background(), r.club, places.Input{
 		TypeID: r.cavidad, SubtypeID: &r.subCueva, Name: "Y", AreaID: valdemanco, Lat: &lat, Lon: &lon,
 	})
-	if err != nil || p.Visibility != (places.Visibility{Place: places.AudienceClub, Location: places.AudienceClub, Content: places.AudienceClub, Edit: places.AudienceClub}) {
+	if err != nil || p.Visibility != (places.Visibility{Place: places.AudiencePrivate, Location: places.AudiencePrivate, Content: places.AudiencePrivate, Edit: places.AudiencePrivate}) {
 		t.Errorf("by default: %+v %v", p.Visibility, err)
 	}
 }
