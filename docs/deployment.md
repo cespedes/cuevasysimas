@@ -90,12 +90,12 @@ It builds, migrates, installs and starts each server (steps 2 to 4 of the explan
 there is nothing to build or migrate by hand.
 
 ```sh
-mkdir -p /opt/cuevasysimas-deploy /var/lib/cuevasysimas-deploy/queue
+mkdir -p /opt/cuevasysimas-deploy /var/lib/cuevasysimas-deploy/queue /var/lib/cuevasysimas-deploy/notified
 chown -R cuevasysimas:cuevasysimas /var/lib/cuevasysimas-deploy
 
 # Root-owned copies, so that what the timer runs is not something the service user (or the code it
 # builds) can change. Install them again when these files change.
-install -m 0755 scripts/deploy.sh /opt/cuevasysimas-deploy/
+install -m 0755 scripts/deploy.sh scripts/notify-failure.sh /opt/cuevasysimas-deploy/
 # deploy.sh sources the settings, so they and their directory are root's and the service user can
 # only read them (it refuses them otherwise). They hold no secrets. Check REPO_URL, the directories
 # and the units; delete the lines of an environment that this host does not have.
@@ -103,7 +103,7 @@ install -m 0640 -g cuevasysimas deploy/systemd/deploy.env.example \
   /opt/cuevasysimas-deploy/deploy.env
 install -m 0644 deploy/systemd/cuevasysimas-deploy.service \
   deploy/systemd/cuevasysimas-deploy.timer deploy/systemd/cuevasysimas-deploy.path \
-  /etc/systemd/system/
+  deploy/systemd/cuevasysimas-notify-failure@.service /etc/systemd/system/
 systemctl daemon-reload
 ```
 
@@ -210,7 +210,11 @@ server, by long polling: it needs no address of its own, only to reach `api.tele
 
 `deploy/systemd/cuevasysimas-osm-sync.service` and its timer load, once a week, the elements of
 OpenStreetMap that matter into the mirror (`cmd/osmsync`; it needs `osmium-tool`). Its settings are
-in `osm-sync.env.example`; see `osm-integration.md`.
+in `osm-sync.env.example`; see `osm-integration.md`. The timer runs it once a week. `osmsync` tries
+a download again by itself when the network fails or the server is busy (four attempts, a minute,
+five and fifteen minutes apart); a run that still fails is started again by systemd six hours later,
+twice at most, and if the third also fails the unit stays failed and is told by Telegram (see
+"Alerts when something fails").
 
 ```sh
 install -m 0640 -o root -g cuevasysimas deploy/systemd/osm-sync.env.example \
@@ -258,7 +262,17 @@ cespedes/cuevasysimas <secret> /usr/bin/touch /var/lib/cuevasysimas-deploy/queue
 needs write access to the `queue` directory and nothing else. The request decides nothing: the
 worst a forged one does is one `git ls-remote`.
 
-Failures are not told by Telegram yet: look at the unit's journal, or add an `OnFailure=` unit.
+## Alerts when something fails
+
+The units that nobody would otherwise look at (the deployment and the load of the OpenStreetMap
+mirror) name `cuevasysimas-notify-failure@%n.service` in `OnFailure=`, which runs
+`scripts/notify-failure.sh`: it tells by Telegram, in the channel of production's `api.env`
+(`TELEGRAM_BOT_TOKEN` and `TELEGRAM_LOG_CHAT_ID`), which unit failed, where, and the last lines of
+its journal. A unit that keeps failing is told once every six hours (`NOTIFY_EVERY`), and the next
+failure after a run that works is told at once (`ExecStartPost=` removes what the script remembers
+in `/var/lib/cuevasysimas-deploy/notified`). For the journal to be in the message the service user
+has to be in the `systemd-journal` group (`usermod -aG systemd-journal cuevasysimas`). With no bot
+configured the script fails and says why in its own journal.
 
 ## Backups
 

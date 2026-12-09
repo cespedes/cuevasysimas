@@ -10,6 +10,14 @@
 Description=Cuevas y simas: load OpenStreetMap elements into the mirror
 After=network-online.target postgresql.service
 Wants=network-online.target
+# A failure is told by Telegram (cuevasysimas-notify-failure@.service).
+OnFailure=cuevasysimas-notify-failure@%n.service
+# A run that fails (the network down for longer than osmsync's own retries) is started again six hours later,
+# twice at most; after that the unit stays failed and is told. Nothing is told in between, and the next
+# weekly run goes on as usual. A restart downloads only what changed since, so it costs nothing if the
+# failure was before the download.
+StartLimitIntervalSec=2d
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
@@ -18,8 +26,13 @@ Group=cuevasysimas
 # DATABASE_URL, OSM_CACHE_DIR and OSMIUM_BIN (deploy/systemd/osm-sync.env.example).
 EnvironmentFile=/opt/cuevasysimas/osm-sync.env
 ExecStart=/opt/cuevasysimas/bin/osmsync
+# After a run that works the next failure is told at once (notify-failure.sh tells a unit that keeps failing
+# only once in a while).
+ExecStartPost=-/bin/rm -f /var/lib/cuevasysimas-deploy/notified/%n
 StateDirectory=cuevasysimas-osm
 TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=6h
 # A background job: do not get in the way of the API.
 Nice=10
 IOSchedulingClass=idle

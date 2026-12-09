@@ -1,0 +1,15 @@
+# Tells by Telegram that a unit failed (scripts/notify-failure.sh): the units whose failure nobody would
+# otherwise notice name it in OnFailure=, as cuevasysimas-notify-failure@%n.service. It writes to the
+# project's channel of production's api.env (TELEGRAM_BOT_TOKEN and TELEGRAM_LOG_CHAT_ID), and says a unit
+# that keeps failing once every six hours. To put the last lines of the unit's journal in the message, the
+# service user has to be in the systemd-journal group. See docs/deployment.md, "Alerts when something fails".
+[Unit]
+Description=Cuevas y simas: tell by Telegram that %i failed
+
+[Service]
+Type=oneshot
+User=cuevasysimas
+Group=cuevasysimas
+ExecStart=/opt/cuevasysimas-deploy/notify-failure.sh /opt/cuevasysimas/api.env %i
+PrivateTmp=true
+NoNewPrivileges=true
