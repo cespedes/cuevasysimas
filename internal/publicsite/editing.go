@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,10 @@ type Editor interface {
 	LatestRevision(ctx context.Context, id int64) (int, error)
 	CheckEditRate(ctx context.Context, account int64, creating bool) error
 	Report(ctx context.Context, placeID, account int64, reason string) error
+	PlaceFiles(ctx context.Context, placeID int64) ([]places.File, error)
+	AttachPlaceFile(ctx context.Context, placeID, account int64, title *string, name string, content []byte) (places.File, error)
+	DetachPlaceFile(ctx context.Context, placeID, fileID, account int64, privileged bool) (places.File, error)
+	OpenPlaceFile(ctx context.Context, placeID, fileID int64) (places.File, *os.File, error)
 	ListTypes(ctx context.Context) ([]places.Type, error)
 	ListSubtypes(ctx context.Context) ([]places.Subtype, error)
 	ListGeologies(ctx context.Context) ([]places.Geology, error)
@@ -63,6 +68,9 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	post("/lugares/{slug}/restaurar", h.restoreSubmit)
 	get("/lugares/{slug}/avisar", h.reportForm)
 	post("/lugares/{slug}/avisar", h.reportSubmit)
+	get("/lugares/{slug}/ficheros/{id}", h.fileServe)
+	post("/lugares/{slug}/ficheros", h.fileUpload)
+	post("/lugares/{slug}/ficheros/{id}/quitar", h.fileRemove)
 }
 
 // viewerOf is who is looking: the person who is signed in, or nobody.

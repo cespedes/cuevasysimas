@@ -20,12 +20,12 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   Telegram bot of the project's own and a link; signing in with a link; an account page that
   downloads and deletes what is kept. Off until the registration bot is configured, and
   registration opens with a setting (`docs/deployment.md`, "Accounts of the site").
-- **Editing for anybody who is signed in**, as a wiki: add a place, correct it, add points, see its
-  history, restore an earlier version, report it. Every change is kept by the database, whoever
-  makes it. What a place shows and who may edit it is a setting of the place: three audiences (the
-  club, the registered, anybody), and the club is one group among others
-  (`docs/architecture.md`, "Editing in the site"). Other organizations are clients like the club:
-  a place is granted to people, groups and organizations (`docs/contract.md`, "Who may do what").
+- **Editing for anybody who is signed in**, as a wiki: add a place, correct it, add points, photos
+  and PDFs, see its history, restore an earlier version, report it. Every change is kept by the
+  database, whoever makes it. What a place shows and who may edit it is a setting of the place:
+  three audiences (the club, the registered, anybody), and the club is one group among others
+  (`docs/architecture.md`, "Editing in the site"). Other organizations are clients like the club: a
+  place is granted to people, groups and organizations (`docs/contract.md`, "Who may do what").
 - **Moderation**: the people made moderators with the command `moderator` read and close the
   reports, see what people changed lately, undo what somebody did across many places and suspend
   an account (`docs/architecture.md`, "Moderation").

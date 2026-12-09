@@ -19,12 +19,12 @@
 <h2 id="undo">Deshacer sus cambios</h2>
 {{with $.Mod.Undone}}
 <div class="flash" role="status">
-  <p>Últimas {{.Hours}} horas: {{len .Restored}} lugares restaurados{{if .Unchanged}}, {{.Unchanged}} ya estaban como antes{{end}}{{if .Skipped}}, {{len .Skipped}} sin tocar{{end}}.</p>
+  <p>Últimas {{.Hours}} horas: {{len .Restored}} lugares restaurados{{if .Unchanged}}, {{.Unchanged}} ya estaban como antes{{end}}{{if .Skipped}}, {{len .Skipped}} sin tocar{{end}}{{if .FilesRemoved}}, {{.FilesRemoved}} ficheros quitados{{end}}.</p>
   {{if .Restored}}<ul>{{range .Restored}}<li><a href="{{.PlaceLink}}/historial">{{.PlaceName}}</a></li>{{end}}</ul>{{end}}
   {{if .Skipped}}<p>Hay que mirarlos a mano:</p><ul>{{range .Skipped}}<li><a href="{{.PlaceLink}}/historial">{{.PlaceName}}</a>: {{.Why}}.</li>{{end}}</ul>{{end}}
 </div>
 {{end}}
-<p class="muted">Devuelve cada lugar que ha cambiado a como estaba antes de sus cambios, como una versión nueva en el historial (no se borra nada). Un lugar que otra persona ha cambiado después, o que creó ella, se deja como está y se avisa.</p>
+<p class="muted">Devuelve cada lugar que ha cambiado a como estaba antes de sus cambios, como una versión nueva en el historial (no se borra nada). Un lugar que otra persona ha cambiado después, o que creó ella, se deja como está y se avisa. Los ficheros que añadió en ese periodo se quitan.</p>
 <form class="inline-form" method="post" action="/moderacion/personas/{{.ID}}/deshacer">
   <label for="hours">Cambios de las últimas</label>
   <select id="hours" name="hours">

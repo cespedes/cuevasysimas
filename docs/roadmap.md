@@ -50,15 +50,18 @@ Decided:
    call *registered*: they see the levels that are open to the registered (step 3). Still to do
    here: whoever comes from an organization may *enter with it*, its client sending them with a
    signed assertion that the site exchanges for a short session, so that nobody has two accounts.
-3. **Editing in the site** (done, but for photos and files). A registered person adds a place,
+3. **Editing in the site** (done, but for what is below). A registered person adds a place,
    changes it, adds and removes points, sees its **history** (who, when, a note, what changed),
    restores an earlier version and reports it. Every change is a revision that the database keeps
    whoever makes it (the clients' API too), nothing is deleted, two people editing at once are told
    rather than overwritten, and what a person may not see or change stays as it is. A person of the
    site is limited to 30 changes an hour and 10 places a day. Where it stands, and the defaults
    chosen, are in `architecture.md`, "Editing in the site": a place made in the site starts public,
-   with where it is for the registered and editable by them. Missing: photos and files (their bytes
-   are not in the history), systems and the visibility from the site. The moderators, made with the
+   with where it is for the registered and editable by them. Photos and PDFs are attached from the
+   page of the place and shown to the people who are signed in and may see where it is. Missing:
+   systems, the visibility from the site, photos for anybody (that needs the GPS data of a photo
+   stripped, which is not done: until then a photo is not more open than the location), thumbnails
+   and the bytes of a file in the history. The moderators, made with the
    command `moderator`, have a page to read and close the reports, see the latest changes, undo
    what somebody did across many places and suspend an account (`architecture.md`, "Moderation").
    Still to do there: moderators that a person can propose and the others confirm, blocking by

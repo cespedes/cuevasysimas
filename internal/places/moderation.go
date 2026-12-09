@@ -175,12 +175,17 @@ type Undone struct {
 	Skipped []Skipped
 	// Unchanged counts the places that were already as they were before the person.
 	Unchanged int
+	// FilesRemoved counts the photos and documents of the person that were removed, in the same period.
+	FilesRemoved int
 }
 
 // maxUndoPlaces is the most places one undo touches: a vandal that changed more is a case for a person to look at.
 const maxUndoPlaces = 200
 
-// UndoChangesOf puts back every place that the account changed since `since` to how it was before their
+// UndoChangesOf also removes the files that the account attached in the period, which are theirs whatever
+// happened to the text of the place.
+//
+// It puts back every place that the account changed since `since` to how it was before their
 // changes, as one new revision each (a revert, so that nothing is lost and the history shows it), made by `by`
 // with the note `summary`. It only goes back over a place when the account's changes are the latest ones in it:
 // a place that somebody else has changed since is left alone and reported, and so is one that the account made.
@@ -254,6 +259,21 @@ func (s *Service) UndoChangesOf(ctx context.Context, account, by int64, viewer a
 		default:
 			item.PlaceName = back.Name // The name it has now.
 			out.Restored = append(out.Restored, item)
+		}
+	}
+	// The files go last: removing one is a change of the place by the moderator, which would make the places
+	// above look as if somebody else had changed them.
+	uploads, err := s.repo.uploadsSince(ctx, account, since)
+	if err != nil {
+		return out, err
+	}
+	for _, u := range uploads {
+		switch _, err := s.RemoveFile(ctx, placeOwner(u[0]), u[1], by, true); {
+		case err == nil:
+			out.FilesRemoved++
+		case errors.Is(err, ErrFileNotFound):
+		default:
+			return out, err
 		}
 	}
 	return out, nil

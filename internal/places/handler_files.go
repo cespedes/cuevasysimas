@@ -58,10 +58,10 @@ func readUpload(w http.ResponseWriter, r *http.Request) (name string, content []
 	return header.Filename, content, title, true
 }
 
-// serveFile answers with a stored file. Whatever it is, it must never run as part of the site:
+// ServeFile answers with a stored file. Whatever it is, it must never run as part of the site:
 // a PDF or an image was recognised by its bytes and is shown by the browser as such (a sandbox
 // policy would stop Chrome's PDF viewer); anything else is only ever downloaded, and sandboxed too.
-func serveFile(w http.ResponseWriter, r *http.Request, f File, file *os.File) {
+func ServeFile(w http.ResponseWriter, r *http.Request, f File, file *os.File) {
 	disposition := "attachment"
 	if Viewable(f.ContentType) && r.URL.Query().Get("download") != "1" {
 		disposition = "inline"
@@ -153,7 +153,7 @@ func (h *Handler) file(owner ownerMaker) http.HandlerFunc {
 			return
 		}
 		defer file.Close()
-		serveFile(w, r, f, file)
+		ServeFile(w, r, f, file)
 	}
 }
 

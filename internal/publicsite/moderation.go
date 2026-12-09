@@ -114,10 +114,11 @@ type skippedView struct {
 }
 
 type undoneView struct {
-	Restored  []skippedView
-	Skipped   []skippedView
-	Unchanged int
-	Hours     int
+	Restored     []skippedView
+	Skipped      []skippedView
+	Unchanged    int
+	FilesRemoved int
+	Hours        int
 }
 
 type profileView struct {
@@ -351,15 +352,15 @@ func (h *Handler) undoPerson(w http.ResponseWriter, r *http.Request) {
 		h.failed(w, r, "Persona", "could not undo the changes of a person", err)
 		return
 	}
-	view := &undoneView{Unchanged: res.Unchanged, Hours: hours}
+	view := &undoneView{Unchanged: res.Unchanged, FilesRemoved: res.FilesRemoved, Hours: hours}
 	for _, s := range res.Restored {
 		view.Restored = append(view.Restored, skippedView{PlaceName: s.PlaceName, PlaceLink: placePath(s.PlaceID, s.PlaceName)})
 	}
 	for _, s := range res.Skipped {
 		view.Skipped = append(view.Skipped, skippedView{PlaceName: s.PlaceName, PlaceLink: placePath(s.PlaceID, s.PlaceName), Why: skipText[s.Reason]})
 	}
-	h.notify(fmt.Sprintf("↩️ %s ha deshecho los cambios de %s de las últimas %d horas: %d lugares restaurados, %d sin tocar",
-		me.DisplayName, p.Name, hours, len(res.Restored), len(res.Skipped)))
+	h.notify(fmt.Sprintf("↩️ %s ha deshecho los cambios de %s de las últimas %d horas: %d lugares restaurados, %d sin tocar, %d ficheros quitados",
+		me.DisplayName, p.Name, hours, len(res.Restored), len(res.Skipped), res.FilesRemoved))
 	h.renderPerson(w, r, http.StatusOK, p, view, "")
 }
 

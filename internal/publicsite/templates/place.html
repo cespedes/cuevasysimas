@@ -50,6 +50,39 @@
   {{if .TechnicalSheet}}<section><h2>Ficha técnica</h2><div class="rich-text">{{rich .TechnicalSheet}}</div></section>{{end}}
 {{end}}
 
+{{if or $.Files $.CanAttach}}
+<section class="files" aria-labelledby="files-title">
+  <h2 id="files-title">Fotos y ficheros</h2>
+  {{if $.Files}}
+  <ul class="gallery">
+    {{range $.Files}}
+    <li>
+      {{if .Image}}<a href="{{.URL}}"><img src="{{.URL}}" alt="{{if .Title}}{{.Title}}{{else}}{{.Name}}{{end}}" loading="lazy"></a>
+      {{else}}<a class="doc" href="{{.URL}}">{{.Name}}</a>{{end}}
+      <p class="caption">{{if .Title}}{{.Title}} · {{end}}<span class="muted">{{.Size}}</span></p>
+      {{if .CanRemove}}
+      <form method="post" action="{{.URL}}/quitar">
+        <button type="submit" class="secondary small">Quitar</button>
+      </form>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}<p class="muted">Todavía no hay fotos ni ficheros.</p>{{end}}
+  {{if $.CanAttach}}
+  <form class="form upload" method="post" action="{{$.PlaceLink}}/ficheros" enctype="multipart/form-data">
+    <label for="file">Añadir una foto o un PDF</label>
+    <input type="file" id="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" required>
+    <label for="title">Pie (opcional)</label>
+    <input type="text" id="title" name="title" maxlength="200">
+    <p class="muted">Imágenes y PDF, de hasta 10 MB. Solo las personas que han entrado las ven. Sube solo
+      lo que hayas hecho tú o puedas compartir.</p>
+    <button type="submit">Añadir</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+
 {{if $.EditingOn}}
 <p class="actions place-actions">
   {{if $.Person}}

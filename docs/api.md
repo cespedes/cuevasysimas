@@ -261,7 +261,8 @@ metres above sea level.
   - returns: 200 `[PlaceFile]`
   - errors: 400 `invalid_id`; 404 `not_found`
 - **POST** `/places/{id}/files` — *Any person in a group*. Attaches a file. Like a point, it counts
-  as a change of the place (`updated_by`, `updated_at`).
+  as a change of the place (`updated_by`, `updated_at`): a revision with the note «Fichero
+  añadido: <name>» and no change of state.
   - body: multipart form, `file*` (10 MiB at most) and `title` (a caption, 200 characters at most)
   - returns: 201 `PlaceFile`
   - errors: 400 `invalid_id`, `invalid_body`, `file_required`, `file_title_too_long`; 404
@@ -271,6 +272,7 @@ metres above sea level.
   `?download=1` forces a download.
   - errors: 400 `invalid_id`; 404 `not_found`
 - **DELETE** `/places/{id}/files/{fileId}` — *Whoever attached it, or whoever manages the place*.
+  Also a revision of the place, with the note «Fichero quitado: <name>».
   - returns: 204
   - errors: 400 `invalid_id`; 403 `place_file_not_yours`; 404 `not_found`
 

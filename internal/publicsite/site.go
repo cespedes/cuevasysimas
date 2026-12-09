@@ -141,7 +141,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 // flashes are the notices that a page shows after a change, by the word in its address.
 var flashes = map[string]string{
-	"guardado": "Cambios guardados.", "creado": "El lugar se ha añadido. Gracias.", "igual": "No habías cambiado nada.",
+	"guardado": "Cambios guardados.", "fichero": "Fichero añadido.", "quitado": "Fichero quitado.", "creado": "El lugar se ha añadido. Gracias.", "igual": "No habías cambiado nada.",
 }
 
 // tileHosts are the servers the maps ask for tiles (OpenStreetMap, the IGN and Esri).
@@ -245,9 +245,13 @@ type page struct {
 	Base         int
 	CanEdit      bool
 	CanReport    bool
-	Flash        string
-	PlaceLink    string
-	EditingOn    bool
+	// Files are the photos and documents of the place that the person may see, and CanAttach says they may
+	// add one.
+	Files     []fileView
+	CanAttach bool
+	Flash     string
+	PlaceLink string
+	EditingOn bool
 }
 
 // row is a place of the list of the home page.
@@ -385,6 +389,7 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 	if h.editor != nil {
 		if full, err := h.catalogue.GetPlace(r.Context(), id); err == nil {
 			data.CanEdit = h.canEdit(full, r)
+			data.Files, data.CanAttach = h.fileViews(r, full)
 		}
 		_, data.CanReport = personOf(r)
 		data.PlaceLink = placePath(seen.ID, seen.Name)

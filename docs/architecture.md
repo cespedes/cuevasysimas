@@ -101,8 +101,18 @@ work with no script), as far as the place says:
 - **Reports**: a registered person can report a place; the notice goes to the project's channel
   of Telegram, like every change, and the report waits in the moderation page until a moderator
   closes it.
-- **Not yet**: photos and files (their bytes are not in the history), systems and the visibility
-  (`roadmap.md`).
+- **Photos and files**: a person who may change the content of a place attaches an image (JPEG, PNG,
+  GIF or WebP) or a PDF, at most 10 MiB and 20 a day, with an optional caption, from the page of
+  the place (`internal/publicsite/files.go`); the type is decided from the bytes, never the name.
+  They are shown **only to people who are signed in and may see both the content and the location
+  of the place**: a photo says where a place is, and its metadata may say it exactly (the GPS of a
+  phone), and the site does not strip it, so a photo is not more open than the location. Whoever
+  attached a file removes it, and so does whoever manages the place. Each addition or removal is a
+  revision with a note ("Fichero añadido: boca.png") and no change of state: the bytes are not in
+  the history, and restoring a version does not bring a file back. Undoing what a person did
+  (see "Moderation") removes the files they attached in that period. The files are served from the
+  site with the cookie, as images or PDFs only, never as pages.
+- **Not yet**: systems and the visibility from the site (`roadmap.md`).
 
 ## Moderation
 
@@ -119,7 +129,8 @@ them. They do three things:
 - **See what people changed lately**, in any place, and the changes of one person.
 - **Act against somebody who abuses the site.** *Undo their changes* of the last hour, day or
   week: each place they changed goes back to how it was before them, as a new revision (a revert
-  that says it was moderation), so nothing is lost and it can be undone. It only goes back over a
+  that says it was moderation), so nothing is lost and it can be undone; the files they attached
+  in that period are removed. It only goes back over a
   place where theirs are the latest changes: one that somebody else changed afterwards, or that
   they made, is left and reported, to be looked at by hand. *Suspend* their account with a reason
   only moderators read: they cannot sign in, their sessions and links are closed, what they made

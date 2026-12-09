@@ -35,12 +35,30 @@ func (o fileOwner) lock(ctx context.Context, tx pgx.Tx) error {
 	return lockPlace(ctx, tx, o.id)
 }
 
-// touch records who changed the owner last, and when.
-func (o fileOwner) touch(ctx context.Context, tx pgx.Tx, by int64) error {
+// touch records who changed the owner last, and when. A change to a place is a revision, and the note says what
+// was done to its files (a file is not part of the state that a revision keeps, so the note is all that the
+// history says of it).
+func (o fileOwner) touch(ctx context.Context, tx pgx.Tx, by int64, note string) error {
 	if o.isSystem() {
 		return touchSystem(ctx, tx, o.id, by)
 	}
-	return touch(ctx, tx, o.id, by)
+	if _, err := tx.Exec(ctx, `SELECT set_config('catalogue.revision_summary', $1, true)`, note); err != nil {
+		return err
+	}
+	if err := touch(ctx, tx, o.id, by); err != nil {
+		return err
+	}
+	// The setting is of the transaction, which in a test is shared: leave it as it was found.
+	_, err := tx.Exec(ctx, `SELECT set_config('catalogue.revision_summary', '', true)`)
+	return err
+}
+
+// fileNote is the note of the revision that attaching or removing a file makes.
+func fileNote(verb, name string) string {
+	if r := []rune(name); len(r) > 120 {
+		name = string(r[:120]) + "…"
+	}
+	return verb + ": " + name
 }
 
 // ----- repository -----
@@ -102,7 +120,7 @@ func (r *Repository) CreateFile(ctx context.Context, o fileOwner, uploadedBy int
 	if err != nil {
 		return File{}, err
 	}
-	if err := o.touch(ctx, tx, uploadedBy); err != nil {
+	if err := o.touch(ctx, tx, uploadedBy, fileNote("Fichero añadido", name)); err != nil {
 		return File{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -123,14 +141,15 @@ func (r *Repository) DeleteFile(ctx context.Context, o fileOwner, id int64, by i
 	if err := o.lock(ctx, tx); err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `DELETE FROM catalogue.place_files WHERE `+o.column+` = $1 AND id = $2`, o.id, id)
+	var name string
+	err = tx.QueryRow(ctx, `DELETE FROM catalogue.place_files WHERE `+o.column+` = $1 AND id = $2 RETURNING file_name`, o.id, id).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrFileNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrFileNotFound
-	}
-	if err := o.touch(ctx, tx, by); err != nil {
+	if err := o.touch(ctx, tx, by, fileNote("Fichero quitado", name)); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

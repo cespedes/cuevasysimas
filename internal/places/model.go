@@ -293,6 +293,8 @@ const MaxFileTitleLength = 200
 var (
 	ErrFileNotFound = errors.New("file not found")
 	ErrEmptyFile    = errors.New("the file is empty")
+	// ErrFileTooLarge is a file larger than MaxFileSize.
+	ErrFileTooLarge = errors.New("the file is too large")
 	// ErrTitleTooLong is a caption of a file longer than MaxFileTitleLength.
 	ErrTitleTooLong = errors.New("the title of the file is too long")
 	// ErrNotYours means somebody tried to remove a file that somebody else attached, being neither
