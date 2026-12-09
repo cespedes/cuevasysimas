@@ -1,0 +1,42 @@
+{{define "content"}}
+<h1>Moderación</h1>
+<nav class="tabs" aria-label="Moderación">
+  <a href="/moderacion"{{if eq .Mod.Tab "avisos"}} aria-current="page"{{end}}>Avisos abiertos{{if .Mod.Open}} ({{.Mod.Open}}){{end}}</a>
+  <a href="/moderacion?ver=cerrados"{{if eq .Mod.Tab "cerrados"}} aria-current="page"{{end}}>Avisos cerrados</a>
+  <a href="/moderacion?ver=cambios"{{if eq .Mod.Tab "cambios"}} aria-current="page"{{end}}>Últimos cambios</a>
+</nav>
+
+{{if eq .Mod.Tab "cambios"}}
+<p class="muted">Los últimos cambios en cualquier lugar, los más recientes primero. Pulsa un nombre para ver todo lo que ha hecho esa persona y, si hace falta, deshacerlo.</p>
+{{template "changes" .Mod.Changes}}
+{{else}}
+{{if eq .Mod.Tab "avisos"}}
+<p class="muted">Los avisos de las personas registradas, los más antiguos primero. Un aviso se cierra cuando ya se ha mirado, haya hecho falta actuar o no.</p>
+{{end}}
+{{if not .Mod.Reports}}
+<p>{{if eq .Mod.Tab "avisos"}}No hay avisos pendientes.{{else}}Todavía no se ha cerrado ningún aviso.{{end}}</p>
+{{end}}
+<ul class="reports">
+{{range .Mod.Reports}}
+  <li>
+    <div class="rev-head">
+      <a href="{{.PlaceLink}}"><strong>{{.PlaceName}}</strong></a> ·
+      <a href="{{.PlaceLink}}/historial">historial</a> · {{.When}} ·
+      <a href="/moderacion/personas/{{.ReporterID}}">{{.Reporter}}</a>
+      {{if and .Open .OtherOpen}}<span class="badge">{{.OtherOpen}} más sobre este lugar</span>{{end}}
+    </div>
+    <p class="reason">{{.Reason}}</p>
+    {{if .Open}}
+    <form class="inline-form" method="post" action="/moderacion/avisos/{{.ID}}/cerrar">
+      <label for="note-{{.ID}}" class="visually-hidden">Nota</label>
+      <input type="text" id="note-{{.ID}}" name="note" maxlength="500" placeholder="Nota (opcional): qué se ha hecho">
+      <button type="submit" class="secondary">Cerrar aviso</button>
+    </form>
+    {{else}}
+    <p class="muted">Cerrado el {{.ResolvedAt}} por {{.ResolvedBy}}{{if .Resolution}}: «{{.Resolution}}»{{end}}.</p>
+    {{end}}
+  </li>
+{{end}}
+</ul>
+{{end}}
+{{end}}

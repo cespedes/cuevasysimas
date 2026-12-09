@@ -58,6 +58,7 @@ func (e *env) siteWithEditing() *editing {
 	}
 	n := &notices{}
 	h.WithEditing(e.service, areas.NewService(areas.NewRepository(e.tx), accounts.NewService(accounts.NewRepository(e.tx))), n)
+	h.WithModeration(e.service, s.people)
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 	s.h = mux

@@ -92,12 +92,20 @@ type Person struct {
 	Email       string
 	Phone       string
 	CreatedAt   time.Time
+	// Moderator is somebody who looks after the site (migration 00006, the command moderator).
+	Moderator bool
 }
 
 // Viewer is the person for the rules of the catalogue: somebody with an account that belongs to no group, which
-// is what a registered person is (access.KindRegistered).
+// is what a registered person is (access.KindRegistered). A moderator is, besides, one of the catalogue's own
+// admins: the site is its own trusted issuer, and they hold its role of admin, which is what moderating is
+// (access.Viewer.Moderator).
 func (p Person) Viewer() access.Viewer {
-	return access.Viewer{Issuer: access.SiteIssuer, Subject: p.Subject, Name: p.DisplayName}
+	v := access.Viewer{Issuer: access.SiteIssuer, Subject: p.Subject, Name: p.DisplayName}
+	if p.Moderator {
+		v.Trusted, v.Roles = true, []string{access.RoleAdmin}
+	}
+	return v
 }
 
 type Service struct {
@@ -344,7 +352,10 @@ func (s *Service) PeekRegistration(ctx context.Context, emailToken string) (stri
 	return name, err
 }
 
-const uniqueViolation = "23505"
+const (
+	uniqueViolation = "23505"
+	checkViolation  = "23514"
+)
 
 // CompleteRegistration is the person confirming their email: the account is made and the person is signed in,
 // with a session whose token is answered. The registration is used up.
@@ -412,10 +423,10 @@ func (s *Service) newSession(ctx context.Context, q db.PGX, accountID int64, use
 	return token, nil
 }
 
-const personColumns = `a.id, p.subject::text, a.display_name, p.email, p.phone, p.created_at`
+const personColumns = `a.id, p.subject::text, a.display_name, p.email, p.phone, p.created_at, p.moderator`
 
 func scanPerson(row pgx.Row, p *Person) error {
-	return row.Scan(&p.AccountID, &p.Subject, &p.DisplayName, &p.Email, &p.Phone, &p.CreatedAt)
+	return row.Scan(&p.AccountID, &p.Subject, &p.DisplayName, &p.Email, &p.Phone, &p.CreatedAt, &p.Moderator)
 }
 
 // RequestLogin sends a link to sign in to the person who has that email, by email and by Telegram. It does
@@ -429,7 +440,8 @@ func (s *Service) RequestLogin(ctx context.Context, email string) error {
 	now := s.now()
 	var p Person
 	var chat int64
-	err = scanPerson(s.pool.QueryRow(ctx, `SELECT `+personColumns+` FROM catalogue.people p JOIN catalogue.accounts a ON a.id = p.account_id WHERE p.email = $1`, email), &p)
+	err = scanPerson(s.pool.QueryRow(ctx, `SELECT `+personColumns+` FROM catalogue.people p JOIN catalogue.accounts a ON a.id = p.account_id
+		WHERE p.email = $1 AND p.suspended_at IS NULL`, email), &p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -499,7 +511,11 @@ func (s *Service) ConsumeLogin(ctx context.Context, token, userAgent string) (st
 		return "", Person{}, err
 	}
 	var p Person
-	if err := scanPerson(tx.QueryRow(ctx, `SELECT `+personColumns+` FROM catalogue.people p JOIN catalogue.accounts a ON a.id = p.account_id WHERE p.account_id = $1`, account), &p); err != nil {
+	if err := scanPerson(tx.QueryRow(ctx, `SELECT `+personColumns+` FROM catalogue.people p JOIN catalogue.accounts a ON a.id = p.account_id
+		WHERE p.account_id = $1 AND p.suspended_at IS NULL`, account), &p); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", Person{}, ErrNotFound // Suspended since the link was sent.
+		}
 		return "", Person{}, err
 	}
 	session, err := s.newSession(ctx, tx, account, userAgent, now)
@@ -517,8 +533,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Person, error
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+personColumns+`, s.last_used_at FROM catalogue.sessions s
 		JOIN catalogue.people p ON p.account_id = s.account_id JOIN catalogue.accounts a ON a.id = p.account_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, hash(token), now).
-		Scan(&p.AccountID, &p.Subject, &p.DisplayName, &p.Email, &p.Phone, &p.CreatedAt, &lastUsed)
+		WHERE s.token_hash = $1 AND s.expires_at > $2 AND p.suspended_at IS NULL`, hash(token), now).
+		Scan(&p.AccountID, &p.Subject, &p.DisplayName, &p.Email, &p.Phone, &p.CreatedAt, &p.Moderator, &lastUsed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Person{}, ErrNotFound
 	}

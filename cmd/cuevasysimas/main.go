@@ -203,6 +203,7 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 		}
 		// Anybody who is signed in may add and correct places, with the history kept and every change told.
 		publicSite.WithEditing(placesService, areasService, notifier)
+		publicSite.WithModeration(placesService, peopleService)
 		workers = append(workers, registrationbot.New(bot, peopleService, cfg.PublicSiteURL).Run)
 	}
 

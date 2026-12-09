@@ -78,6 +78,10 @@ type Handler struct {
 	zones    Zones
 	notifier httpapi.MutationNotifier
 	edits    *httpapi.IPRateLimiter
+
+	// Moderation (moderation.go).
+	moderation Moderation
+	moderators Moderators
 }
 
 // NewHandler makes the site at the address given, such as https://cuevasysimas.es: with none the site is
@@ -102,8 +106,12 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message", "place_form", "history", "report"} {
-		t, err := template.New("layout").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html")
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
+		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
+		if strings.HasPrefix(name, "moderation") {
+			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
+		}
+		t, err := template.New("layout").Funcs(funcs).ParseFS(files, parts...)
 		if err != nil {
 			return nil, err
 		}
@@ -207,6 +215,11 @@ type page struct {
 	RegistrationOpen bool
 	Person           *people.Person
 	Private          bool
+	// Moderator says that the person looks after the site (the header links to the moderation) and
+	// OpenReports how many reports wait; Mod is what the pages of moderation show.
+	Moderator   bool
+	OpenReports int
+	Mod         *moderationView
 	// Form is what an account page shows in its form, and Error what is wrong with it, in Spanish; Message and
 	// Details are the text of a page that only says something; Token is the secret a confirmation page sends
 	// back; BotLink is where the bot is opened.
@@ -254,6 +267,12 @@ func (h *Handler) newPage(r *http.Request, title, description, path string) page
 	}
 	if p, ok := personOf(r); ok {
 		data.Person = &p
+		if p.Moderator && h.moderation != nil {
+			data.Moderator = true
+			if n, err := h.moderation.CountOpenReports(r.Context()); err == nil {
+				data.OpenReports = n
+			}
+		}
 	}
 	return data
 }

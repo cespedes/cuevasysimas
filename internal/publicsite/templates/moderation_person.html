@@ -1,0 +1,54 @@
+{{define "content"}}
+{{with .Mod.Profile}}
+<nav class="crumbs" aria-label="Migas"><a href="/moderacion?ver=cambios">Volver a los últimos cambios</a></nav>
+<h1>{{.Name}}</h1>
+{{if $.Error}}<p class="error" role="alert">{{$.Error}}</p>{{end}}
+<p>
+  {{if .Site}}Cuenta registrada en el sitio{{if .Registered}} el {{.Registered}}{{end}}.{{else}}Esta cuenta no se registró en el sitio: viene de otra organización o se ha eliminado.{{end}}
+  {{if .Moderator}}<span class="badge">moderación</span>{{end}}
+  {{if .Suspended}}<span class="badge badge-closed">cuenta suspendida</span>{{end}}
+</p>
+{{if .Suspended}}
+<p>Cuenta suspendida el {{.Since}} por {{.SuspendedBy}}: «{{.Reason}}».</p>
+<form class="restore" method="post" action="/moderacion/personas/{{.ID}}/reactivar">
+  <button type="submit" class="secondary">Reactivar la cuenta</button>
+</form>
+{{end}}
+
+<section aria-labelledby="undo">
+<h2 id="undo">Deshacer sus cambios</h2>
+{{with $.Mod.Undone}}
+<div class="flash" role="status">
+  <p>Últimas {{.Hours}} horas: {{len .Restored}} lugares restaurados{{if .Unchanged}}, {{.Unchanged}} ya estaban como antes{{end}}{{if .Skipped}}, {{len .Skipped}} sin tocar{{end}}.</p>
+  {{if .Restored}}<ul>{{range .Restored}}<li><a href="{{.PlaceLink}}/historial">{{.PlaceName}}</a></li>{{end}}</ul>{{end}}
+  {{if .Skipped}}<p>Hay que mirarlos a mano:</p><ul>{{range .Skipped}}<li><a href="{{.PlaceLink}}/historial">{{.PlaceName}}</a>: {{.Why}}.</li>{{end}}</ul>{{end}}
+</div>
+{{end}}
+<p class="muted">Devuelve cada lugar que ha cambiado a como estaba antes de sus cambios, como una versión nueva en el historial (no se borra nada). Un lugar que otra persona ha cambiado después, o que creó ella, se deja como está y se avisa.</p>
+<form class="inline-form" method="post" action="/moderacion/personas/{{.ID}}/deshacer">
+  <label for="hours">Cambios de las últimas</label>
+  <select id="hours" name="hours">
+    <option value="1">hora</option>
+    <option value="24" selected>24 horas</option>
+    <option value="168">7 días</option>
+  </select>
+  <button type="submit" class="danger">Deshacer</button>
+</form>
+</section>
+
+{{if and .Site (not .Suspended) (not .Moderator)}}
+<section aria-labelledby="suspend">
+<h2 id="suspend">Suspender la cuenta</h2>
+<p class="muted">No podrá entrar ni editar. Lo que ha hecho se queda, con su nombre, y se puede reactivar después. Se cierran sus sesiones.</p>
+<form class="form" method="post" action="/moderacion/personas/{{.ID}}/suspender">
+  <label for="reason">Motivo (solo lo ven los moderadores)</label>
+  <textarea id="reason" name="reason" rows="3" required minlength="3" maxlength="500"></textarea>
+  <button type="submit" class="danger">Suspender</button>
+</form>
+</section>
+{{end}}
+
+<h2>Sus últimos cambios</h2>
+{{template "changes" $.Mod.Changes}}
+{{end}}
+{{end}}

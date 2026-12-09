@@ -199,7 +199,14 @@ then it is read only and has no «Entrar».
 4. **Try it**: with the registration closed `/entrar` works and `/registro` says it is not open.
    Set `REGISTRATION_OPEN=true` in testing, register with your own email and phone, and check the
    whole way (the bot, the email, the account page, signing out and in, deleting the account).
-5. **Open it** in production when the legal data is complete and the privacy policy (which now
+5. **Moderators.** Before opening the registration somebody has to be able to read the reports and
+   stop whoever abuses the site. Make one or two people who registered (register them first, as
+   anybody): `sudo -u cuevasysimas env DATABASE_URL='<url>' /opt/cuevasysimas/bin/moderator grant
+   -email someone@example.org` (`revoke` takes it away, `list` says who they are). They see
+   «Moderación» in the header of the site. A moderator sees every place and who made each change,
+   so give it to few people who answer for it. In testing the database is a copy of production's:
+   grant it again after each copy if it is needed there.
+6. **Open it** in production when the legal data is complete and the privacy policy (which now
    speaks of the accounts) has been read by whoever answers for the site: `REGISTRATION_OPEN=true`
    and restart.
 
@@ -240,8 +247,9 @@ last deployed (`STATE_DIR/<environment>/deployed`); if they are the same, a run 
 question. Otherwise, for each environment that needs it, testing first, it:
 
 1. checks the commit out of its own clone;
-2. builds `cuevasysimas`, `issuer` and `osmsync` with Go (the toolchain is never downloaded: the
-   installed one has to be at least what `go.mod` asks for), and goose, pinned and built once;
+2. builds `cuevasysimas`, `issuer`, `moderator` and `osmsync` with Go (the toolchain is never
+   downloaded: the installed one has to be at least what `go.mod` asks for), and goose, pinned and
+   built once;
 3. applies the migrations with goose, before touching what is installed, so a failed one leaves what
    runs untouched;
 4. installs the binaries and `db/migrations/` and restarts the unit (the pages of the public site

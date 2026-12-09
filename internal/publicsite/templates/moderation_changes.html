@@ -1,0 +1,16 @@
+{{define "changes"}}
+{{if not .}}<p>No hay cambios.</p>{{end}}
+<ol class="history">
+{{range .}}
+  <li>
+    <div class="rev-head">
+      <a href="{{.PlaceLink}}/historial"><strong>{{.PlaceName}}</strong></a> · versión {{.Number}} · {{.When}} ·
+      <a href="/moderacion/personas/{{.AuthorID}}">{{.Author}}</a>
+      {{if eq .Kind "create"}}<span class="badge">creó el lugar</span>{{end}}
+      {{if eq .Kind "revert"}}<span class="badge">restauró una versión</span>{{end}}
+    </div>
+    {{if .Summary}}<p class="summary">«{{.Summary}}»</p>{{end}}
+  </li>
+{{end}}
+</ol>
+{{end}}

@@ -26,6 +26,9 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   club, the registered, anybody), and the club is one group among others
   (`docs/architecture.md`, "Editing in the site"). Other organizations are clients like the club:
   a place is granted to people, groups and organizations (`docs/contract.md`, "Who may do what").
+- **Moderation**: the people made moderators with the command `moderator` read and close the
+  reports, see what people changed lately, undo what somebody did across many places and suspend
+  an account (`docs/architecture.md`, "Moderation").
 - **A public API** (`/api/v1/public`), read-only, that says only what a visitor may know.
 - **An API for its clients** (`/api/v1/places`, `/systems`, `/areas`, `/osm`…), where a client
   proves who is acting with an assertion it signs (Ed25519), so that nothing is shared with it but a
@@ -62,6 +65,7 @@ recreate the test database. Before a commit: `go fmt`, `go build`, `go vet`, `go
 |---|---|
 | `cmd/cuevasysimas` | the server |
 | `cmd/issuer` | registers a client and its public key; makes key pairs |
+| `cmd/moderator` | gives and takes away the role of moderator of the site |
 | `cmd/osmsync` | loads the OpenStreetMap elements that matter into the local mirror (weekly) |
 | `internal/places`, `areas`, `osmmirror` | the catalogue: places, zones, the mirror of OpenStreetMap |
 | `internal/access`, `accounts` | who may see what, and who acts (accounts, issuers, identities) |

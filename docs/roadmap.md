@@ -58,8 +58,12 @@ Decided:
    site is limited to 30 changes an hour and 10 places a day. Where it stands, and the defaults
    chosen, are in `architecture.md`, "Editing in the site": a place made in the site starts public,
    with where it is for the registered and editable by them. Missing: photos and files (their bytes
-   are not in the history), systems, the visibility from the site, and a page for whoever looks
-   after the catalogue to read the reports and undo what somebody did across many places.
+   are not in the history), systems and the visibility from the site. The moderators, made with the
+   command `moderator`, have a page to read and close the reports, see the latest changes, undo
+   what somebody did across many places and suspend an account (`architecture.md`, "Moderation").
+   Still to do there: moderators that a person can propose and the others confirm, blocking by
+   phone or Telegram account (a suspended person could register again with other ones), and a
+   way for the person to appeal.
 4. **Groups, organizations and permissions** (done, but for what is below). The club is one
    organization among others and nothing in the code names it. A person has principals named with
    their issuer (themselves, their organization, each group, each role), so two organizations that

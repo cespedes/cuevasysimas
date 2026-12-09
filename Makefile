@@ -19,6 +19,7 @@ run:
 build:
 	go build -o bin/cuevasysimas ./cmd/cuevasysimas
 	go build -o bin/issuer ./cmd/issuer
+	go build -o bin/moderator ./cmd/moderator
 	go build -o bin/osmsync ./cmd/osmsync
 
 # The tests run against a real PostgreSQL (TEST_DATABASE_URL), never mocked; they apply db/migrations to it

@@ -122,6 +122,7 @@ func (h *Handler) registerAccountRoutes(mux *http.ServeMux, host string) {
 	post("/cuenta/borrar", nil, h.deleteSubmit)
 	post("/salir", nil, h.signOut)
 	h.registerEditingRoutes(mux, host)
+	h.registerModerationRoutes(mux, host)
 }
 
 // sameOrigin refuses a form that was sent from another site: the browser says where it comes from, and

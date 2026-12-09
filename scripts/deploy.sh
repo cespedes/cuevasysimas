@@ -27,7 +27,7 @@
 # last deployed, and returns right away if there is nothing new. Otherwise it
 # fetches and updates, one after the other, the environments that need it,
 # testing first. For each: check the commit out of the local clone; build the server
-# (issuer and osmsync too) with Go; apply the migrations with goose; swap in the binaries
+# (issuer, moderator and osmsync too) with Go; apply the migrations with goose; swap in the binaries
 # and the migrations (the pages of the public site are inside the binary); restart the service and wait for its health check. If
 # the service does not come back, the previous binary is put back (migrations are
 # forward-only and stay applied). A failure in one environment does not stop the
@@ -216,11 +216,12 @@ deploy_env() {
   # ---- build
   rm -rf "$build"
   mkdir -p "$build"
-  log "building the server, issuer and osmsync"
+  log "building the server, issuer, moderator and osmsync"
   (
     cd "$src"
     "$GO" build -o "$build/cuevasysimas" ./cmd/cuevasysimas
     "$GO" build -o "$build/issuer" ./cmd/issuer
+    "$GO" build -o "$build/moderator" ./cmd/moderator
     "$GO" build -o "$build/osmsync" ./cmd/osmsync
   )
   if [[ ! -x $STATE_DIR/bin/goose ]]; then
@@ -247,7 +248,7 @@ deploy_env() {
     cp -p "$install_dir/bin/cuevasysimas" "$install_dir/bin/cuevasysimas.prev"
   fi
   local bin dir
-  for bin in cuevasysimas issuer osmsync goose; do
+  for bin in cuevasysimas issuer moderator osmsync goose; do
     install -m 0755 "$build/$bin" "$install_dir/bin/.$bin.new"
     mv -f "$install_dir/bin/.$bin.new" "$install_dir/bin/$bin"
   done

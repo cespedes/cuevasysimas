@@ -99,9 +99,36 @@ work with no script), as far as the place says:
   day; texts of at most 30000 characters; 30 other points; 10 reports a day. Writes are checked to
   come from the site and limited per address.
 - **Reports**: a registered person can report a place; the notice goes to the project's channel
-  of Telegram, like every change.
-- **Not yet**: photos and files (their bytes are not in the history), systems, the visibility, and
-  moderation tools beyond restoring (`roadmap.md`).
+  of Telegram, like every change, and the report waits in the moderation page until a moderator
+  closes it.
+- **Not yet**: photos and files (their bytes are not in the history), systems and the visibility
+  (`roadmap.md`).
+
+## Moderation
+
+The people who look after the site are **moderators** (`internal/publicsite/moderation.go`, page
+`/moderacion`). A moderator is a person of the site who holds the role, which only the command
+`moderator` gives (`moderator grant -email …`: nobody makes themselves one from the site). For the
+rules of the catalogue they are one of the admins of a trusted issuer (the site is its own
+issuer), so they see, change and manage every place, closed ones included, and see by name who
+made each change. Their pages answer 404 to anybody else, and the header links to them only for
+them. They do three things:
+
+- **Read and close the reports.** The open ones, the oldest first, with who sent them, the other
+  open reports of the same place, and a note when they are closed; the closed ones stay listed.
+- **See what people changed lately**, in any place, and the changes of one person.
+- **Act against somebody who abuses the site.** *Undo their changes* of the last hour, day or
+  week: each place they changed goes back to how it was before them, as a new revision (a revert
+  that says it was moderation), so nothing is lost and it can be undone. It only goes back over a
+  place where theirs are the latest changes: one that somebody else changed afterwards, or that
+  they made, is left and reported, to be looked at by hand. *Suspend* their account with a reason
+  only moderators read: they cannot sign in, their sessions and links are closed, what they made
+  stays with their name, and it can be taken back. A moderator cannot be suspended.
+
+A moderator is not shown anybody's email or phone: they need none of it to look after the places,
+and the account page of each person is the only place that has them. Moderating the people that a
+client vouches for (the club's members) is that organization's, so they are not suspended here;
+their changes can be undone like anybody's.
 
 The map of the home page asks for its data to `/lugares.json`, which says to a signed-in person what
 they may see (the public API knows no cookie).

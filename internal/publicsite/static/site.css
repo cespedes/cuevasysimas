@@ -136,3 +136,15 @@ ins { background: #e3f3e6; text-decoration: none; }
   .point { grid-template-columns: 1fr 1fr; padding: .5rem 0; border-bottom: 1px dashed var(--line); }
   .changes div { grid-template-columns: 1fr; }
 }
+
+/* Moderation. */
+.tabs { display: flex; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 1rem 0; }
+.tabs a { padding: .4rem .2rem; color: var(--ink); text-decoration: none; border-bottom: 3px solid transparent; }
+.tabs a[aria-current=page] { border-bottom-color: var(--accent); font-weight: 700; }
+.reports { list-style: none; padding: 0; }
+.reports li { border-bottom: 1px solid var(--line); padding: .8rem 0; }
+.reason { margin: .3rem 0; white-space: pre-line; overflow-wrap: anywhere; }
+.inline-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .4rem 0; }
+.inline-form input[type=text] { flex: 1 1 14rem; min-width: 0; padding: .45rem .6rem; border: 1px solid #8f9aa5; border-radius: .3rem; font: inherit; }
+.inline-form select { padding: .45rem .5rem; border: 1px solid #8f9aa5; border-radius: .3rem; font: inherit; }
+button.danger { background: #a1453d; }
