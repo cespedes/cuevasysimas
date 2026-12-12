@@ -246,58 +246,45 @@ func (s *Service) RegistrationStatus(ctx context.Context, pageToken string) (Sta
 	return st, nil
 }
 
-// BeginPhoneCheck is the bot being opened with the token of a registration: it remembers which chat it is, so
-// that the contact that comes next is matched to it. It says the name that was given.
-func (s *Service) BeginPhoneCheck(ctx context.Context, token string, chatID int64) (string, error) {
-	var name string
-	err := s.pool.QueryRow(ctx, `
-		UPDATE catalogue.registrations SET chat_id = $3
-		WHERE token_hash = $1 AND expires_at > $2 AND phone_verified_at IS NULL
-		RETURNING display_name`, hash(token), s.now(), chatID).Scan(&name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return name, err
-}
-
 // PhoneResult is what came of a contact being shared with the bot.
 type PhoneResult int
 
 const (
-	// PhoneNoRegistration: no registration is waiting for a phone from that chat.
+	// PhoneNoRegistration: no registration is waiting for that phone.
 	PhoneNoRegistration PhoneResult = iota
 	// PhoneNotYours: the contact is not the sender's own, which is refused.
 	PhoneNotYours
-	// PhoneMismatch: the phone is not the one that was typed in the registration.
-	PhoneMismatch
 	// PhoneTaken: a person already has an account with that phone or that Telegram account.
 	PhoneTaken
 	// PhoneVerified: the phone is proved and the link has been sent to the email.
 	PhoneVerified
 )
 
-// VerifyPhone is a contact that came to the bot: the sender (chat and Telegram user) shared a phone, and
-// userID is the user that the contact says it belongs to. It is accepted only if that is the sender and the
-// phone is the one that was typed, and then the link to confirm the email is sent.
-func (s *Service) VerifyPhone(ctx context.Context, chatID, senderID, contactUserID int64, contactPhone string) (PhoneResult, error) {
+// VerifyPhone is a contact that came to the bot: the sender (Telegram user) shared a phone, and contactUserID
+// is the user that the contact says it belongs to. It is accepted only if that is the sender, and it proves the
+// phone of the registration that is waiting for it (the latest, if several are): the bot needs no more than
+// the contact, so whoever writes to it, however they got there, can share it. Then the link to confirm the
+// email is sent, to the email of that registration.
+func (s *Service) VerifyPhone(ctx context.Context, senderID, contactUserID int64, contactPhone string) (PhoneResult, error) {
 	if contactUserID != senderID {
 		return PhoneNotYours, nil
 	}
+	phone, ok := NormalizePhone(contactPhone, "")
+	if !ok {
+		return PhoneNoRegistration, nil
+	}
 	now := s.now()
 	var id int64
-	var email, phone string
+	var email string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, email, phone FROM catalogue.registrations
-		WHERE chat_id = $1 AND expires_at > $2 AND phone_verified_at IS NULL
-		ORDER BY created_at DESC LIMIT 1`, chatID, now).Scan(&id, &email, &phone)
+		SELECT id, email FROM catalogue.registrations
+		WHERE phone = $1 AND expires_at > $2 AND phone_verified_at IS NULL
+		ORDER BY created_at DESC LIMIT 1`, phone, now).Scan(&id, &email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PhoneNoRegistration, nil
 	}
 	if err != nil {
 		return 0, err
-	}
-	if !samePhone(phone, contactPhone) {
-		return PhoneMismatch, nil
 	}
 	var taken bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM catalogue.people WHERE phone = $1 OR telegram_user_id = $2)`,

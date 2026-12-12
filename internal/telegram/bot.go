@@ -140,12 +140,15 @@ func (b *Bot) GetUpdates(ctx context.Context, offset int64) ([]Update, error) {
 // or the removal of one that was shown.
 type Markup map[string]any
 
-// ContactKeyboard is a keyboard with one button that shares the phone of whoever presses it.
+// ContactKeyboard is a keyboard with one button that shares the phone of whoever presses it. It is persistent
+// (is_persistent, Bot API 6.6): the client shows it open instead of behind the small keyboard icon, where
+// somebody who has not used the bot before would not look for it.
 func ContactKeyboard(label string) Markup {
 	return Markup{
 		"keyboard":          [][]map[string]any{{{"text": label, "request_contact": true}}},
 		"resize_keyboard":   true,
 		"one_time_keyboard": true,
+		"is_persistent":     true,
 	}
 }
 

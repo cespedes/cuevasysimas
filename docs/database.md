@@ -438,11 +438,11 @@ moderator from being suspended. Deleting the `people` row on deleting an account
 suspension, but a suspended person cannot sign in to delete it.
 
 `registrations`: a registration that is not finished. `token_hash` (unique: the address of the page
-that follows the registration and what the link to the bot carries), `email_token_hash` (unique,
-set when the phone is proved: the link in the email), `display_name`, `email`, `phone` (as typed,
-normalized), `chat_id` and `telegram_user_id` (set by the bot), `phone_verified_at`, `created_at`
-and `expires_at` (24 hours). It is deleted when the account is made, and what expired a day ago is
-deleted when somebody registers.
+that follows the registration), `email_token_hash` (unique, set when the phone is proved: the link
+in the email), `display_name`, `email`, `phone` (as typed, normalized: the bot finds the
+registration by the phone that is shared with it), `chat_id` (not used), `telegram_user_id` (set by
+the bot), `phone_verified_at`, `created_at` and `expires_at` (24 hours). It is deleted when the
+account is made, and what expired a day ago is deleted when somebody registers.
 
 `sessions`: `token_hash` (unique), `account_id`, `user_agent`, `created_at`, `last_used_at` and
 `expires_at`, which slides with use (30 days; renewed at most once a minute).

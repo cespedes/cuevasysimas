@@ -191,11 +191,10 @@ func TestRegisteringAndSigningIn(t *testing.T) {
 		t.Fatalf("registering: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	pagePath := rec.Header().Get("Location")
-	token := strings.TrimPrefix(pagePath, "/registro/")
 
 	wait := s.get(pagePath)
 	body := wait.Body.String()
-	if wait.Code != http.StatusOK || !strings.Contains(body, "https://t.me/cuevasysimas_bot?start="+token) || !strings.Contains(body, `http-equiv="refresh"`) {
+	if wait.Code != http.StatusOK || !strings.Contains(body, `href="https://t.me/cuevasysimas_bot"`) || !strings.Contains(body, `http-equiv="refresh"`) {
 		t.Fatalf("the page that waits for the phone: %d %s", wait.Code, body)
 	}
 	if !strings.Contains(wait.Header().Get("Cache-Control"), "no-store") {
@@ -206,10 +205,7 @@ func TestRegisteringAndSigningIn(t *testing.T) {
 	}
 
 	// The bot proves the phone and the email goes out.
-	if _, err := s.people.BeginPhoneCheck(ctx, token, 41); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := s.people.VerifyPhone(ctx, 41, 41, 41, "+34600000000"); err != nil || res != people.PhoneVerified {
+	if res, err := s.people.VerifyPhone(ctx, 41, 41, "+34600000000"); err != nil || res != people.PhoneVerified {
 		t.Fatalf("phone: %v %v", res, err)
 	}
 	done := s.get(pagePath).Body.String()

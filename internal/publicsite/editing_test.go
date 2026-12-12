@@ -70,15 +70,11 @@ func (e *env) siteWithEditing() *editing {
 func (s *editing) signUp(name, email, phone string, chat int64) string {
 	s.t.Helper()
 	ctx := context.Background()
-	reg, err := s.people.Register(ctx, name, email, phone)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	if _, err := s.people.BeginPhoneCheck(ctx, reg.Token, chat); err != nil {
+	if _, err := s.people.Register(ctx, name, email, phone); err != nil {
 		s.t.Fatal(err)
 	}
 	digits, _ := people.NormalizePhone(phone, "34")
-	if res, err := s.people.VerifyPhone(ctx, chat, chat, chat, digits); err != nil || res != people.PhoneVerified {
+	if res, err := s.people.VerifyPhone(ctx, chat, chat, digits); err != nil || res != people.PhoneVerified {
 		s.t.Fatalf("phone: %v %v", res, err)
 	}
 	_, body := s.mail.last()

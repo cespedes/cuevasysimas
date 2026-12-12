@@ -49,10 +49,12 @@ afterwards. There are no passwords:
 
 1. The person gives a **name** (the one shown as the author of what they add), an **email** and a
    **phone**, which is mandatory. The site does not say whether either already has an account.
-2. The page that follows links to the project's Telegram bot (its own, not the one of the
-   notices) with a token. The person opens it and shares **their own contact**. The bot accepts it
-   only if the contact is the sender's (the user of the contact is the user who wrote) and its phone
-   is the one that was typed.
+2. The page that follows links to the project's Telegram bot. The person opens it and shares
+   **their own contact**: whatever they write, the bot answers by asking for it, with a button that
+   stays shown (as the club's intranet does), so the link carries no token. The bot accepts the
+   contact only if it is the sender's (the user of the contact is the user who wrote) and a
+   registration is waiting for its phone; the link in step 3 goes to the email of that
+   registration.
 3. Then an **email** goes out with a link; opening it shows a button, and pressing it makes the
    account (an account of the catalogue, with an identity of the issuer `cuevasysimas`) and the
    session. The link only shows the button because mail programs open links, and that must not use

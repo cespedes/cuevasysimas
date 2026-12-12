@@ -1,13 +1,13 @@
-// Package registrationbot is the Telegram bot that proves a phone: a person who is registering opens it
-// from the link that the site gave them, and shares their own contact. The phone that Telegram gives for
-// that contact is the proof, so it is accepted only if the contact is the sender's (the user of the contact is
-// the user who wrote) and it is the one that was typed in the registration. The bot answers in Spanish,
-// takes nothing else, and keeps nothing: what it learns goes to the people service.
+// Package registrationbot is the Telegram bot that proves a phone: a person who is registering opens it (the
+// site links to it) and shares their own contact. Whatever they write, the bot answers by asking for the contact
+// with a button, which stays shown. The phone that Telegram gives for that contact is the proof, so it is
+// accepted only if the contact is the sender's (the user of the contact is the user who wrote) and a registration
+// is waiting for that phone. The bot answers in Spanish, takes nothing else, and keeps nothing: what it learns
+// goes to the people service.
 package registrationbot
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -24,8 +24,7 @@ type API interface {
 
 // People is what the bot asks of the service of the people.
 type People interface {
-	BeginPhoneCheck(ctx context.Context, telegramToken string, chatID int64) (string, error)
-	VerifyPhone(ctx context.Context, chatID, senderID, contactUserID int64, contactPhone string) (people.PhoneResult, error)
+	VerifyPhone(ctx context.Context, senderID, contactUserID int64, contactPhone string) (people.PhoneResult, error)
 }
 
 type Bot struct {
@@ -65,8 +64,15 @@ func (b *Bot) Run(ctx context.Context) {
 	}
 }
 
-const startText = "Hola. Este bot sirve para comprobar tu teléfono cuando te registras en Cuevas y simas.\n\n" +
-	"Empieza en %s/registro y el enlace que verás te traerá de vuelta aquí."
+const contactButton = "Compartir mi teléfono"
+
+// greeting asks for the contact and, since the button is in the panel of the keyboard of Telegram and not in the
+// chat, says how to get to it: the keyboard is asked to be shown open, but a client that does not do it would
+// leave the button behind an icon, with no clue that it is there.
+const greeting = "¡Hola! Este bot sirve para comprobar tu teléfono cuando te registras en Cuevas y simas.\n\n" +
+	"Si ya has empezado el registro en %s/registro, compárteme tu contacto: toca el botón «" + contactButton +
+	"» que aparece debajo (si no lo ves, pulsa primero el icono de teclado que hay a la derecha). " +
+	"Solo se usa para eso: no se publica ni se enseña a nadie."
 
 // Handle answers one update.
 func (b *Bot) Handle(ctx context.Context, u telegram.Update) {
@@ -80,32 +86,15 @@ func (b *Bot) Handle(ctx context.Context, u telegram.Update) {
 			slog.Warn("the registration bot could not answer", "error", err)
 		}
 	}
-	switch {
-	case m.Contact != nil:
+	if m.Contact != nil {
 		b.contact(ctx, m, reply)
-	case strings.HasPrefix(m.Text, "/start "):
-		b.start(ctx, m, strings.TrimSpace(strings.TrimPrefix(m.Text, "/start ")), reply)
-	default:
-		reply(strings.Replace(startText, "%s", b.siteURL, 1), telegram.RemoveKeyboard())
+		return
 	}
-}
-
-func (b *Bot) start(ctx context.Context, m *telegram.Message, token string, reply func(string, telegram.Markup)) {
-	name, err := b.people.BeginPhoneCheck(ctx, token, m.Chat.ID)
-	switch {
-	case errors.Is(err, people.ErrNotFound):
-		reply("Este enlace ya no sirve. Vuelve a empezar en "+b.siteURL+"/registro.", telegram.RemoveKeyboard())
-	case err != nil:
-		slog.Error("the registration bot could not start a phone check", "error", err)
-		reply("Ha habido un problema. Inténtalo de nuevo en unos minutos.", nil)
-	default:
-		reply("Hola, "+name+". Para comprobar tu teléfono pulsa el botón «Compartir mi teléfono». "+
-			"Solo se usa para eso: no se publica ni se enseña a nadie.", telegram.ContactKeyboard("Compartir mi teléfono"))
-	}
+	reply(strings.Replace(greeting, "%s", b.siteURL, 1), telegram.ContactKeyboard(contactButton))
 }
 
 func (b *Bot) contact(ctx context.Context, m *telegram.Message, reply func(string, telegram.Markup)) {
-	res, err := b.people.VerifyPhone(ctx, m.Chat.ID, m.From.ID, m.Contact.UserID, m.Contact.PhoneNumber)
+	res, err := b.people.VerifyPhone(ctx, m.From.ID, m.Contact.UserID, m.Contact.PhoneNumber)
 	if err != nil {
 		slog.Error("the registration bot could not verify a phone", "error", err)
 		reply("No he podido enviarte el correo de confirmación. Inténtalo de nuevo en unos minutos.", nil)
@@ -115,12 +104,10 @@ func (b *Bot) contact(ctx context.Context, m *telegram.Message, reply func(strin
 	case people.PhoneVerified:
 		reply("Teléfono comprobado. Te hemos enviado un correo: abre el enlace que trae para terminar el registro.", telegram.RemoveKeyboard())
 	case people.PhoneNotYours:
-		reply("Ese contacto no es el tuyo. Pulsa el botón «Compartir mi teléfono» para enviar el tuyo.", nil)
-	case people.PhoneMismatch:
-		reply("Ese teléfono no coincide con el que escribiste al registrarte. Vuelve a empezar en "+b.siteURL+"/registro con el correcto.", telegram.RemoveKeyboard())
+		reply("Ese contacto no es el tuyo. Pulsa el botón «"+contactButton+"» para enviar el tuyo.", nil)
 	case people.PhoneTaken:
 		reply("Ya hay una cuenta con este teléfono o con esta cuenta de Telegram. Entra en "+b.siteURL+"/entrar.", telegram.RemoveKeyboard())
 	default:
-		reply("No hay ningún registro esperando tu teléfono. Empieza en "+b.siteURL+"/registro.", telegram.RemoveKeyboard())
+		reply("No hay ningún registro esperando ese teléfono. Empieza en "+b.siteURL+"/registro, con el teléfono que vas a compartir.", telegram.RemoveKeyboard())
 	}
 }

@@ -94,11 +94,8 @@ func (e *env) verified(name, email, phone string, chat int64) (people.Registrati
 	if err != nil {
 		e.t.Fatalf("register: %v", err)
 	}
-	if _, err := e.svc.BeginPhoneCheck(e.ctx, reg.Token, chat); err != nil {
-		e.t.Fatalf("begin: %v", err)
-	}
 	digits, _ := people.NormalizePhone(phone, "34")
-	res, err := e.svc.VerifyPhone(e.ctx, chat, chat, chat, "+"+digits)
+	res, err := e.svc.VerifyPhone(e.ctx, chat, chat, "+"+digits)
 	if err != nil || res != people.PhoneVerified {
 		e.t.Fatalf("verify phone: %v %v", res, err)
 	}
@@ -164,27 +161,22 @@ func TestRegistrationEndToEnd(t *testing.T) {
 		t.Errorf("an unknown page: %v", err)
 	}
 
-	// Nobody has the chat yet, and a contact that is not the sender's is refused whatever it says.
-	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 77, 77, "+34600000000"); res != people.PhoneNoRegistration {
-		t.Errorf("no registration: %v", res)
-	}
-	if _, err := e.svc.BeginPhoneCheck(e.ctx, "wrong", 77); !errors.Is(err, people.ErrNotFound) {
-		t.Errorf("a wrong token: %v", err)
-	}
-	if name, err := e.svc.BeginPhoneCheck(e.ctx, reg.Token, 77); err != nil || name != "Ana" {
-		t.Fatalf("begin: %q %v", name, err)
-	}
-	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 77, 88, "+34600000000"); res != people.PhoneNotYours {
+	// The bot needs nothing but the contact. One that is not the sender's is refused whatever it says, and a
+	// phone that no registration is waiting for proves nothing.
+	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 88, "+34600000000"); res != people.PhoneNotYours {
 		t.Errorf("somebody else's contact: %v", res)
 	}
-	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 77, 77, "+34 611111111"); res != people.PhoneMismatch {
+	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 77, "+34 611111111"); res != people.PhoneNoRegistration {
 		t.Errorf("another phone: %v", res)
+	}
+	if res, _ := e.svc.VerifyPhone(e.ctx, 77, 77, "not a phone"); res != people.PhoneNoRegistration {
+		t.Errorf("not a phone: %v", res)
 	}
 	if e.mail.count() != 0 {
 		t.Fatal("nothing is sent until the phone is proved")
 	}
 	// Telegram gives the number with or without a plus.
-	if res, err := e.svc.VerifyPhone(e.ctx, 77, 77, 77, "34600000000"); err != nil || res != people.PhoneVerified {
+	if res, err := e.svc.VerifyPhone(e.ctx, 77, 77, "34600000000"); err != nil || res != people.PhoneVerified {
 		t.Fatalf("verify: %v %v", res, err)
 	}
 	mail := e.mail.last()
@@ -228,11 +220,8 @@ func TestTheAccountIsLikeTheOnesOfTheClients(t *testing.T) {
 	tx := testutil.NewTx(t)
 	mail := &fakeMail{}
 	svc := people.NewService(tx, people.Config{SiteURL: "https://example.test", DefaultCountry: "34"}, mail, nil)
-	reg, _ := svc.Register(context.Background(), "Ana", "ana@example.com", "600000000")
-	if _, err := svc.BeginPhoneCheck(context.Background(), reg.Token, 5); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := svc.VerifyPhone(context.Background(), 5, 5, 5, "34600000000"); err != nil || res != people.PhoneVerified {
+	svc.Register(context.Background(), "Ana", "ana@example.com", "600000000")
+	if res, err := svc.VerifyPhone(context.Background(), 5, 5, "34600000000"); err != nil || res != people.PhoneVerified {
 		t.Fatal(res, err)
 	}
 	_, person, err := svc.CompleteRegistration(context.Background(), tokenIn(mail.last().Body, "token="), "")
@@ -269,8 +258,8 @@ func TestAnExpiredRegistrationIsGone(t *testing.T) {
 	if _, err := e.svc.RegistrationStatus(e.ctx, reg.Token); !errors.Is(err, people.ErrNotFound) {
 		t.Errorf("status: %v", err)
 	}
-	if _, err := e.svc.BeginPhoneCheck(e.ctx, reg.Token, 1); !errors.Is(err, people.ErrNotFound) {
-		t.Errorf("begin: %v", err)
+	if res, err := e.svc.VerifyPhone(e.ctx, 1, 1, "34600000000"); err != nil || res != people.PhoneNoRegistration {
+		t.Errorf("an expired registration waits for no phone: %v %v", res, err)
 	}
 }
 
@@ -283,15 +272,13 @@ func TestNobodyRegistersTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same phone again, from the same Telegram account.
-	reg, _ := e.svc.Register(e.ctx, "Ana otra vez", "otra@example.com", "600000000")
-	e.svc.BeginPhoneCheck(e.ctx, reg.Token, 5)
-	if res, _ := e.svc.VerifyPhone(e.ctx, 5, 5, 5, "34600000000"); res != people.PhoneTaken {
+	e.svc.Register(e.ctx, "Ana otra vez", "otra@example.com", "600000000")
+	if res, _ := e.svc.VerifyPhone(e.ctx, 5, 5, "34600000000"); res != people.PhoneTaken {
 		t.Errorf("a phone that has an account: %v", res)
 	}
 	// Another phone but the same email: it is told when the email is confirmed, to whoever has the mailbox.
-	reg, _ = e.svc.Register(e.ctx, "Ana tres", "ana@example.com", "611111111")
-	e.svc.BeginPhoneCheck(e.ctx, reg.Token, 6)
-	if res, err := e.svc.VerifyPhone(e.ctx, 6, 6, 6, "34611111111"); err != nil || res != people.PhoneVerified {
+	e.svc.Register(e.ctx, "Ana tres", "ana@example.com", "611111111")
+	if res, err := e.svc.VerifyPhone(e.ctx, 6, 6, "34611111111"); err != nil || res != people.PhoneVerified {
 		t.Fatal(res, err)
 	}
 	if _, _, err := e.svc.CompleteRegistration(e.ctx, tokenIn(e.mail.last().Body, "token="), ""); !errors.Is(err, people.ErrAlreadyRegistered) {
@@ -301,14 +288,13 @@ func TestNobodyRegistersTwice(t *testing.T) {
 
 func TestTheConfirmationNeedsTheMailToGoOut(t *testing.T) {
 	e := newEnv(t)
-	reg, _ := e.svc.Register(e.ctx, "Ana", "ana@example.com", "600000000")
-	e.svc.BeginPhoneCheck(e.ctx, reg.Token, 5)
+	e.svc.Register(e.ctx, "Ana", "ana@example.com", "600000000")
 	e.mail.fail = true
-	if _, err := e.svc.VerifyPhone(e.ctx, 5, 5, 5, "34600000000"); err == nil {
+	if _, err := e.svc.VerifyPhone(e.ctx, 5, 5, "34600000000"); err == nil {
 		t.Fatal("the phone cannot be proved if the link cannot be sent")
 	}
 	e.mail.fail = false
-	if res, err := e.svc.VerifyPhone(e.ctx, 5, 5, 5, "34600000000"); err != nil || res != people.PhoneVerified {
+	if res, err := e.svc.VerifyPhone(e.ctx, 5, 5, "34600000000"); err != nil || res != people.PhoneVerified {
 		t.Errorf("shared again: %v %v", res, err)
 	}
 }

@@ -226,7 +226,7 @@ func (h *Handler) registrationPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data := h.accountPageData(r, "Termina tu registro")
 	data.Status = st
-	data.BotLink = "https://t.me/" + h.botUsername + "?start=" + token
+	data.BotLink = "https://t.me/" + h.botUsername
 	data.Refresh = !st.PhoneVerified
 	h.render(w, http.StatusOK, "registration", data)
 }

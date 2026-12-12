@@ -33,10 +33,3 @@ func NormalizePhone(input, defaultCountry string) (string, bool) {
 	}
 	return d, true
 }
-
-// samePhone says whether the phone that Telegram gives for a contact is the one that was typed. Telegram
-// gives the international number with or without a plus.
-func samePhone(typed, fromTelegram string) bool {
-	d := strings.TrimLeft(strings.TrimSpace(fromTelegram), "+")
-	return d != "" && d == typed
-}
