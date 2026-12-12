@@ -146,7 +146,8 @@ curl -s http://127.0.0.1:64713/api/v1/health
 
 ## 7. The first client, and the reverse proxy
 
-Nobody can change anything until a client is registered. The client (the intranet) makes its key
+Nobody can change anything until a client is registered. (A client that brings the places it
+already has loads them first: step 10.) The client (the intranet) makes its key
 pair, keeps the private key and gives the public one (see `contract.md`). Register it in **each**
 database, with the key that belongs to that environment's intranet:
 
@@ -230,6 +231,82 @@ install -m 0644 deploy/systemd/cuevasysimas-osm-sync.service \
   deploy/systemd/cuevasysimas-osm-sync.timer /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now cuevasysimas-osm-sync.timer
 ```
+
+## 10. Loading the catalogue of an existing client
+
+A client that already keeps its places in a `catalogue` schema of its own (the intranet of the
+club does, up to its migration `00083`) moves them here once. The data comes with the audiences of
+its time (`club`, no grants, no history), and the migrations after the baseline convert it: `00005`
+renames `club` to `private`, grants every place to the groups and roles of the client's issuer
+(`katiuskas-intranet`) and marks that issuer trusted, and the revision history starts with what is
+loaded. The conversion only reaches the rows that exist when the migration runs, so the data is
+loaded **between** the baseline and the rest: `goose up-to 1` applies the migrations up to version 1
+and stops, and `goose up` then applies the others (2 and onwards) over the loaded data. Loading it
+into a database that is already at the latest version fails on the audiences or leaves places that
+nobody is granted.
+
+Do it for one environment at a time, testing first. The database of the environment is **emptied**:
+what it holds (accounts of the site, issuers, changes) is lost, so this is for a catalogue that has
+nothing yet that has to be kept. The names below are the production ones; testing has the ones in
+the table at the top.
+
+1. **Freeze both sides.** In the client, stop the edition of places. Here, stop the unit and the
+   units that would deploy while the database is half loaded:
+
+   ```sh
+   systemctl stop cuevasysimas-deploy.timer cuevasysimas-deploy.path cuevasysimas.service
+   ```
+
+2. **Take the data from the client**: the schema `catalogue` with no structure, and its place
+   files. The client's database must have the schema of the baseline (the client's migration
+   `00083` or later).
+
+   ```sh
+   pg_dump --data-only --schema=catalogue '<url of the client database>' > catalogue-data.sql
+   rsync -a '<client files directory>/' /opt/cuevasysimas/data/place-files/
+   chown -R cuevasysimas:cuevasysimas /opt/cuevasysimas/data/place-files
+   ```
+
+3. **Start the database again from the baseline**:
+
+   ```sh
+   sudo -u postgres dropdb cuevasysimas
+   sudo -u postgres createdb cuevasysimas --owner cuevasysimas
+   export GOOSE_DRIVER=postgres GOOSE_DBSTRING='<DATABASE_URL of this environment>'
+   goose=/var/lib/cuevasysimas-deploy/bin/goose
+   $goose -dir /opt/cuevasysimas/db/migrations up-to 1
+   ```
+
+4. **Load the data, and then the other migrations**:
+
+   ```sh
+   psql "$GOOSE_DBSTRING" -v ON_ERROR_STOP=1 --single-transaction -f catalogue-data.sql
+   $goose -dir /opt/cuevasysimas/db/migrations up
+   ```
+
+5. **Give the client its key**, as in step 7. The issuer comes with the data and has no key until
+   this; its name has to be the one the client's places are granted to (`katiuskas-intranet`).
+   Say `-trusted` too: the migration has already marked it, and this says it where it is read.
+
+6. **Check, and start.**
+
+   ```sh
+   psql "$GOOSE_DBSTRING" -c "select count(*) from catalogue.places" \
+     -c "select count(*) from catalogue.place_grants" \
+     -c "select count(*) from catalogue.place_revisions" \
+     -c "select issuer, trusted, public_key is not null as has_key from catalogue.issuers"
+   systemctl start cuevasysimas.service
+   systemctl start cuevasysimas-deploy.timer cuevasysimas-deploy.path
+   curl -s http://127.0.0.1:64711/api/v1/health
+   ```
+
+   The counts of places have to be the client's, every place has its grants and a first revision,
+   and the issuer is trusted and has its key. Then the client points its settings at this
+   environment (`CATALOGUE_URL`, `CATALOGUE_ISSUER`, `CATALOGUE_PRIVATE_KEY`, step 7), starts
+   forwarding its people's requests, and tells this catalogue which places its activities use.
+
+The client keeps its own copy of the data until it has checked that everything works: nothing in
+the steps above changes it.
 
 ## How the deployment script works
 
