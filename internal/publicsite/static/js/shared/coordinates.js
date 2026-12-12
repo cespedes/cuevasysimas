@@ -163,8 +163,18 @@ function parseUtm(text) {
 // Degrees as decimals, with a comma or a space between them, and a point or a comma as the decimal
 // separator ("40.4168, -3.7038", "40,4168 -3,7038"); with a hemisphere letter after each, N and S, E
 // and W (or O, oeste), that makes them negative when they are S or W.
+//
+// A comma is both a decimal separator and what goes between the two, so "48,1" could be one number. One
+// number is not coordinates, though, so two whole numbers joined by a comma are read as the two ("48,1" is
+// 48 and 1, the same as "48, 1").
 function parseDecimal(text) {
+  // Marks of minutes and seconds are not decimals: what has them and was not read as such is not coordinates.
+  if (/['"′″’‘”“`´]/.test(text)) return null;
   const found = [...text.matchAll(/(-?\d+(?:[.,]\d+)?)\s*°?\s*([NSEWO])?/gi)];
+  if (found.length === 1) {
+    const whole = /^\s*([+-]?\d+),([+-]?\d+)\s*$/.exec(text);
+    return whole ? parseDecimal(`${whole[1]} ${whole[2]}`) : null;
+  }
   if (found.length !== 2) return null;
   const read = (m) => {
     const value = number(m[1]);
@@ -176,17 +186,102 @@ function parseDecimal(text) {
   return { lat, lon, source: 'decimal' };
 }
 
+// Degrees with minutes, and perhaps seconds: "40°25.008'N 3°42.21'W", "40°25'00.5"N 3°42'12.6"W". The
+// hemisphere letter (N, S, E, W, or O for oeste) goes after each of them or before each of them, and the
+// degree sign is what tells these from plain numbers. The signs may be the typographic ones (º ′ ″ ’ ”), or
+// two apostrophes for the seconds. Only the last figure of each may have decimals. A west or a south makes
+// the value negative, and when the letters say that the longitude comes first, they are taken that way.
+const HEMISPHERE = '[NSEWO]';
+const FIGURE = String.raw`(\d+(?:[.,]\d+)?)`;
+const DEGREES_MINUTES_SECONDS = String.raw`([+-]?\d+(?:[.,]\d+)?)\s*°\s*(?:${FIGURE}\s*'\s*(?:${FIGURE}\s*")?)?`;
+const HEMISPHERE_AFTER = new RegExp(`${DEGREES_MINUTES_SECONDS}\\s*(${HEMISPHERE})?`, 'gi');
+const HEMISPHERE_BEFORE = new RegExp(`(${HEMISPHERE})\\s*${DEGREES_MINUTES_SECONDS}`, 'gi');
+
+function plainSigns(text) {
+  return text
+    .replace(/[′’‘`´]{2}/g, '"')
+    .replace(/[′’‘`´]/g, "'")
+    .replace(/[″”“]/g, '"')
+    .replace(/[º˚]/g, '°')
+    .replace(/''/g, '"');
+}
+
+// One reading of degrees, minutes and seconds: its value and its letter, or null if it is not one.
+function degreesOf(degrees, minutes, seconds, letter) {
+  const whole = (figure) => figure !== undefined && !/[.,]/.test(figure);
+  if (minutes !== undefined && !whole(degrees.replace(/^[+-]/, ''))) return null;
+  if (seconds !== undefined && !whole(minutes)) return null;
+  const min = minutes === undefined ? 0 : number(minutes);
+  const sec = seconds === undefined ? 0 : number(seconds);
+  if (min >= 60 || sec >= 60) return null;
+  const value = Math.abs(number(degrees)) + min / 60 + sec / 3600;
+  const negative = degrees.startsWith('-') || /[SWO]/i.test(letter ?? '');
+  return {
+    value: negative ? -value : value,
+    axis: /[NS]/i.test(letter ?? '') ? 'lat' : letter ? 'lon' : null,
+    minutes: minutes !== undefined,
+    seconds: seconds !== undefined,
+  };
+}
+
+function parseDegreesMinutes(text) {
+  const plain = plainSigns(text);
+  const before = new RegExp(`^\\s*${HEMISPHERE}`, 'i').test(plain);
+  const found = [...plain.matchAll(before ? HEMISPHERE_BEFORE : HEMISPHERE_AFTER)];
+  // Nothing but separators may be left once the two readings are taken out.
+  if (
+    found.length !== 2 ||
+    plain.replace(before ? HEMISPHERE_BEFORE : HEMISPHERE_AFTER, '').replace(/[\s,;]/g, '')
+  )
+    return null;
+  const read = found.map((m) =>
+    before ? degreesOf(m[2], m[3], m[4], m[1]) : degreesOf(m[1], m[2], m[3], m[4]),
+  );
+  if (read.some((r) => r === null) || !read.some((r) => r.minutes)) return null;
+  const [first, second] =
+    read[0].axis === 'lon' || read[1].axis === 'lat' ? [read[1], read[0]] : read;
+  if (first.axis === 'lon' || second.axis === 'lat') return null;
+  const [lat, lon] = [first.value, second.value];
+  if (!inRange(lat, lon)) return null;
+  return { lat, lon, source: read.some((r) => r.seconds) ? 'dms' : 'dm' };
+}
+
 // What a person wrote: { lat, lon, source, … } or null if it is not coordinates. UTM is tried first,
-// since its numbers are far too big to be degrees.
+// since its numbers are far too big to be degrees, and degrees with minutes before plain decimals, which
+// they would otherwise be read as.
 function parseCoordinates(text) {
   const trimmed = String(text ?? '').trim();
   if (!trimmed) return null;
-  return parseUtm(trimmed) ?? parseDecimal(trimmed);
+  return parseUtm(trimmed) ?? parseDegreesMinutes(trimmed) ?? parseDecimal(trimmed);
 }
 
 // "40.41680, -3.70380": about a metre of precision.
 function formatDecimal(lat, lon) {
   return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+}
+
+// "40° 25.008' N, 3° 42.210' W": about two metres of precision. The figures are rounded as a whole, so
+// that 59.9996 minutes become one more degree and not 60 minutes.
+function formatDegreesMinutes(lat, lon) {
+  const one = (value, positive, negative) => {
+    const thousandths = Math.round(Math.abs(value) * 60 * 1000);
+    const degrees = Math.floor(thousandths / 60000);
+    const minutes = ((thousandths % 60000) / 1000).toFixed(3);
+    return `${degrees}° ${minutes}' ${value < 0 && thousandths > 0 ? negative : positive}`;
+  };
+  return `${one(lat, 'N', 'S')}, ${one(lon, 'E', 'W')}`;
+}
+
+// "40° 25' 0.50" N, 3° 42' 12.60" W": about thirty centimetres.
+function formatDegreesMinutesSeconds(lat, lon) {
+  const one = (value, positive, negative) => {
+    const hundredths = Math.round(Math.abs(value) * 3600 * 100);
+    const degrees = Math.floor(hundredths / 360000);
+    const minutes = Math.floor((hundredths % 360000) / 6000);
+    const seconds = ((hundredths % 6000) / 100).toFixed(2);
+    return `${degrees}° ${minutes}' ${seconds}" ${value < 0 && hundredths > 0 ? negative : positive}`;
+  };
+  return `${one(lat, 'N', 'S')}, ${one(lon, 'E', 'W')}`;
 }
 
 // "30T 440290 4474260", or an empty text where UTM does not reach (the poles).
@@ -201,4 +296,14 @@ function googleMapsUrl(lat, lon) {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 }
 
-export { formatDecimal, formatUtm, fromUtm, googleMapsUrl, parseCoordinates, toUtm, zoneOf };
+export {
+  formatDecimal,
+  formatDegreesMinutes,
+  formatDegreesMinutesSeconds,
+  formatUtm,
+  fromUtm,
+  googleMapsUrl,
+  parseCoordinates,
+  toUtm,
+  zoneOf,
+};

@@ -1,13 +1,16 @@
 {{define "content"}}
 <h1>Conversor de coordenadas</h1>
-<p class="lead">Escribe unas coordenadas, en grados decimales o en otro formato, y verás las dos formas.</p>
+<p class="lead">Escribe unas coordenadas y verás cómo se escriben de las demás maneras.</p>
 <noscript><p class="error">Este conversor necesita JavaScript.</p></noscript>
 <label for="coords">Coordenadas</label>
 <input id="coords" type="text" autocomplete="off" spellcheck="false" placeholder="40.4168, -3.7038">
 <p id="converter-status" class="muted" role="status"></p>
 <dl id="converter-result" hidden>
-  <div><dt>Latitud y longitud</dt><dd id="converter-decimal"></dd></div>
+  <div><dt>Grados decimales</dt><dd id="converter-decimal"></dd></div>
+  <div><dt>Grados y minutos</dt><dd id="converter-dm"></dd></div>
+  <div><dt>Grados, minutos y segundos</dt><dd id="converter-dms"></dd></div>
   <div><dt>UTM</dt><dd id="converter-utm"></dd></div>
 </dl>
+<p class="muted">Por ejemplo: <code>40.4168, -3.7038</code>, <code>40°25.008'N 3°42.228'W</code> o <code>40°25'00.5"N 3°42'12.6"W</code>.</p>
 <p class="muted">Al añadir o corregir un lugar se escriben la latitud y la longitud en grados decimales.</p>
 {{end}}

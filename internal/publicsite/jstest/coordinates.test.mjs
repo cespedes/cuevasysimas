@@ -65,6 +65,18 @@ test('degrees are read with a point or a comma, with hemisphere letters, and wri
   assert.equal(c.formatDecimal(40.4168, -3.7038), '40.41680, -3.70380');
 });
 
+test('a comma between two whole numbers is what goes between the latitude and the longitude', () => {
+  const same = { lat: 48, lon: 1, source: 'decimal' };
+  for (const text of ['48,1', '48, 1', '48 1', '48;1', '+48.0, +1.0', '+48,+1', ' 48,1 ']) {
+    assert.deepEqual(c.parseCoordinates(text), same, text);
+  }
+  assert.deepEqual(c.parseCoordinates('-48,1'), { lat: -48, lon: 1, source: 'decimal' });
+  assert.deepEqual(c.parseCoordinates('48,-1'), { lat: 48, lon: -1, source: 'decimal' });
+  // With a decimal part, the comma still is a decimal separator.
+  assert.deepEqual(c.parseCoordinates('40,4168 -3,7038'), { lat: 40.4168, lon: -3.7038, source: 'decimal' });
+  for (const text of ['48.5', '48']) assert.equal(c.parseCoordinates(text), null, text);
+});
+
 test('UTM is read with its zone, and with none the zone 30 is assumed and said', () => {
   const withZone = c.parseCoordinates('30T 440290 4474260');
   assert.equal(withZone.source, 'utm');
@@ -91,4 +103,62 @@ test('what is not coordinates, or is out of range, is not read', () => {
 
 test('a link to a map has the coordinates', () => {
   assert.equal(c.googleMapsUrl(40.5, -3.5), 'https://www.google.com/maps/search/?api=1&query=40.5,-3.5');
+});
+
+test('degrees with minutes, and with seconds, are read with their letters before or after, and as typed', () => {
+  const dms = { lat: 40 + 25 / 60 + 0.5 / 3600, lon: -(3 + 42 / 60 + 12.6 / 3600) };
+  for (const text of [
+    `40°25'00.5"N 3°42'12.6"W`,
+    `40° 25' 0.5" N, 3° 42' 12.6" W`,
+    `N 40° 25' 0.5" W 3° 42' 12.6"`,
+    `40º25′00.5″N 3º42′12.6″O`,
+    `40°25'00,5"N; 3°42'12,6"W`,
+    `3°42'12.6"W 40°25'00.5"N`,
+  ]) {
+    const found = c.parseCoordinates(text);
+    assert.equal(found?.source, 'dms', text);
+    near(found.lat, dms.lat, 1e-12, `lat of ${text}`);
+    near(found.lon, dms.lon, 1e-12, `lon of ${text}`);
+  }
+  const minutes = c.parseCoordinates(`40°25.008'N 3°42.21'W`);
+  assert.equal(minutes.source, 'dm');
+  near(minutes.lat, 40.4168, 1e-12, 'lat');
+  near(minutes.lon, -3.7035, 1e-12, 'lon');
+  assert.deepEqual(c.parseCoordinates(`S 33° 52' E 151° 12'`).lat < 0, true);
+  // Degrees alone, with their sign, are decimals.
+  assert.deepEqual(c.parseCoordinates('40.5° N 3.5° W'), { lat: 40.5, lon: -3.5, source: 'decimal' });
+});
+
+test('degrees with minutes that make no sense are not read', () => {
+  for (const text of [
+    `40°60'N 3°42'W`,
+    `40°25'60"N 3°42'W`,
+    `40.5°25'N 3°42'W`,
+    `40°25.5'30"N 3°42'W`,
+    `40°25'N 3°42'N`,
+    `Calle 40°25'N 3°42'W`,
+    `91°25'N 3°42'W`,
+    `40°25'N`,
+  ]) {
+    assert.equal(c.parseCoordinates(text), null, text);
+  }
+});
+
+test('degrees with minutes are written with the carry done, and what is written is read back', () => {
+  assert.equal(c.formatDegreesMinutes(40.4168, -3.7038), `40° 25.008' N, 3° 42.228' W`);
+  assert.equal(c.formatDegreesMinutesSeconds(40.4168, -3.7038), `40° 25' 0.48" N, 3° 42' 13.68" W`);
+  assert.equal(c.formatDegreesMinutes(39.99999999, 59.99999999), `40° 0.000' N, 60° 0.000' E`);
+  assert.equal(c.formatDegreesMinutesSeconds(-0.0000001, 0), `0° 0' 0.00" N, 0° 0' 0.00" E`);
+  for (const [lat, lon] of [
+    [40.4168, -3.7038],
+    [-33.87, 151.21],
+    [0.5, -0.5],
+    [64.1, -21.9],
+  ]) {
+    for (const write of [c.formatDegreesMinutes, c.formatDegreesMinutesSeconds]) {
+      const back = c.parseCoordinates(write(lat, lon));
+      near(back.lat, lat, 1e-4, `lat of ${write(lat, lon)}`);
+      near(back.lon, lon, 1e-4, `lon of ${write(lat, lon)}`);
+    }
+  }
 });

@@ -14,9 +14,10 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   map of the places with a search, a page for each place (with a small map), `sitemap.xml` and
   `robots.txt`. The scripts are the site's own, there is no cookie, and the tiles come from
   OpenStreetMap, the IGN and Esri. Places are written with latitude and longitude in decimal
-  degrees; a converter page (`/conversor`) turns coordinates from other formats into them. Where
-  it is going (an open, wiki-like site with accounts, editing and permissions for people, groups
-  and organizations) is in [`docs/roadmap.md`](docs/roadmap.md).
+  degrees; a converter page (`/conversor`) turns coordinates between decimal degrees, degrees and
+  minutes, degrees, minutes and seconds, and UTM. Where it is going (an open, wiki-like site with
+  accounts, editing and permissions for people, groups and organizations) is in
+  [`docs/roadmap.md`](docs/roadmap.md).
 - **Accounts for people of the site**, with no passwords: a name, an email and a phone proved with a
   Telegram bot of the project's own and a link; signing in with a link; an account page that
   downloads and deletes what is kept. Off until the registration bot is configured, and
