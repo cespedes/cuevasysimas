@@ -31,10 +31,9 @@ Contents:
   do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
   of visibility (`PlaceVisibility`).
 - **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
-  people with a group also use what has no rules of its own per place: the systems, the
-  OpenStreetMap mirror and the reference data; their admins manage the reference data, and their
-  admins and board members (the roles `admin` and `board`) *moderate*: they see, change and manage
-  every place. The same roles of an issuer that is not trusted are theirs only.
+  admins manage the reference data, and their admins and board members (the roles `admin` and
+  `board`) *moderate*: they see, change and manage every place. The same roles of an issuer that is
+  not trusted are theirs only.
 - **Dates**: a "date" field is sent as `YYYY-MM-DD`, and a "datetime" field is a real timestamp.
 - **Errors**: `{"error": {"code": "…", "message": "…"}}`, with the matching HTTP code. A malformed
   JSON is always `400 invalid_body` and an unexpected failure `500 internal_error`; they are not
@@ -339,9 +338,16 @@ identifiers.
 A system is a group of cavities that are connected underground: a name, a description and files of
 its own, and the cavities that form it (each is a place of its own, in at most one system, and only
 a cavity can be in one). Any person in a group reads, creates and changes systems and sets their
-cavities and files; deleting one is for admin and board. **The systems are for the people of the
-trusted issuers** (they have no rules of their own per place), and so are the OpenStreetMap
-mirror and the reference data.
+cavities and files; deleting one is for admin and board. **A system has no rules of its own: it
+follows its cavities.** A person sees the cavities of it that they may see, and a system none of
+whose cavities they see is not there for them (404, and not in the list); one with no cavities is
+there for any person in a group. They change a system, its files and its cavities (and delete it,
+if admin or board) only if they may edit every one of its cavities (403 `forbidden` otherwise); the
+description and the files of a system are for whoever sees the content of every one of its
+cavities. A cavity can be put in a system only by whoever may edit it and the system: a cavity they
+may not know exists is an `unknown_place`, one they may not edit a 403, and a `system_id` of a place
+that they may not join is left as it was. The reference data is for the admins of the trusted
+issuers to change.
 
 - **GET** `/systems` — *Any person in a group*. Every system by name (ignoring case), each with its
   cavities by name.
@@ -360,7 +366,7 @@ mirror and the reference data.
   - body: the same as creating
   - returns: 200 `System`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/systems/{id}` — *Admin or board of a trusted issuer*. Deletes a system with its
+- **DELETE** `/systems/{id}` — *Admin or board*, who may edit the system. Deletes a system with its
   files; its cavities stay, in no system.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
@@ -373,8 +379,9 @@ mirror and the reference data.
 - **GET** `/systems/{id}/files`, **POST** `/systems/{id}/files`, **GET**
   `/systems/{id}/files/{fileId}/file` and **DELETE** `/systems/{id}/files/{fileId}` — *As the files
   of a place*: the photos and documents of the system, with the same body, limits, errors and
-  permissions (whoever attached a file, admin and board remove it). They are `PlaceFile`s with a
-  `system_id`.
+  permissions (the system's: whoever attached a file removes it, and the moderators remove any).
+  They are `PlaceFile`s with a `system_id`. Reading them needs the content of the system, and the
+  rest the right to edit it.
 
 A cavity says which system it is in with `system_id` when it is created or edited (`POST` and `PUT
 /places`), and `GET /places` and `GET /places/{id}` give `system_id` and `system`.

@@ -180,8 +180,8 @@ func (a *Authenticator) Protect(next http.HandlerFunc, roles ...string) http.Han
 }
 
 // ProtectTrusted is Protect for what only the people of the trusted issuers may do: the parts of the clients'
-// API that have no rules of their own per place (systems, the OpenStreetMap mirror, the reference data), which
-// are therefore not for just any organization. The roles, if given, are also asked.
+// API that have no rules of their own per place (the reference data), which are therefore not for just any
+// organization. The roles, if given, are also asked.
 func (a *Authenticator) ProtectTrusted(next http.HandlerFunc, roles ...string) http.Handler {
 	var handler http.Handler = next
 	if len(roles) > 0 {

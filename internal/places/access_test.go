@@ -42,19 +42,14 @@ func (e *env) otherOrg(roles ...string) string {
 }
 
 // What the people of the trusted issuers may use and the rest may not: the parts of the API that have no rules
-// per place (the systems, the OpenStreetMap mirror, the reference data and the zones that exist). Whoever
-// is vouched for with a group may read the catalogue and make places.
+// per place (the reference data and the zones that exist). Whoever is vouched for with a group may read the
+// catalogue, the systems and the mirror, and make places.
 func TestRoutesByWhoMayUseThem(t *testing.T) {
 	e := newEnv(t)
 	other := e.otherOrg("admin", "board")
 	noGroup := testutil.TokenWithoutGroup(e.resolver, e.member.user.ID, "admin")
 
 	trustedOnly := []struct{ method, path string }{
-		{"GET", "/api/v1/systems"},
-		{"POST", "/api/v1/systems"},
-		{"GET", "/api/v1/systems/987654"},
-		{"PUT", "/api/v1/systems/987654/places"},
-		{"GET", "/api/v1/systems/987654/files"},
 		{"POST", "/api/v1/places/types"},
 		{"PUT", "/api/v1/places/geologies/987654"},
 		{"DELETE", "/api/v1/places/subtypes/987654"},
@@ -71,6 +66,7 @@ func TestRoutesByWhoMayUseThem(t *testing.T) {
 	for _, r := range []struct{ method, path string }{
 		{"GET", "/api/v1/places"}, {"GET", "/api/v1/places/types"}, {"GET", "/api/v1/places/subtypes"},
 		{"GET", "/api/v1/places/geologies"}, {"GET", "/api/v1/places/refs?ids=1"},
+		{"GET", "/api/v1/systems"},
 	} {
 		if got := call(e.mux, r.method, r.path, other); got != http.StatusOK {
 			t.Errorf("a person of another organization: %s %s = %d, want 200", r.method, r.path, got)
@@ -102,7 +98,8 @@ func isForClients(line string) bool {
 
 // A route added without its gate would open to anybody: every route of the handler asks for who is signed in,
 // every route that is about one place (to read a part of it, change it or manage it) goes through the guard
-// that asks the place, and the systems, which have no rules of their own, are for the trusted issuers.
+// that asks the place, and every route about one system (but the reading of it, which redacts it) goes through
+// the guard that asks the system.
 func TestEveryRouteHasItsGate(t *testing.T) {
 	src, err := os.ReadFile("handler.go")
 	if err != nil {
@@ -121,8 +118,8 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 		if !strings.Contains(line, "h.gate(") && !isForClients(line) {
 			t.Errorf("a route without the gate: %s", trimmed)
 		}
-		if strings.Contains(line, "/api/v1/systems") && !strings.Contains(line, "a.ProtectTrusted(") {
-			t.Errorf("a route of the systems for anybody: %s", trimmed)
+		if strings.Contains(line, "/api/v1/systems/{id}") && !strings.Contains(line, `"GET /api/v1/systems/{id}"`) && !strings.Contains(line, "h.guardSystem(") {
+			t.Errorf("a route about a system that does not ask the system: %s", trimmed)
 		}
 		// The place of the path: its own reading is redacted by the handler (GET /places/{id}), the clients'
 		// routes ask for themselves, and everything else asks the place.

@@ -17,8 +17,9 @@ group of people or for an organization.
 Decided:
 
 - **The club is one organization among others and is not special.** Nothing in the code names it:
-  it is an issuer that is marked trusted (it runs the catalogue with the project), and its
-  places are granted to its group like the places of any other organization are to theirs.
+  it is an issuer like any other, and its places are granted to its group like the places of any
+  other organization are to theirs. Moderating is for the site's own moderators and for the issuers
+  that are marked trusted.
 - **Other organizations and clubs can do what the club does**: be a client (an issuer), keep their
   own people, edit from their own application, and have groups and rules of their own.
 - **The members of the Katiuskas keep editing from the intranet.** The site is another way in, for
@@ -77,9 +78,7 @@ Decided:
    Every route that is about a place asks the place. See `contract.md`, "Who may do what". Still to
    do: a page in the site for whoever manages a place to say who it is granted to (today it is the
    API, which the intranet calls); groups made in the catalogue itself, with members that somebody
-   manages, for the people who registered in the site; and the systems, files and OpenStreetMap
-   mirror for organizations that are not trusted (they have no rules per place yet, and are the
-   trusted issuers').
+   manages, for the people who registered in the site.
 5. **Working without a connection** in the field, where a cave has no coverage, as the intranet does
    (the pages and the places that were seen, and changes that wait to be sent). The intranet's
    service worker and outbox are the model.
@@ -119,7 +118,7 @@ Decided:
 The catalogue is born inside the intranet of the club and has to leave it once, without two sources
 of truth: edition of places frozen for a short time, the data copied (`pg_dump --data-only
 --schema=catalogue` and the directory of the place files), the issuer registered with its key
-(`issuer register -trusted`), the intranet forwarding its members' requests with signed assertions,
+(`issuer register`), the intranet forwarding its members' requests with signed assertions,
 and the schema dropped from the intranet's database. Until then this repository is tried next to
 the intranet with a copy of the real data.
 
@@ -127,10 +126,10 @@ The data is loaded **between the migrations**, because it comes with the audienc
 intranet's time (`club`, and no grants): migrate the new database to the baseline (`goose up-to 1`),
 load the dump, and then `goose up`, which gives the places their first revision, renames `club` to
 `private`, gives every place the grants that the club had by code and marks the intranet's issuer
-as trusted. The intranet only has to change its dialog for how open a place is when it starts
-forwarding (`private` instead of `club`, which is still read, and `registered` and who edits are
-new); its people are the issuer `katiuskas-intranet` with the group `katiuskas`, which is what the
-grants say.
+as trusted (`issuer register -untrusted` takes it away). The intranet only has to
+change its dialog for how open a place is when it starts forwarding (`private` instead of `club`,
+which is still read, and `registered` and who edits are new); its people are the issuer
+`katiuskas-intranet` with the group `katiuskas`, which is what the grants say.
 
 ## Smaller things
 

@@ -276,3 +276,58 @@ func TestSystemFiles(t *testing.T) {
 		t.Errorf("the files of a place must not go with a system: %v", err)
 	}
 }
+
+// The systems are for any client, and follow the places they link: a person of another organization sees
+// only the cavities they may see, never a system made only of closed ones, and changes a system only if they
+// may edit every one of its cavities; it takes no cavity that is not theirs into a system.
+func TestSystemsOfAnotherOrganization(t *testing.T) {
+	e := newEnv(t)
+	org := e.otherOrg()
+	club := e.newPlace(e.cavidad, "Boca del Club", nil)
+	rec := e.json("POST", "/api/v1/places", org, body(e.cavidad, "Boca Propia", nil))
+	status(t, rec, http.StatusCreated)
+	own := decode[places.Place](t, rec)
+	e.notifier.wait(t)
+	e.notifier.wait(t)
+
+	// They make a system of their own and put their cavity in it, but not the club's, which is closed to them.
+	rec = e.json("POST", "/api/v1/systems", org, map[string]any{"name": "Sistema Propio"})
+	status(t, rec, http.StatusCreated)
+	mine := decode[places.System](t, rec)
+	e.notifier.wait(t)
+	errorCode(t, e.json("PUT", systemPath(mine, "/places"), org, map[string]any{"place_ids": []int64{own.ID, club.ID}}), 400, "unknown_place")
+	status(t, e.json("PUT", systemPath(mine, "/places"), org, map[string]any{"place_ids": []int64{own.ID}}), http.StatusOK)
+	e.notifier.wait(t)
+
+	// A system of the club's closed cavities is not there for them: not listed, not read, not changed.
+	closed := e.newSystem("Sistema del Club", nil)
+	status(t, e.json("PUT", systemPath(closed, "/places"), e.member.token, map[string]any{"place_ids": []int64{club.ID}}), http.StatusOK)
+	e.notifier.wait(t)
+	listed := decode[[]struct{ Name string }](t, e.json("GET", "/api/v1/systems", org, nil))
+	if len(listed) != 1 || listed[0].Name != "Sistema Propio" {
+		t.Errorf("they should see only their system: %+v", listed)
+	}
+	errorCode(t, e.json("GET", systemPath(closed, ""), org, nil), 404, "not_found")
+	errorCode(t, e.json("PUT", systemPath(closed, ""), org, map[string]any{"name": "Mío"}), 404, "not_found")
+	errorCode(t, e.json("PUT", systemPath(closed, "/places"), org, map[string]any{"place_ids": []int64{own.ID}}), 404, "not_found")
+	errorCode(t, e.json("GET", systemPath(closed, "/files"), org, nil), 404, "not_found")
+
+	// Nor does a place of theirs take the system's name in vain: joining it is refused, and it stays as it was.
+	rec = e.json("PUT", placePath(own, ""), org, body(e.cavidad, "Boca Propia", map[string]any{"system_id": closed.ID}))
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.SystemID == nil || *got.SystemID != mine.ID {
+		t.Errorf("a place joined a system its person may not edit: %+v", got.SystemID)
+	}
+	rec = e.json("POST", "/api/v1/places", org, body(e.cavidad, "Otra Propia", map[string]any{"system_id": closed.ID}))
+	status(t, rec, http.StatusCreated)
+	e.notifier.wait(t)
+	if got := decode[places.Place](t, rec); got.SystemID != nil {
+		t.Errorf("a new place joined a system its person may not edit: %+v", got.SystemID)
+	}
+
+	// The club sees theirs only as far as it may see their cavity, and may not change it.
+	errorCode(t, e.json("GET", systemPath(mine, ""), e.member.token, nil), 404, "not_found")
+	// Deleting needs admin or board, and the right to edit it.
+	errorCode(t, e.json("DELETE", systemPath(mine, ""), org, nil), 403, "forbidden")
+	status(t, e.json("DELETE", systemPath(mine, ""), e.otherOrg("board"), nil), http.StatusNoContent)
+}

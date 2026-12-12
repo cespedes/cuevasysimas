@@ -19,7 +19,8 @@ forgets it fails); `public` has only goose's own table.
 - `00005_grants.sql` calls the closed audience `private` (it was `club`), adds who a place is
   granted to (`place_grants`) and which issuers are trusted (`issuers.trusted`), and puts the
   grants into the snapshot of the history. It also gives the places that exist the grants that the
-  club had by code (see `place_grants`) and marks the intranet of the club as trusted.
+  club had by code (see `place_grants`) and marks the issuer of the club as trusted if it is there
+  (`issuer register -untrusted` takes it away: the club is a client like any other).
 - `00006_moderation.sql` adds the moderators and the suspension of the people of the site
   (`people.moderator`, `people.suspended_*`) and lets a report be closed
   (`place_reports.resolved_*`).
@@ -397,9 +398,8 @@ is `katiuskas-intranet`; letters, digits, dots, dashes and underscores, since it
 principals) and `account_id` (→ `catalogue.accounts(id)`, unique: the service account that
 answers for it). An assertion of an issuer that is not here is refused (401). `trusted` (boolean,
 `false`; migration `00005`) says that the issuer is one of those that look after the catalogue with
-the project: its people with a group may use the whole of the clients' API, its admins manage the
-reference data, and its admins and board members moderate (see "The grants of a place"). `issuer
-register -trusted` sets it.
+the project: its admins manage the reference data, and its admins and board members moderate (see
+"The grants of a place"). `issuer register -trusted` sets it.
 
 `account_identities`: how an issuer knows a person. `issuer` (→ `issuers`), `subject` (text: what
 the issuer calls the person, for the intranet `users.subject`, a uuid that says nothing of how it

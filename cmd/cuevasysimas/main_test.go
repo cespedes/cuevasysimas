@@ -301,8 +301,8 @@ func TestAnAssertionOfTheCataloguesOwnIssuerIsRefused(t *testing.T) {
 }
 
 // Another organization is a client like the first: it registers its own key, its people make places that only
-// they see (the first club's members do not, for all that the club runs the catalogue), and it has the
-// parts of the API that are not for just anybody refused until it is trusted.
+// they see (the first club's members do not, for all that the club runs the catalogue), and the reference
+// data, which is for the trusted issuers, is refused to it until it is trusted.
 func TestAnotherOrganizationIsAnotherClient(t *testing.T) {
 	c := newClient(t, "")
 	ctx := context.Background()
@@ -352,9 +352,9 @@ func TestAnotherOrganizationIsAnotherClient(t *testing.T) {
 	if rec := c.do("DELETE", api, path, north("pedro"), nil); rec.Code != http.StatusForbidden {
 		t.Errorf("a colleague deleting it: %d, want 403", rec.Code)
 	}
-	for _, p := range []string{"/api/v1/systems", "/api/v1/osm/elements"} {
-		if rec := c.do("GET", api, p, north("marta", "admin"), nil); rec.Code != http.StatusForbidden {
-			t.Errorf("GET %s by an admin of an organization that is not trusted: %d, want 403", p, rec.Code)
+	for _, p := range []string{"/api/v1/systems", "/api/v1/osm/elements?bbox=42,-6,44,-4"} {
+		if rec := c.do("GET", api, p, north("marta", "admin"), nil); rec.Code != http.StatusOK {
+			t.Errorf("GET %s by an admin of an organization that is not trusted: %d, want 200", p, rec.Code)
 		}
 	}
 	if rec := c.do("POST", api, "/api/v1/places/types", north("marta", "admin"), map[string]any{"name": "Fuente"}); rec.Code != http.StatusForbidden {

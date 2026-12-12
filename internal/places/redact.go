@@ -130,26 +130,37 @@ func (p SystemPlace) ViewedBy(viewer access.Viewer, now time.Time) (SystemPlace,
 // cavities they may see, each as they may see it: a system links caves, so showing one that is closed
 // would say where another is. A system none of whose cavities they see is not there for them. What
 // belongs to the system itself (its description and files) follows the most closed of its cavities:
-// they get it only if they see the content of every one, and never who wrote it. The moderators see every
-// system whole, and a system with no cavities (which those who keep them may keep) is for the people of the
-// trusted issuers.
+// they get it only if they see the content of every one, and who wrote it only if they see who wrote
+// every one. The moderators see every system whole, and a system with no cavities is there for anybody
+// who is vouched for, though who made it is for the people of the trusted issuers.
 func (s System) ViewedBy(viewer access.Viewer, now time.Time) (System, bool) {
 	if viewer.Moderator(now) {
 		return s, true
 	}
+	anonymous := viewer.KindAt(now) == access.KindAnonymous
 	if len(s.Places) == 0 {
-		return s, viewer.Trusted && viewer.KindAt(now) != access.KindAnonymous
+		if anonymous {
+			return System{}, false
+		}
+		if !viewer.Trusted {
+			s.CreatedBy, s.CreatedAt = "", time.Time{}
+			s.UpdatedBy, s.UpdatedAt = "", time.Time{}
+		}
+		return s, true
 	}
 	seen := make([]SystemPlace, 0, len(s.Places))
-	allContent := true
+	allContent, allAuthors := true, true
 	for _, p := range s.Places {
 		v, ok := p.ViewedBy(viewer, now)
 		if !ok {
-			allContent = false
+			allContent, allAuthors = false, false
 			continue
 		}
 		if hides(v.Withheld, access.PartSheet) || hides(v.Withheld, access.PartFiles) {
 			allContent = false
+		}
+		if hides(v.Withheld, access.PartAuthors) {
+			allAuthors = false
 		}
 		seen = append(seen, v)
 	}
@@ -160,10 +171,81 @@ func (s System) ViewedBy(viewer access.Viewer, now time.Time) (System, bool) {
 	if !allContent {
 		s.Description, s.FileCount = nil, 0
 	}
-	// Who made a system is for the people of the trusted issuers, whose API the systems are.
-	if !viewer.Trusted || viewer.KindAt(now) == access.KindAnonymous {
+	if !allAuthors || anonymous {
 		s.CreatedBy, s.CreatedAt = "", time.Time{}
 		s.UpdatedBy, s.UpdatedAt = "", time.Time{}
 	}
 	return s, true
+}
+
+// ContentOpenTo says whether the viewer sees the content of the system itself (its description and its
+// files): that of every one of its cavities, or none to hide if it has none.
+func (s System) ContentOpenTo(viewer access.Viewer, now time.Time) bool {
+	if viewer.Moderator(now) {
+		return true
+	}
+	if viewer.KindAt(now) == access.KindAnonymous {
+		return false
+	}
+	for _, p := range s.Places {
+		v, ok := p.ViewedBy(viewer, now)
+		if !ok || hides(v.Withheld, access.PartSheet) || hides(v.Withheld, access.PartFiles) {
+			return false
+		}
+	}
+	return true
+}
+
+// CanEdit says whether the viewer may change the system (its name, description, files and cavities): the
+// moderators may, and so may whoever may edit every one of its cavities, any person vouched for if it has
+// none. The system gathers cavities that may belong to different organizations, so nobody takes one of
+// them in their hands by editing a system.
+func (s System) CanEdit(viewer access.Viewer, now time.Time) bool {
+	if viewer.Moderator(now) {
+		return true
+	}
+	if viewer.KindAt(now) == access.KindAnonymous {
+		return false
+	}
+	for _, p := range s.Places {
+		if !p.ListItem.CanEdit(viewer, now, access.PartPlace) {
+			return false
+		}
+	}
+	return true
+}
+
+// SystemListVisibleTo is the systems of a list that the viewer may know exist, with only the cavities they
+// may know exist (`places` are all of the catalogue's, to say which those are). A system with no cavities
+// is there for anybody vouched for.
+func SystemListVisibleTo(list []SystemListItem, places []ListItem, viewer access.Viewer, now time.Time) []SystemListItem {
+	if viewer.Moderator(now) {
+		return list
+	}
+	visible := map[int64]bool{}
+	for _, it := range places {
+		if _, ok := it.ViewedBy(viewer, now); ok {
+			visible[it.ID] = true
+		}
+	}
+	out := make([]SystemListItem, 0, len(list))
+	for _, s := range list {
+		if len(s.Places) == 0 {
+			if viewer.KindAt(now) != access.KindAnonymous {
+				out = append(out, s)
+			}
+			continue
+		}
+		refs := make([]SystemPlaceRef, 0, len(s.Places))
+		for _, ref := range s.Places {
+			if visible[ref.ID] {
+				refs = append(refs, ref)
+			}
+		}
+		if len(refs) > 0 {
+			s.Places = refs
+			out = append(out, s)
+		}
+	}
+	return out
 }

@@ -106,8 +106,8 @@ func guardedPlace(ctx context.Context) (Place, bool) {
 // RegisterRoutes: whoever an issuer vouches for, with a group, reads the places that they may see, creates
 // places (which start private, granted to their groups) and changes those that the place lets them (edit, or
 // manage for how open it is, who is granted and deleting it), with their points and files, each by what the
-// place says. What has no rules of its own per place (systems, the reference data and the zones that exist)
-// is for the people of the trusted issuers; their admins manage the reference data. A client asks the names
+// place says. The systems follow the places they link (guardSystem); the reference data and the zones that
+// exist are for the people of the trusted issuers, whose admins manage the reference data. A client asks the names
 // of the places it keeps and says which it uses, with any assertion about somebody in a group who may know
 // the place.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
@@ -155,17 +155,18 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/places/{id}/files/{fileId}/file", a.Protect(h.guard(see, access.PartFiles, h.gate("GET", h.file(placeOwner)))))
 	mux.Handle("DELETE /api/v1/places/{id}/files/{fileId}", a.Protect(h.guard(edit, access.PartFiles, h.gate("DELETE", h.deleteFile(placeOwner)))))
 
-	// Systems link caves of any place, with no rules of their own: the trusted issuers only.
-	mux.Handle("GET /api/v1/systems", a.ProtectTrusted(h.gate("GET", h.listSystems)))
-	mux.Handle("POST /api/v1/systems", a.ProtectTrusted(h.gate("POST", h.createSystem)))
-	mux.Handle("GET /api/v1/systems/{id}", a.ProtectTrusted(h.gate("GET", h.getSystem)))
-	mux.Handle("PUT /api/v1/systems/{id}", a.ProtectTrusted(h.gate("PUT", h.updateSystem)))
-	mux.Handle("DELETE /api/v1/systems/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteSystem), "admin", "board"))
-	mux.Handle("PUT /api/v1/systems/{id}/places", a.ProtectTrusted(h.gate("PUT", h.setSystemPlaces)))
-	mux.Handle("GET /api/v1/systems/{id}/files", a.ProtectTrusted(h.gate("GET", h.listFiles(systemOwner))))
-	mux.Handle("POST /api/v1/systems/{id}/files", a.ProtectTrusted(h.gate("POST", h.addFile(systemOwner))))
-	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.ProtectTrusted(h.gate("GET", h.file(systemOwner))))
-	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.ProtectTrusted(h.gate("DELETE", h.deleteFile(systemOwner))))
+	// Systems link caves of any place: each viewer sees the cavities they may see, and changes a system only
+	// if they may edit every one of its cavities (guardSystem).
+	mux.Handle("GET /api/v1/systems", a.Protect(h.gate("GET", h.listSystems)))
+	mux.Handle("POST /api/v1/systems", a.Protect(h.gate("POST", h.createSystem)))
+	mux.Handle("GET /api/v1/systems/{id}", a.Protect(h.gate("GET", h.getSystem)))
+	mux.Handle("PUT /api/v1/systems/{id}", a.Protect(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
+	mux.Handle("DELETE /api/v1/systems/{id}", a.Protect(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteSystem)), "admin", "board"))
+	mux.Handle("PUT /api/v1/systems/{id}/places", a.Protect(h.gate("PUT", h.guardSystem(systemEdit, h.setSystemPlaces))))
+	mux.Handle("GET /api/v1/systems/{id}/files", a.Protect(h.gate("GET", h.guardSystem(systemContent, h.listFiles(systemOwner)))))
+	mux.Handle("POST /api/v1/systems/{id}/files", a.Protect(h.gate("POST", h.guardSystem(systemEdit, h.addFile(systemOwner)))))
+	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.Protect(h.gate("GET", h.guardSystem(systemContent, h.file(systemOwner)))))
+	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.Protect(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteFile(systemOwner)))))
 }
 
 // actorLogin is how a notice names who acts: the name the issuer gave of the person (for the club, their
@@ -679,6 +680,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	// A place that a client makes is private, granted to the groups of whoever makes it (who edit it) and to
 	// the admins and the board of their issuer (who manage it).
 	in.Grants = CreatorGrants(auth.ViewerFromContext(r.Context()))
+	in.SystemID = h.systemChoice(r.Context(), nil, in.SystemID)
 	p, err := h.service.CreatePlace(r.Context(), actorAccount(r.Context()), in)
 	if err != nil {
 		writeError(w, err, "could not create the place")
@@ -703,14 +705,12 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	in := body.input()
 	in.OsmType, in.OsmID = nil, nil // The element a place is does not change with an edit.
 	// Only the parts of the place that the viewer may change are changed; the rest stays as it is, whatever
-	// the body says. The system is for the people of the trusted issuers (the systems are theirs).
+	// the body says. The system is one they may edit.
 	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
 	if beforeErr == nil {
 		sentSystem := in.SystemID
 		in = restrictInput(inputOf(before), in, editableParts(before.ListItem, viewer, now))
-		if viewer.Trusted {
-			in.SystemID = sentSystem
-		}
+		in.SystemID = h.systemChoice(r.Context(), before.SystemID, sentSystem)
 	}
 	p, err := h.service.UpdatePlace(r.Context(), id, actorAccount(r.Context()), in)
 	if err != nil {
@@ -772,12 +772,10 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 		if beforeErr != nil {
 			return sent, nil
 		}
-		// Only the parts of the place that the viewer may change are changed (and the system, which is for
-		// the people of the trusted issuers).
+		// Only the parts of the place that the viewer may change are changed (and the system, if it is one they
+		// may edit).
 		merged := restrictInput(current, sent, editableParts(before.ListItem, viewer, now))
-		if viewer.Trusted {
-			merged.SystemID = sent.SystemID
-		}
+		merged.SystemID = h.systemChoice(r.Context(), before.SystemID, sent.SystemID)
 		return merged, nil
 	})
 	if errors.Is(err, errInvalidBody) {

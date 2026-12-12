@@ -5,9 +5,8 @@
 //	    signs its assertions with it; the public one is what is registered here.
 //	issuer register -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <base64> [-trusted | -untrusted]
 //	    registers a client, or changes its key (DATABASE_URL says which database). A trusted issuer is one of
-//	    those that look after the catalogue with the project: its people with a group may use the whole of the
-//	    clients' API, and its admins and board members moderate it. Neither flag leaves it as it was (a new
-//	    issuer is not trusted).
+//	    those that look after the catalogue with the project: its admins and board members moderate it, and its
+//	    admins manage the reference data. Neither flag leaves it as it was (a new issuer is not trusted).
 package main
 
 import (

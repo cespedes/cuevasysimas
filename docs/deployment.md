@@ -154,18 +154,20 @@ database, with the key that belongs to that environment's intranet:
 ```sh
 sudo -u cuevasysimas /opt/cuevasysimas/bin/issuer keygen        # prints a public and a private key
 sudo -u cuevasysimas env DATABASE_URL='<production url>' /opt/cuevasysimas/bin/issuer register \
-  -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <public key> -trusted
+  -issuer katiuskas-intranet -name "Club Katiuskas intranet" -public-key <public key>
 # the same with the testing url and the testing intranet's key
 ```
 
-`-trusted` is for the issuers that look after the catalogue with the project, like the intranet of
-the club: its people with a group may use the systems, the OpenStreetMap mirror and the reference
-data, and its admins and board members moderate (see all and manage all). **Another organization is
-registered without it**: its people see and edit the places that are theirs (the ones they make, or
-that are granted to them) and nothing else. The server takes up a changed key, or a changed trust,
-within a minute. The intranet then gets `CATALOGUE_URL=https://cuevasysimas.es` (testing:
-`https://testing.cuevasysimas.es`), `CATALOGUE_ISSUER=katiuskas-intranet` and
-`CATALOGUE_PRIVATE_KEY=<private key>` in its own settings.
+The intranet of the club is registered like any other client: its people see and edit the places
+that are theirs (the ones they make, or that are granted to them), read the reference data and use
+the systems (as far as the places they link are theirs) and the OpenStreetMap mirror. `-trusted` is
+for an issuer that looks after the catalogue with the project: its admins and board members moderate
+(see all and manage all) and its admins manage the reference data. Nobody is trusted unless it is
+said, and the people who look after the site are its moderators (step 8). The server takes up a
+changed key, or a changed trust, within a minute. The intranet then gets
+`CATALOGUE_URL=https://cuevasysimas.es` (testing: `https://testing.cuevasysimas.es`),
+`CATALOGUE_ISSUER=katiuskas-intranet` and `CATALOGUE_PRIVATE_KEY=<private key>` in its own
+settings.
 
 Caddy looks after the HTTPS and may keep what the server marks as public (`Cache-Control: public`);
 it must send the address of the visitor as `X-Forwarded-For` (`reverse_proxy` does), which is what
@@ -238,12 +240,12 @@ A client that already keeps its places in a `catalogue` schema of its own (the i
 club does, up to its migration `00083`) moves them here once. The data comes with the audiences of
 its time (`club`, no grants, no history), and the migrations after the baseline convert it: `00005`
 renames `club` to `private`, grants every place to the groups and roles of the client's issuer
-(`katiuskas-intranet`) and marks that issuer trusted, and the revision history starts with what is
-loaded. The conversion only reaches the rows that exist when the migration runs, so the data is
-loaded **between** the baseline and the rest: `goose up-to 1` applies the migrations up to version 1
-and stops, and `goose up` then applies the others (2 and onwards) over the loaded data. Loading it
-into a database that is already at the latest version fails on the audiences or leaves places that
-nobody is granted.
+(`katiuskas-intranet`) and marks that issuer trusted, and the revision history starts with what
+is loaded. The conversion only reaches the rows that exist when the migration runs, so the data is
+loaded **between** the baseline and the rest: `goose up-to 1` applies the migrations up to version
+1 and stops, and `goose up` then applies the others (2 and onwards) over the loaded data. Loading
+it into a database that is already at the latest version fails on the audiences or leaves places
+that nobody is granted.
 
 Do it for one environment at a time, testing first. The database of the environment is **emptied**:
 what it holds (accounts of the site, issuers, changes) is lost, so this is for a catalogue that has
@@ -285,8 +287,8 @@ the table at the top.
    ```
 
 5. **Give the client its key**, as in step 7. The issuer comes with the data and has no key until
-   this; its name has to be the one the client's places are granted to (`katiuskas-intranet`).
-   Say `-trusted` too: the migration has already marked it, and this says it where it is read.
+   this; its name has to be the one the client's places are granted to (`katiuskas-intranet`). Say
+   `-untrusted`: the migration has marked it trusted, and the intranet is a client like any other.
 
 6. **Check, and start.**
 
@@ -301,7 +303,7 @@ the table at the top.
    ```
 
    The counts of places have to be the client's, every place has its grants and a first revision,
-   and the issuer is trusted and has its key. Then the client points its settings at this
+   and the issuer is not trusted and has its key. Then the client points its settings at this
    environment (`CATALOGUE_URL`, `CATALOGUE_ISSUER`, `CATALOGUE_PRIVATE_KEY`, step 7), starts
    forwarding its people's requests, and tells this catalogue which places its activities use.
 

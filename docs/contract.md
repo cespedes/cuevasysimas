@@ -18,10 +18,10 @@ Registering again with another key changes it; the catalogue takes the change up
 issuer with no key cannot vouch for anybody. The name of an issuer is letters, digits, dots, dashes
 and underscores, because it goes in the names of the principals below.
 
-An issuer is **trusted** only if it is one of those that look after the catalogue with the project
-(the intranet of the first club is); `-trusted` says so and `-untrusted` takes it away, and nothing
-else is told by asking. What that means is below, in "Who may do what". Every other client is a
-client like any, and the catalogue is the same for all of them.
+An issuer is **trusted** only if it is one of those that look after the catalogue with the project;
+`-trusted` says so and `-untrusted` takes it away, and nothing else is told by asking. None is by
+default: the intranet of the first club is a client like any other, and the catalogue is the same
+for all of them. What being trusted means is below, in "Who may do what".
 
 ## The assertion
 
@@ -73,10 +73,13 @@ says, and each place says to whom it is open.
   says whether any registered person may edit it.
 - **Moderators.** A person of a **trusted** issuer who holds the role `admin` or `board` moderates:
   they see, change and manage every place, and (admins) manage the reference data. The same roles of
-  an issuer that is not trusted are theirs only. The people of a trusted issuer who belong to a
-  group also use what has no rules of its own per place (the systems, the OpenStreetMap mirror and
-  the reference data); the rest of the API is open to any person in a group, each place answering
-  for itself (a place that a person may not see is a 404, one they see and may not change a 403).
+  an issuer that is not trusted are theirs only. The rest of the API is open to any person in a
+  group, each place answering for itself (a place that a person may not see is a 404, one they see
+  and may not change a 403).
+- **Systems.** A system gathers cavities, so it follows them: a person sees the cavities of it that
+  they may see (a system with none of them is not there for them) and changes it, its files and
+  its cavities only if they may edit every one of its cavities. A cavity joins a system only if
+  its person may edit it and the system.
 - **People of the site** are vouched for by the catalogue itself, as the issuer `cuevasysimas`, with
   no group: they are *registered*.
 
