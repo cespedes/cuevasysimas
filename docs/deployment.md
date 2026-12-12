@@ -174,7 +174,8 @@ it must send the address of the visitor as `X-Forwarded-For` (`reverse_proxy` do
 the limit of requests per address reads (120 a minute). Add the blocks of `deploy/Caddyfile.example`
 (one per environment; the domain of each has to be its `PUBLIC_SITE_URL`, because the site answers
 only its own host) to `/etc/caddy/Caddyfile` and `systemctl reload caddy`. DNS must point both names
-at the host. Only the paths of the site and `/api/v1/*` go to the server; the rest is 404.
+at the host. Caddy sends every path to the server, which answers 404 to what it does not have, so a
+page that the site gains needs nothing in the Caddyfile.
 
 The pages have no cookies, and the only scripts that run are the site's own (the maps). The maps
 load tiles from OpenStreetMap, the IGN and Esri, which therefore see the address of whoever opens
@@ -189,11 +190,11 @@ registration opens.
 The site has accounts, with sign-in and registration, when the registration bot is configured. Until
 then it is read only and has no «Entrar».
 
-1. **A bot of the project's own.** In Telegram, talk to `@BotFather`: `/newbot`, a name, and a
-   username that ends in `bot`. It gives a token. Do not reuse the bot of the notices, and do not
-   use one that another program polls: a bot can be polled by one process only. In BotFather,
-   `/setprivacy` does not matter (the bot is only written to in private), and `/setdescription` can
-   say what it is for.
+1. **A bot.** In Telegram, talk to `@BotFather`: `/newbot`, a name, and a username that ends in
+   `bot`. It gives a token. It can be the bot of the notices (`TELEGRAM_BOT_TOKEN`: sending and
+   listening do not get in each other's way), but not one that another program polls: a bot can be
+   polled by one process only. In BotFather, `/setprivacy` does not matter (the bot is only written
+   to in private), and `/setdescription` can say what it is for.
 2. **Mail.** Fill `SMTP_*` (the links of the registration and of signing in go by email; without
    them they only reach the log, which is for trying it out). `SMTP_FROM` should be an address of the
    domain, with SPF and DKIM set up, or the links go to spam.

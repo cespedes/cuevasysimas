@@ -1,7 +1,8 @@
 # The sites of the catalogue, production and testing. Caddy looks after the HTTPS, may keep what the server
 # marks as public (Cache-Control: public), and sends the address of the visitor as X-Forwarded-For
 # (reverse_proxy does), which is what the limit of requests per address reads. The clients of the catalogue
-# reach the API on this host too, with their assertion: nothing else is sent to the server.
+# reach the API on this host too, with their assertion. Caddy sends everything to the server, which answers
+# 404 to what it does not have: a page that the site gains needs nothing here.
 #
 # Each environment has its own domain and its own port (HTTP_ADDR of its api.env), and the domain has to be
 # the one in that environment's PUBLIC_SITE_URL: the site answers only its own host.
@@ -9,20 +10,12 @@
 # Production: cuevasysimas.service, HTTP_ADDR=127.0.0.1:64711.
 cuevasysimas.es {
 	encode zstd gzip
-	@site path / /lugares/* /sitemap.xml /robots.txt /aviso-legal /privacidad /static/* /api/v1/*
-	handle @site {
-		reverse_proxy 127.0.0.1:64711
-	}
-	respond 404
+	reverse_proxy 127.0.0.1:64711
 }
 
 # Testing: cuevasysimas-testing.service, HTTP_ADDR=127.0.0.1:64713. The intranet's testing environment
 # points CATALOGUE_URL here.
 testing.cuevasysimas.es {
 	encode zstd gzip
-	@site path / /lugares/* /sitemap.xml /robots.txt /aviso-legal /privacidad /static/* /api/v1/*
-	handle @site {
-		reverse_proxy 127.0.0.1:64713
-	}
-	respond 404
+	reverse_proxy 127.0.0.1:64713
 }
