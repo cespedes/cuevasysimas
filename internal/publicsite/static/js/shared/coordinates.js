@@ -122,9 +122,22 @@ function number(text) {
 }
 
 // A UTM reading: the zone with its band letter ("30T"), then the easting and the northing, in metres
-// ("30T 440290 4474260", also "UTM 30 T 440290.5 4474260.5" or "huso 30 X 440290 Y 4474260"). Without a
-// zone, the 30 is assumed, which is where Madrid and most of Spain are: the page shows what it
-// understood, so a wrong guess is seen.
+// ("30T 440290 4474260", also "UTM 30 T 440290.5 4474260.5", "huso 30 X 440290 Y 4474260" or, as
+// geocaching.com writes it, "30T E 434621 N 4464780"). Without a zone, the 30 is assumed, which is where
+// Madrid and most of Spain are: the page shows what it understood, so a wrong guess is seen.
+//
+// The labelled ones are tried first: in "30 E 434621 N 4464780" the E is the label of the easting and not
+// the band E.
+const EASTING = String.raw`(\d{5,7}(?:[.,]\d+)?)`;
+const NORTHING = String.raw`(\d{6,8}(?:[.,]\d+)?)`;
+const UTM_LABELLED_WITH_ZONE = new RegExp(
+  String.raw`(\d{1,2})\s*([C-HJ-NP-X])?[\s,;]*E\s*${EASTING}[\s,;]*N\s*${NORTHING}`,
+  'i',
+);
+const UTM_LABELLED_WITHOUT_ZONE = new RegExp(
+  String.raw`^\s*(?:utm\s*)?E\s*${EASTING}[\s,;]*N\s*${NORTHING}\s*$`,
+  'i',
+);
 const UTM_WITH_ZONE =
   /(\d{1,2})\s*([C-HJ-NP-X])?[\s,;]+(?:x\s*)?(\d{5,7}(?:[.,]\d+)?)[\s,;]+(?:y\s*)?(\d{6,8}(?:[.,]\d+)?)/i;
 const UTM_WITHOUT_ZONE =
@@ -132,24 +145,24 @@ const UTM_WITHOUT_ZONE =
 
 function parseUtm(text) {
   const cleaned = text.replace(/\b(?:utm|huso|zona|zone)\b/gi, ' ');
-  let match = UTM_WITH_ZONE.exec(cleaned);
   let assumedZone = false;
   let zone;
   let band;
   let easting;
   let northing;
-  if (match) {
-    zone = Number(match[1]);
-    band = match[2]?.toUpperCase();
-    easting = number(match[3]);
-    northing = number(match[4]);
+  const withZone = UTM_LABELLED_WITH_ZONE.exec(cleaned) ?? UTM_WITH_ZONE.exec(cleaned);
+  if (withZone) {
+    zone = Number(withZone[1]);
+    band = withZone[2]?.toUpperCase();
+    easting = number(withZone[3]);
+    northing = number(withZone[4]);
   } else {
-    match = UTM_WITHOUT_ZONE.exec(cleaned);
-    if (!match) return null;
+    const without = UTM_LABELLED_WITHOUT_ZONE.exec(cleaned) ?? UTM_WITHOUT_ZONE.exec(cleaned);
+    if (!without) return null;
     zone = 30;
     assumedZone = true;
-    easting = number(match[1]);
-    northing = number(match[2]);
+    easting = number(without[1]);
+    northing = number(without[2]);
   }
   if (zone < 1 || zone > 60 || easting < 100000 || easting > 900000 || northing > 10000000)
     return null;
@@ -189,11 +202,12 @@ function parseDecimal(text) {
 // Degrees with minutes, and perhaps seconds: "40°25.008'N 3°42.21'W", "40°25'00.5"N 3°42'12.6"W". The
 // hemisphere letter (N, S, E, W, or O for oeste) goes after each of them or before each of them, and the
 // degree sign is what tells these from plain numbers. The signs may be the typographic ones (º ′ ″ ’ ”), or
-// two apostrophes for the seconds. Only the last figure of each may have decimals. A west or a south makes
+// two apostrophes for the seconds; the mark of the minutes may be left out ("N 40° 19.860 W 003° 46.179", as
+// geocaching.com writes it). Only the last figure of each may have decimals. A west or a south makes
 // the value negative, and when the letters say that the longitude comes first, they are taken that way.
 const HEMISPHERE = '[NSEWO]';
 const FIGURE = String.raw`(\d+(?:[.,]\d+)?)`;
-const DEGREES_MINUTES_SECONDS = String.raw`([+-]?\d+(?:[.,]\d+)?)\s*°\s*(?:${FIGURE}\s*'\s*(?:${FIGURE}\s*")?)?`;
+const DEGREES_MINUTES_SECONDS = String.raw`([+-]?\d+(?:[.,]\d+)?)\s*°\s*(?:${FIGURE}\s*'?\s*(?:${FIGURE}\s*")?)?`;
 const HEMISPHERE_AFTER = new RegExp(`${DEGREES_MINUTES_SECONDS}\\s*(${HEMISPHERE})?`, 'gi');
 const HEMISPHERE_BEFORE = new RegExp(`(${HEMISPHERE})\\s*${DEGREES_MINUTES_SECONDS}`, 'gi');
 

@@ -162,3 +162,40 @@ test('degrees with minutes are written with the carry done, and what is written 
     }
   }
 });
+
+test('the two formats of geocaching.com are read, and they are the same place', () => {
+  const utm = c.parseCoordinates('30T E 434621 N 4464780');
+  const minutes = c.parseCoordinates('N 40° 19.860 W 003° 46.179');
+  assert.equal(utm.source, 'utm');
+  assert.equal(utm.zone, 30);
+  assert.equal(utm.band, 'T');
+  assert.equal(minutes.source, 'dm');
+  near(minutes.lat, 40 + 19.86 / 60, 1e-12, 'lat');
+  near(minutes.lon, -(3 + 46.179 / 60), 1e-12, 'lon');
+  // Metres of difference at most: the minutes have three decimals, which is about two metres.
+  near(utm.lat, minutes.lat, 2e-5, 'lat of both');
+  near(utm.lon, minutes.lon, 2e-5, 'lon of both');
+});
+
+test('UTM with its labels is read with or without zone, and the E is not taken for a band', () => {
+  const plain = c.parseCoordinates('30T 434621 4464780');
+  for (const text of ['30T E 434621 N 4464780', 'UTM 30T E 434621, N 4464780', '30 E 434621 N 4464780', '30t e 434621 n 4464780']) {
+    const found = c.parseCoordinates(text);
+    near(found.lat, plain.lat, 1e-9, `lat of ${text}`);
+    near(found.lon, plain.lon, 1e-9, `lon of ${text}`);
+  }
+  assert.equal(c.parseCoordinates('30 E 434621 N 4464780').band, null, 'the E is a label');
+  const assumed = c.parseCoordinates('E 434621 N 4464780');
+  assert.equal(assumed.assumedZone, true);
+  near(assumed.lat, plain.lat, 1e-9, 'lat');
+  assert.equal(c.parseCoordinates('E 434621'), null);
+});
+
+test('the mark of the minutes may be left out, with the letters before or after', () => {
+  for (const text of ["N 40° 19.860 W 003° 46.179", "40° 19.860 N 003° 46.179 W", "40°19.860N 3°46.179W"]) {
+    const found = c.parseCoordinates(text);
+    near(found.lat, 40.331, 1e-9, `lat of ${text}`);
+    near(found.lon, -3.76965, 1e-9, `lon of ${text}`);
+  }
+  assert.equal(c.parseCoordinates('N 40° 19.860 W 003° 46.179 and more'), null);
+});
