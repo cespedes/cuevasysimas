@@ -201,6 +201,16 @@ var pointKinds = []namedKind{
 	{Value: "waypoint", Label: "Punto de paso"}, {Value: "access", Label: "Acceso"}, {Value: "other", Label: "Otro"},
 }
 
+// pointKindLabel is what a kind of point is called in the pages; a kind that is not known is said as it is.
+func pointKindLabel(kind string) string {
+	for _, k := range pointKinds {
+		if k.Value == kind {
+			return k.Label
+		}
+	}
+	return kind
+}
+
 // extraPointRows are the blank rows the form offers to add points with.
 const extraPointRows = 3
 

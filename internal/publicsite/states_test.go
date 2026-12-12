@@ -64,3 +64,24 @@ func TestTheStatesAreTheSameInThePagesAndInTheMaps(t *testing.T) {
 		t.Error("a state that does not exist has no name")
 	}
 }
+
+// The kinds of the other points of a place are named in the pages (Go, the form and the table of a place) and
+// in the maps (the shared script): the same kinds with the same names.
+func TestTheKindsOfPointsAreTheSameInThePagesAndInTheMaps(t *testing.T) {
+	data, err := files.ReadFile("static/js/shared/map-places.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := jsObject(t, string(data), "POINT_KIND_LABELS")
+	if len(labels) != len(pointKinds) {
+		t.Errorf("the maps know the kinds %v, the pages %v", labels, pointKinds)
+	}
+	for _, k := range pointKinds {
+		if labels[k.Value] != k.Label || pointKindLabel(k.Value) != k.Label {
+			t.Errorf("%s is %q in the pages and %q in the maps", k.Value, k.Label, labels[k.Value])
+		}
+	}
+	if pointKindLabel("nothing") != "nothing" {
+		t.Error("a kind that is not known is said as it is")
+	}
+}

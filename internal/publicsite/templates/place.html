@@ -34,7 +34,7 @@
         <tbody>
         {{range .Points}}
           <tr>
-            <td>{{.Kind}}</td>
+            <td>{{pointKind .Kind}}</td>
             <td>{{with .Name}}{{.}}{{end}}</td>
             <td>{{coordinates .Lat .Lon}} · <a href="{{osmLink .Lat .Lon}}" target="_blank" rel="noopener noreferrer nofollow">ver</a></td>
           </tr>

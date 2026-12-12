@@ -400,6 +400,7 @@ func TestStaticFiles(t *testing.T) {
 		"/static/js/site-map.js":                                        "javascript",
 		"/static/js/shared/map-base.js":                                 "javascript",
 		"/static/js/shared/coordinates.js":                              "javascript",
+		"/static/js/shared/map-places.js":                               "javascript",
 		"/static/js/converter.js":                                       "javascript",
 		"/static/vendor/leaflet/leaflet.js":                             "javascript",
 		"/static/vendor/leaflet/leaflet.css":                            "text/css",

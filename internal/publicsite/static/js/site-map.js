@@ -1,4 +1,5 @@
-import { createBaseMap, STATE_LABELS, stateColor } from './shared/map-base.js';
+import { createBaseMap, STATE_LABELS } from './shared/map-base.js';
+import { placeMarker, placePopup, pointMarker } from './shared/map-places.js';
 
 // The maps of the public site. They improve the pages, which already say everything: with no script
 // the home page lists the places and a place page shows its coordinates. What a place says is data
@@ -22,23 +23,17 @@ function typeLabel(place) {
 }
 
 function marker(place) {
-  const { lat, lon } = place.coordinates;
-  return L.circleMarker([lat, lon], {
-    radius: 8,
-    weight: 2,
-    color: '#ffffff',
-    fillColor: stateColor(place.state),
-    fillOpacity: 0.95,
-  });
+  return placeMarker(L, { ...place.coordinates, state: place.state });
 }
 
 function popup(place) {
-  const box = el('div', 'popup');
-  const link = el('a', 'popup-name', place.name);
-  link.href = place.url;
-  box.append(link, el('div', 'popup-type', typeLabel(place)));
-  if (place.where) box.append(el('div', 'popup-where', place.where));
-  return box;
+  return placePopup({
+    name: place.name,
+    href: place.url,
+    typeLabel: typeLabel(place),
+    state: place.state,
+    where: place.where,
+  });
 }
 
 // The address of the page of a place is made by the server (names and numbers), and the list says only
@@ -161,24 +156,11 @@ function initPlace(element) {
     return;
   }
   const map = createMap(element);
-  const here = L.circleMarker([data.lat, data.lon], {
-    radius: 9,
-    weight: 2,
-    color: '#ffffff',
-    fillColor: stateColor(data.state),
-    fillOpacity: 0.95,
-  }).addTo(map);
+  const here = placeMarker(L, data, { radius: 9 }).addTo(map);
   here.bindTooltip(data.name, { permanent: false });
   const points = [[data.lat, data.lon]];
   for (const point of data.points || []) {
-    const m = L.circleMarker([point.lat, point.lon], {
-      radius: 6,
-      weight: 2,
-      color: '#ffffff',
-      fillColor: '#444444',
-      fillOpacity: 0.9,
-    }).addTo(map);
-    m.bindTooltip([point.kind, point.name].filter(Boolean).join(': '));
+    pointMarker(L, point).addTo(map);
     points.push([point.lat, point.lon]);
   }
   if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 16 });

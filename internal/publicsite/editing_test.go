@@ -216,6 +216,8 @@ func TestMakingAPlace(t *testing.T) {
 	}
 	if got := ana.get(redirectedTo(created)).Body.String(); !strings.Contains(got, "El lugar se ha añadido") || !strings.Contains(got, "Editar") || !strings.Contains(got, `id="place-map"`) || !strings.Contains(got, "40.85000, -3.65000") {
 		t.Errorf("the page for her: %s", got)
+	} else if !strings.Contains(got, "<td>Aparcamiento</td>") || strings.Contains(got, "<td>parking</td>") {
+		t.Errorf("a point says what it is in words: %s", got)
 	}
 	// Anybody sees the place and its description; where it is, only the registered.
 	anon := s.as("").get(path).Body.String()

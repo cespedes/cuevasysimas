@@ -101,6 +101,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"rich":        renderRichText,
 		"stateLabel":  stateLabel,
 		"stateHelp":   stateHelp,
+		"pointKind":   pointKindLabel,
 		"placeURL":    func(id int64, name string) string { return placePath(id, name) },
 		"osmLink":     osmLink,
 		"coordinates": formatCoordinates,
