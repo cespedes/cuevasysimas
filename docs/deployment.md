@@ -181,9 +181,9 @@ The pages have no cookies, and the only scripts that run are the site's own (the
 load tiles from OpenStreetMap, the IGN and Esri, which therefore see the address of whoever opens
 one: the privacy policy says so, and the content policy that the server sends lets those three
 hosts through and nobody else (`tileHosts` in `internal/publicsite/site.go`; add a provider
-there and in `static/js/layers.js`, and in the policy text). The legal notice and the privacy policy
-are a standard template that has to be revised by whoever answers for the site, and again when
-registration opens.
+there and in `static/js/shared/map-base.js`, and in the policy text; a test checks that the two
+agree). The legal notice and the privacy policy are a standard template that has to be revised by
+whoever answers for the site, and again when registration opens.
 
 ## 8. Accounts of the site (optional)
 

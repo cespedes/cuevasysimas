@@ -1,10 +1,14 @@
-import { createMap, NO_STATE_COLOR, STATE_COLORS, STATE_LABELS } from './layers.js';
+import { createBaseMap, STATE_LABELS, stateColor } from './shared/map-base.js';
 
 // The maps of the public site. They improve the pages, which already say everything: with no script
 // the home page lists the places and a place page shows its coordinates. What a place says is data
 // written by people, so it only ever goes into the page as text, never as markup.
 
 const L = window.L;
+
+function createMap(element) {
+  return createBaseMap(L, element).map;
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -23,7 +27,7 @@ function marker(place) {
     radius: 8,
     weight: 2,
     color: '#ffffff',
-    fillColor: STATE_COLORS[place.state] || NO_STATE_COLOR,
+    fillColor: stateColor(place.state),
     fillOpacity: 0.95,
   });
 }
@@ -161,7 +165,7 @@ function initPlace(element) {
     radius: 9,
     weight: 2,
     color: '#ffffff',
-    fillColor: STATE_COLORS[data.state] || NO_STATE_COLOR,
+    fillColor: stateColor(data.state),
     fillOpacity: 0.95,
   }).addTo(map);
   here.bindTooltip(data.name, { permanent: false });

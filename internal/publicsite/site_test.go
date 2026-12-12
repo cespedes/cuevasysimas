@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -397,7 +398,7 @@ func TestStaticFiles(t *testing.T) {
 	h := e.site(completeLegal, 0)
 	for path, kind := range map[string]string{
 		"/static/js/site-map.js":                                        "javascript",
-		"/static/js/layers.js":                                          "javascript",
+		"/static/js/shared/map-base.js":                                 "javascript",
 		"/static/vendor/leaflet/leaflet.js":                             "javascript",
 		"/static/vendor/leaflet/leaflet.css":                            "text/css",
 		"/static/vendor/leaflet/images/marker-icon.png":                 "image/png",
@@ -472,5 +473,42 @@ func TestRateLimit(t *testing.T) {
 	get(h, host, "/")
 	if rec := get(h, host, "/"); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("the third request of an address: %d, want 429", rec.Code)
+	}
+}
+
+// The servers that the layers of the maps ask for tiles are exactly those that the content policy lets the
+// images of a page with a map come from: a layer added without the policy would be a blank map, and a host left
+// in the policy that no layer uses would be a door that nothing needs.
+func TestTheTilesOfTheLayersAreWhatThePolicyAllows(t *testing.T) {
+	e := newEnv(t)
+	h := e.site(completeLegal, 0)
+	script := get(h, host, "/static/js/shared/map-base.js").Body.String()
+	used := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?:url: '|`)(https://[^/'`]+)").FindAllStringSubmatch(script, -1) {
+		used[m[1]] = true
+	}
+	if len(used) != 3 {
+		t.Fatalf("the layers ask for tiles of %v, want the three providers", used)
+	}
+	allowed := map[string]bool{}
+	for _, directive := range strings.Split(get(h, host, "/").Header().Get("Content-Security-Policy"), ";") {
+		fields := strings.Fields(directive)
+		if len(fields) > 0 && fields[0] == "img-src" {
+			for _, source := range fields[1:] {
+				if strings.HasPrefix(source, "https://") {
+					allowed[source] = true
+				}
+			}
+		}
+	}
+	for host := range used {
+		if !allowed[host] {
+			t.Errorf("a layer asks %s for tiles and the policy does not allow it", host)
+		}
+	}
+	for host := range allowed {
+		if !used[host] {
+			t.Errorf("the policy allows %s and no layer uses it", host)
+		}
 	}
 }

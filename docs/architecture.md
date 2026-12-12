@@ -38,7 +38,11 @@ The catalogue is one Go server and one PostgreSQL database. It has three faces:
   scripts only ask the public API, and tiles come from OpenStreetMap, the IGN and Esri, which is
   why a page with a map has its own, wider, content policy than one with none. What a place says
   is only ever put into a page as text. The home page filters by `q`, `zone` and `bbox`
-  (`publicplaces.Filter`), the same in the pages and in the API.
+  (`publicplaces.Filter`), the same in the pages and in the API. What the maps have in common
+  with the clients that draw the same ones (the layers of tiles, the names and colours of the
+  states of a place, the map with its layers and scale) is in `static/js/shared/map-base.js`, which
+  asks nothing of the page (Leaflet is given to it) so that a client can keep a copy; a test checks
+  that the hosts of its tiles are those that the content policy allows.
 
 ## The people of the site
 
