@@ -399,6 +399,8 @@ func TestStaticFiles(t *testing.T) {
 	for path, kind := range map[string]string{
 		"/static/js/site-map.js":                                        "javascript",
 		"/static/js/shared/map-base.js":                                 "javascript",
+		"/static/js/shared/coordinates.js":                              "javascript",
+		"/static/js/converter.js":                                       "javascript",
 		"/static/vendor/leaflet/leaflet.js":                             "javascript",
 		"/static/vendor/leaflet/leaflet.css":                            "text/css",
 		"/static/vendor/leaflet/images/marker-icon.png":                 "image/png",
@@ -509,6 +511,35 @@ func TestTheTilesOfTheLayersAreWhatThePolicyAllows(t *testing.T) {
 	for host := range allowed {
 		if !used[host] {
 			t.Errorf("the policy allows %s and no layer uses it", host)
+		}
+	}
+}
+
+// The converter of coordinates is a page of its own, for whoever has coordinates in another format than the one
+// that the forms take: it runs the script of the site and asks nobody for anything, tiles included; it is not
+// in the map of the site, and it asks the search engines to stay out.
+func TestTheConverterOfCoordinates(t *testing.T) {
+	e := newEnv(t)
+	h := e.site(completeLegal, 0)
+	rec := get(h, host, "/conversor")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `id="coords"`) || !strings.Contains(body, `src="/static/js/converter.js"`) ||
+		!strings.Contains(body, `content="noindex"`) || strings.Contains(body, "leaflet") {
+		t.Fatalf("the page: %d %s", rec.Code, body)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "https://") || strings.Contains(csp, "connect-src") {
+		t.Errorf("a script of the site, and nothing from anywhere else: %q", csp)
+	}
+	if strings.Contains(get(h, host, "/sitemap.xml").Body.String(), "conversor") {
+		t.Error("the converter is not in the map of the site")
+	}
+	if !strings.Contains(get(h, host, "/robots.txt").Body.String(), "Disallow: /conversor") {
+		t.Error("robots.txt asks to stay out of the converter")
+	}
+	for _, path := range []string{"/", "/aviso-legal"} {
+		if strings.Contains(get(h, host, path).Body.String(), "/conversor") {
+			t.Errorf("%s does not link to the converter: the forms do", path)
 		}
 	}
 }

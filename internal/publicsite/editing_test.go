@@ -146,6 +146,10 @@ func TestMakingAPlace(t *testing.T) {
 	if form.Code != http.StatusOK || !strings.Contains(form.Body.String(), `name="lat"`) || !strings.Contains(form.Header().Get("Cache-Control"), "no-store") {
 		t.Fatalf("the form: %d", form.Code)
 	}
+	// The form takes degrees, and says where to convert them from another format.
+	if !strings.Contains(form.Body.String(), `href="/conversor"`) || strings.Contains(form.Body.String(), "UTM") {
+		t.Error("the form takes degrees and links to the converter, without naming the format")
+	}
 	if !strings.Contains(ana.get("/").Body.String(), `href="/lugares/nuevo"`) {
 		t.Error("the home page offers to add a place")
 	}

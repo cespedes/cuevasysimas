@@ -42,7 +42,10 @@ The catalogue is one Go server and one PostgreSQL database. It has three faces:
   with the clients that draw the same ones (the layers of tiles, the names and colours of the
   states of a place, the map with its layers and scale) is in `static/js/shared/map-base.js`, which
   asks nothing of the page (Leaflet is given to it) so that a client can keep a copy; a test checks
-  that the hosts of its tiles are those that the content policy allows.
+  that the hosts of its tiles are those that the content policy allows. Coordinates are written
+  and shown as decimal degrees only; `static/js/shared/coordinates.js` (pure, shared the same way)
+  reads other formats, and only the converter page (`/conversor`, a script and no tiles) and the
+  place form's link to it use that.
 
 ## The people of the site
 

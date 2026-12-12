@@ -23,6 +23,7 @@
 <script src="/static/vendor/leaflet-markercluster/leaflet.markercluster.js" defer></script>
 <script type="module" src="/static/js/site-map.js"></script>
 {{end}}
+{{if .Script}}<script type="module" src="{{.Script}}"></script>{{end}}
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>

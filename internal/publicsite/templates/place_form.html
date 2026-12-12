@@ -44,7 +44,7 @@
   {{if .Can.coordinates}}
   <fieldset>
     <legend>Dónde está</legend>
-    <p class="muted">Coordenadas decimales (WGS84), por ejemplo 40.85123 y −3.65432.</p>
+    <p class="muted">Coordenadas decimales (WGS84), por ejemplo 40.85123 y −3.65432. Si las tienes en otro formato, <a href="/conversor">conviértelas aquí</a>.</p>
     <div class="grid2">
       <div><label for="lat">Latitud</label><input id="lat" name="lat" type="text" inputmode="decimal" value="{{index .Fields "lat"}}" required></div>
       <div><label for="lon">Longitud</label><input id="lon" name="lon" type="text" inputmode="decimal" value="{{index .Fields "lon"}}" required></div>

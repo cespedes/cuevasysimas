@@ -106,7 +106,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
 		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if strings.HasPrefix(name, "moderation") {
 			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
@@ -136,6 +136,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET "+host+"/aviso-legal", h.route(h.page("notice", "Aviso legal"), false))
 	mux.Handle("GET "+host+"/privacidad", h.route(h.page("privacy", "Política de privacidad"), false))
 	mux.Handle("GET "+host+"/static/{path...}", h.route(h.static, false))
+	mux.Handle("GET "+host+"/conversor", h.routeWith(h.converter, toolPolicy))
 	h.registerAccountRoutes(mux, host)
 }
 
@@ -154,6 +155,9 @@ const (
 	// script asks only the site itself for data.
 	mapPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: " + tileHosts +
 		"; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	// A page with a tool runs the scripts of the site and needs nothing from anybody else, not even tiles.
+	toolPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; form-action 'self'; " +
+		"base-uri 'none'; frame-ancestors 'none'"
 )
 
 // route wraps a handler with the limit of requests and the headers of every page; maps says whether the
@@ -163,6 +167,11 @@ func (h *Handler) route(next http.HandlerFunc, maps bool) http.Handler {
 	if maps {
 		policy = mapPolicy
 	}
+	return h.routeWith(next, policy)
+}
+
+// routeWith is route with the content policy that the page is given.
+func (h *Handler) routeWith(next http.HandlerFunc, policy string) http.Handler {
 	return h.limiter.Limit(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
 		hd.Set("X-Content-Type-Options", "nosniff")
@@ -196,6 +205,8 @@ type page struct {
 	// page the whole width of the window.
 	Map  bool
 	Wide bool
+	// Script is the script of the site that a page with a tool runs (a module).
+	Script string
 
 	// Home.
 	Query  string
@@ -405,6 +416,14 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 }
 
 // page is a page that has only text, such as the legal notice.
+// converter is the page that turns coordinates from one format to the other. It is a tool for whoever has them
+// in another format than the one that the pages take, and stays out of the search engines.
+func (h *Handler) converter(w http.ResponseWriter, r *http.Request) {
+	data := h.newPage(r, "Conversor de coordenadas", "", "")
+	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/converter.js"
+	h.render(w, http.StatusOK, "converter", data)
+}
+
 func (h *Handler) page(name, title string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		h.render(w, http.StatusOK, name, h.newPage(r, title, "", r.URL.Path))
@@ -471,7 +490,7 @@ func (h *Handler) robots(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
 		return
 	}
-	fmt.Fprintf(w, "User-agent: *\nDisallow: /api/\nDisallow: /registro\nDisallow: /entrar\nDisallow: /cuenta\nSitemap: %s\n", h.canonical("/sitemap.xml"))
+	fmt.Fprintf(w, "User-agent: *\nDisallow: /api/\nDisallow: /registro\nDisallow: /entrar\nDisallow: /cuenta\nDisallow: /conversor\nSitemap: %s\n", h.canonical("/sitemap.xml"))
 }
 
 func (h *Handler) sitemap(w http.ResponseWriter, r *http.Request) {
