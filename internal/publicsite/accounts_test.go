@@ -284,7 +284,11 @@ func TestRegisteringAndSigningIn(t *testing.T) {
 	before := s.mail.count()
 	unknown := s.post("/entrar", url.Values{"email": {"nobody@example.com"}})
 	known := s.post("/entrar", url.Values{"email": {"ana@example.com"}})
-	if unknown.Code != known.Code || unknown.Body.String() != known.Body.String() || !strings.Contains(known.Body.String(), "Si hay una cuenta") {
+	// The page gives back the address that was typed, for the form of the code, and nothing else differs.
+	same := func(rec *httptest.ResponseRecorder, email string) string {
+		return strings.ReplaceAll(rec.Body.String(), email, "EMAIL")
+	}
+	if unknown.Code != known.Code || same(unknown, "nobody@example.com") != same(known, "ana@example.com") || !strings.Contains(known.Body.String(), "Si hay una cuenta") {
 		t.Errorf("the answers differ: %d %d", unknown.Code, known.Code)
 	}
 	if s.mail.count() != before+1 {
@@ -364,5 +368,118 @@ func TestThePrivacyPolicySaysWhatAnAccountKeeps(t *testing.T) {
 	without := get(e.site(completeLegal, 0), host, "/privacidad").Body.String()
 	if strings.Contains(without, "teléfono") || strings.Contains(without, "cuevasysimas_session") {
 		t.Error("a site with no accounts says nothing of them")
+	}
+}
+
+// For whoever reads the email on another device, the page of the registration takes the code of six digits that
+// the email carries, and tells how to reach the bot from Telegram itself.
+func TestRegisteringWithTheCode(t *testing.T) {
+	e := newEnv(t)
+	s := e.siteWithAccounts(true)
+	rec := s.post("/registro", url.Values{"name": {"Ana"}, "email": {"ana@example.com"}, "phone": {"600000000"}})
+	pagePath := rec.Header().Get("Location")
+	token := strings.TrimPrefix(pagePath, "/registro/")
+
+	wait := s.get(pagePath).Body.String()
+	if !strings.Contains(wait, "@cuevasysimas_bot") || !strings.Contains(wait, "cualquier mensaje") {
+		t.Errorf("it says to look for the bot in Telegram and write to it: %s", wait)
+	}
+	if strings.Contains(wait, `name="code"`) {
+		t.Error("no code is asked for before the phone is proved")
+	}
+	if res, err := s.people.VerifyPhone(context.Background(), 41, 41, "+34600000000"); err != nil || res != people.PhoneVerified {
+		t.Fatalf("phone: %v %v", res, err)
+	}
+	_, body := s.mail.last()
+	var code string
+	for _, line := range strings.Split(body, "\n") {
+		if c, ok := people.CleanCode(line); ok && c == strings.TrimSpace(line) {
+			code = c
+		}
+	}
+	if code == "" {
+		t.Fatalf("the email has no code: %q", body)
+	}
+	if page := s.get(pagePath).Body.String(); !strings.Contains(page, `action="/registro/codigo"`) || !strings.Contains(page, `name="code"`) {
+		t.Errorf("the page asks for the code: %s", page)
+	}
+
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	if rec := s.do(http.MethodPost, "/registro/codigo", url.Values{"token": {token}, "code": {code}}, "https://evil.example"); rec.Code != http.StatusForbidden {
+		t.Errorf("a code from another site: %d", rec.Code)
+	}
+	bad := s.post("/registro/codigo", url.Values{"token": {token}, "code": {wrong}})
+	if bad.Code != http.StatusUnprocessableEntity || !strings.Contains(bad.Body.String(), "no es correcto") || cookie(bad) != nil {
+		t.Errorf("a wrong code: %d %s", bad.Code, bad.Body.String())
+	}
+	if rec := s.post("/registro/codigo", url.Values{"token": {"nonsense"}, "code": {code}}); rec.Code != http.StatusNotFound {
+		t.Errorf("another registration: %d", rec.Code)
+	}
+	done := s.post("/registro/codigo", url.Values{"token": {token}, "code": {code}})
+	c := cookie(done)
+	if done.Code != http.StatusSeeOther || done.Header().Get("Location") != "/cuenta" || c == nil || len(c.Value) < 40 {
+		t.Fatalf("the right code: %d %q", done.Code, done.Header().Get("Location"))
+	}
+	if rec := s.post("/registro/codigo", url.Values{"token": {token}, "code": {code}}); rec.Code != http.StatusNotFound {
+		t.Errorf("a registration is completed once: %d", rec.Code)
+	}
+}
+
+// Signing in has the code of six digits too, in the page that follows asking for the link; the answers do not
+// tell whether the address has an account.
+func TestSigningInWithTheCode(t *testing.T) {
+	e := newEnv(t)
+	s := e.siteWithAccounts(true)
+	ctx := context.Background()
+	if _, err := s.people.Register(ctx, "Ana", "ana@example.com", "600000000"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.people.VerifyPhone(ctx, 41, 41, "+34600000000"); err != nil || res != people.PhoneVerified {
+		t.Fatalf("phone: %v %v", res, err)
+	}
+	_, regMail := s.mail.last()
+	if _, _, err := s.people.CompleteRegistration(ctx, tokenAfter(regMail, "/registro/confirmar?token="), "test"); err != nil {
+		t.Fatal(err)
+	}
+	sent := s.post("/entrar", url.Values{"email": {"ana@example.com"}})
+	if !strings.Contains(sent.Body.String(), `action="/entrar/codigo"`) || !strings.Contains(sent.Body.String(), `name="code"`) ||
+		!strings.Contains(sent.Body.String(), `name="email" value="ana@example.com"`) {
+		t.Fatalf("the page asks for the code: %s", sent.Body.String())
+	}
+	_, body := s.mail.last()
+	var code string
+	for _, line := range strings.Split(body, "\n") {
+		if c, ok := people.CleanCode(line); ok && c == strings.TrimSpace(line) {
+			code = c
+		}
+	}
+	if code == "" {
+		t.Fatalf("the email has no code: %q", body)
+	}
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	if rec := s.do(http.MethodPost, "/entrar/codigo", url.Values{"email": {"ana@example.com"}, "code": {code}}, "https://evil.example"); rec.Code != http.StatusForbidden {
+		t.Errorf("a code from another site: %d", rec.Code)
+	}
+	bad := s.post("/entrar/codigo", url.Values{"email": {"ana@example.com"}, "code": {wrong}})
+	none := s.post("/entrar/codigo", url.Values{"email": {"nobody@example.com"}, "code": {wrong}})
+	if bad.Code != http.StatusUnprocessableEntity || cookie(bad) != nil || !strings.Contains(bad.Body.String(), "no sirve") {
+		t.Errorf("a wrong code: %d %s", bad.Code, bad.Body.String())
+	}
+	if none.Code != bad.Code || !strings.Contains(none.Body.String(), "no sirve") {
+		t.Errorf("an address with no account is answered the same: %d", none.Code)
+	}
+	done := s.post("/entrar/codigo", url.Values{"email": {"ana@example.com"}, "code": {code}})
+	c := cookie(done)
+	if done.Code != http.StatusSeeOther || done.Header().Get("Location") != "/cuenta" || c == nil || len(c.Value) < 40 {
+		t.Fatalf("the right code: %d %q", done.Code, done.Header().Get("Location"))
+	}
+	if rec := s.post("/entrar/codigo", url.Values{"email": {"ana@example.com"}, "code": {code}}); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a code is used once: %d", rec.Code)
 	}
 }

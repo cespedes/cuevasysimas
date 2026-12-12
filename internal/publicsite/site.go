@@ -106,7 +106,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
 		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if strings.HasPrefix(name, "moderation") {
 			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
@@ -229,7 +229,9 @@ type page struct {
 	Details []string
 	Token   string
 	BotLink string
-	Status  people.Status
+	// BotUsername is the name of the bot, without the @, for the person who looks for it in Telegram.
+	BotUsername string
+	Status      people.Status
 	// Action and Button are the form of a page that asks to confirm (the link of an email), and Refresh asks
 	// the browser to load the page again in a few seconds, for the one that waits for the phone.
 	Action, Button string

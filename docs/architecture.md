@@ -58,9 +58,15 @@ afterwards. There are no passwords:
 3. Then an **email** goes out with a link; opening it shows a button, and pressing it makes the
    account (an account of the catalogue, with an identity of the issuer `cuevasysimas`) and the
    session. The link only shows the button because mail programs open links, and that must not use
-   them up.
+   them up. The email carries a **code of six digits** too, for whoever reads it on a device other
+   than the browser where they registered: the page of the registration (which says that the bot
+   can also be reached from Telegram, by its name) takes it and completes the registration there.
+   It is kept as a hash, and five wrong ones leave only the link.
 4. To **sign in**: the email, and a link, single use and 15 minutes, goes to it (and to Telegram).
-   The answer is the same for an address that has no account.
+   It carries a code of six digits too, which the page that follows takes with the address, for
+   whoever reads the mail on a device other than the browser they are signing in from; five wrong
+   ones leave only the link. The answer is the same for an address that has no account, and so is
+   that of a code that does not work.
 5. A **session** is an opaque token in the cookie `cuevasysimas_session` (`HttpOnly`, `Secure`,
    `SameSite=Lax`), of which only the hash is kept. A page for a person is never kept by a shared
    cache. Every form is checked to come from the site (`Origin`), and the ones that cost an email

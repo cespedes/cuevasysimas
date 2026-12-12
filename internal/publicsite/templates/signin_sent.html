@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>Mira tu correo</h1>
+<p class="lead">Si hay una cuenta con ese correo, te hemos enviado un enlace para entrar.</p>
+<p>Sirve una sola vez y caduca en unos minutos. Mira también la carpeta de spam. Si has vinculado Telegram, también lo recibes allí.</p>
+<p>En lugar de usar el enlace, puedes escribir aquí el código de seis dígitos que has recibido en el correo.</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<form class="form" method="post" action="/entrar/codigo">
+  <input type="hidden" name="email" value="{{index .Form "email"}}">
+  <label for="code">Código del correo</label>
+  <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required>
+  <button type="submit">Entrar</button>
+</form>
+{{end}}

@@ -13,9 +13,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/mail"
 	"strings"
 	"time"
@@ -134,6 +136,42 @@ func newToken() (string, error) {
 func hash(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
+}
+
+// codeDigits is the length of the code that completes a registration, and codeAttempts how many wrong ones a
+// registration takes before it only completes with the link in the email.
+const (
+	codeDigits   = 6
+	codeAttempts = 5
+)
+
+// newCode is a code of six digits, as text.
+func newCode() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%06d", n.Int64()), nil
+}
+
+// hashCode is what is kept of the code of a registration; the id is in it so that two registrations with the
+// same code do not show it.
+func hashCode(registrationID int64, code string) []byte {
+	return hash(fmt.Sprintf("%d:%s", registrationID, code))
+}
+
+// CleanCode is the code that a person typed, with the spaces taken out, and whether it is six digits.
+func CleanCode(input string) (string, bool) {
+	code := strings.Join(strings.Fields(input), "")
+	if len(code) != codeDigits {
+		return "", false
+	}
+	for _, r := range code {
+		if r < '0' || r > '9' {
+			return "", false
+		}
+	}
+	return code, true
 }
 
 // CleanName is a name as it is kept: with the spaces trimmed, 2 to 40 characters and no control character.
@@ -299,15 +337,21 @@ func (s *Service) VerifyPhone(ctx context.Context, senderID, contactUserID int64
 		return 0, err
 	}
 	// The link is sent first: if it cannot be, the phone is not marked and the person can share it again.
+	code, err := newCode()
+	if err != nil {
+		return 0, err
+	}
 	link := s.cfg.SiteURL + "/registro/confirmar?token=" + token
 	if err := s.mail.Send(ctx, email, "Confirma tu correo en Cuevas y simas",
 		"Hola.\n\nPara terminar de registrarte en Cuevas y simas, confirma tu correo en este enlace:\n\n"+link+
+			"\n\nEn lugar de usar el enlace, puedes escribir este código en la página del registro:\n\n"+code+
 			"\n\nCaduca en "+humanDuration(s.cfg.RegistrationTTL)+". Si no has sido tú, ignora este mensaje.\n"); err != nil {
 		return 0, fmt.Errorf("send the confirmation: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `
-		UPDATE catalogue.registrations SET phone_verified_at = $2, telegram_user_id = $3, email_token_hash = $4
-		WHERE id = $1`, id, now, senderID, hash(token)); err != nil {
+		UPDATE catalogue.registrations SET phone_verified_at = $2, telegram_user_id = $3, email_token_hash = $4,
+			code_hash = $5, code_attempts = 0
+		WHERE id = $1`, id, now, senderID, hash(token), hashCode(id, code)); err != nil {
 		return 0, err
 	}
 	return PhoneVerified, nil
@@ -347,6 +391,45 @@ const (
 // CompleteRegistration is the person confirming their email: the account is made and the person is signed in,
 // with a session whose token is answered. The registration is used up.
 func (s *Service) CompleteRegistration(ctx context.Context, emailToken, userAgent string) (string, Person, error) {
+	return s.complete(ctx, `email_token_hash = $1`, hash(emailToken), userAgent)
+}
+
+// ErrWrongCode is a code that does not complete the registration it was given for.
+var ErrWrongCode = errors.New("wrong code")
+
+// CompleteRegistrationWithCode is the same, with the code of six digits that the email carries and the token of
+// the page of the registration, for a person who read the email elsewhere. A wrong code is ErrWrongCode and
+// counts as a try: a registration takes a few (ErrNotFound after them, as for one that is not there), and then
+// only the link completes it.
+func (s *Service) CompleteRegistrationWithCode(ctx context.Context, pageToken, code, userAgent string) (string, Person, error) {
+	code, ok := CleanCode(code)
+	if !ok {
+		return "", Person{}, ErrWrongCode
+	}
+	// The try is counted before the code is compared, in one statement, so that guesses made at the same time
+	// are counted too.
+	var id int64
+	var kept []byte
+	err := s.pool.QueryRow(ctx, `
+		UPDATE catalogue.registrations SET code_attempts = code_attempts + 1
+		WHERE token_hash = $1 AND expires_at > $2 AND phone_verified_at IS NOT NULL AND code_hash IS NOT NULL
+			AND code_attempts < $3
+		RETURNING id, code_hash`, hash(pageToken), s.now(), codeAttempts).Scan(&id, &kept)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", Person{}, ErrNotFound
+	}
+	if err != nil {
+		return "", Person{}, err
+	}
+	if subtle.ConstantTimeCompare(kept, hashCode(id, code)) != 1 {
+		return "", Person{}, ErrWrongCode
+	}
+	return s.complete(ctx, `id = $1`, id, userAgent)
+}
+
+// complete makes the account of the registration that `where` picks out of those whose phone is proved and
+// have not expired (where has the one parameter $1, which is arg).
+func (s *Service) complete(ctx context.Context, where string, arg any, userAgent string) (string, Person, error) {
 	now := s.now()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -358,8 +441,8 @@ func (s *Service) CompleteRegistration(ctx context.Context, emailToken, userAgen
 	var telegramUser int64
 	err = tx.QueryRow(ctx, `
 		SELECT id, display_name, email, phone, telegram_user_id FROM catalogue.registrations
-		WHERE email_token_hash = $1 AND expires_at > $2 AND phone_verified_at IS NOT NULL FOR UPDATE`,
-		hash(emailToken), now).Scan(&id, &name, &email, &phone, &telegramUser)
+		WHERE `+where+` AND expires_at > $2 AND phone_verified_at IS NOT NULL FOR UPDATE`,
+		arg, now).Scan(&id, &name, &email, &phone, &telegramUser)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", Person{}, ErrNotFound
 	}
@@ -450,13 +533,19 @@ func (s *Service) RequestLogin(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO catalogue.login_links (token_hash, account_id, created_at, expires_at) VALUES ($1, $2, $3, $4)`,
-		hash(token), p.AccountID, now, now.Add(s.cfg.LoginLinkTTL)); err != nil {
+	code, err := newCode()
+	if err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO catalogue.login_links (token_hash, account_id, created_at, expires_at, code_hash) VALUES ($1, $2, $3, $4, $5)`,
+		hash(token), p.AccountID, now, now.Add(s.cfg.LoginLinkTTL), hashCode(p.AccountID, code)); err != nil {
 		return err
 	}
 	link := s.cfg.SiteURL + "/entrar/enlace?token=" + token
 	body := "Hola, " + p.DisplayName + ".\n\nPara entrar en Cuevas y simas usa este enlace:\n\n" + link +
-		"\n\nSirve una sola vez y caduca en " + humanDuration(s.cfg.LoginLinkTTL) + ". Si no lo has pedido tú, ignora este mensaje.\n"
+		"\n\nEn lugar de usar el enlace, puedes escribir este código en la página donde pediste entrar:\n\n" + code +
+		"\n\nSirven una sola vez y caducan en " + humanDuration(s.cfg.LoginLinkTTL) + ". Si no lo has pedido tú, ignora este mensaje.\n"
 	mailErr := s.mail.Send(ctx, p.Email, "Tu enlace para entrar en Cuevas y simas", body)
 	if s.messenger != nil {
 		if err := s.messenger.SendText(ctx, chat, body); err != nil && mailErr != nil {
@@ -481,6 +570,49 @@ func (s *Service) PeekLogin(ctx context.Context, token string) (string, error) {
 
 // ConsumeLogin uses a link to sign in, once, and answers the token of a new session.
 func (s *Service) ConsumeLogin(ctx context.Context, token, userAgent string) (string, Person, error) {
+	return s.consumeLogin(ctx, `token_hash = $1`, hash(token), userAgent)
+}
+
+// CompleteLoginWithCode is the same, with the code of six digits that the email carries and the address it was
+// sent to, for a person who read it elsewhere. The code is that of the latest link of the person. A wrong one is
+// ErrWrongCode and counts as a try: a link takes a few (and then it is ErrNotFound, as when there is no account
+// or no link, so that nobody learns from the answer which addresses have one), and only the link itself signs
+// in after that.
+func (s *Service) CompleteLoginWithCode(ctx context.Context, email, code, userAgent string) (string, Person, error) {
+	email, err := CleanEmail(email)
+	if err != nil {
+		return "", Person{}, ErrNotFound
+	}
+	code, ok := CleanCode(code)
+	if !ok {
+		return "", Person{}, ErrWrongCode
+	}
+	// The try is counted before the code is compared, in one statement, so that guesses made at the same time
+	// are counted too.
+	var id, account int64
+	var kept []byte
+	err = s.pool.QueryRow(ctx, `
+		UPDATE catalogue.login_links SET code_attempts = code_attempts + 1
+		WHERE id = (SELECT l.id FROM catalogue.login_links l JOIN catalogue.people p ON p.account_id = l.account_id
+			WHERE p.email = $1 AND p.suspended_at IS NULL AND l.used_at IS NULL AND l.expires_at > $2
+				AND l.code_hash IS NOT NULL
+			ORDER BY l.created_at DESC LIMIT 1)
+			AND code_attempts < $3
+		RETURNING id, account_id, code_hash`, email, s.now(), codeAttempts).Scan(&id, &account, &kept)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", Person{}, ErrNotFound
+	}
+	if err != nil {
+		return "", Person{}, err
+	}
+	if subtle.ConstantTimeCompare(kept, hashCode(account, code)) != 1 {
+		return "", Person{}, ErrWrongCode
+	}
+	return s.consumeLogin(ctx, `id = $1`, id, userAgent)
+}
+
+// consumeLogin uses the link that `where` picks (with the one parameter $1, which is arg), once.
+func (s *Service) consumeLogin(ctx context.Context, where string, arg any, userAgent string) (string, Person, error) {
 	now := s.now()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -490,7 +622,7 @@ func (s *Service) ConsumeLogin(ctx context.Context, token, userAgent string) (st
 	var account int64
 	err = tx.QueryRow(ctx, `
 		UPDATE catalogue.login_links SET used_at = $2
-		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING account_id`, hash(token), now).Scan(&account)
+		WHERE `+where+` AND used_at IS NULL AND expires_at > $2 RETURNING account_id`, arg, now).Scan(&account)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", Person{}, ErrNotFound
 	}

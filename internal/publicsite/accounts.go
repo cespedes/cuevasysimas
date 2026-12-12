@@ -20,6 +20,8 @@ type People interface {
 	RegistrationStatus(ctx context.Context, token string) (people.Status, error)
 	PeekRegistration(ctx context.Context, emailToken string) (string, error)
 	CompleteRegistration(ctx context.Context, emailToken, userAgent string) (string, people.Person, error)
+	CompleteRegistrationWithCode(ctx context.Context, pageToken, code, userAgent string) (string, people.Person, error)
+	CompleteLoginWithCode(ctx context.Context, email, code, userAgent string) (string, people.Person, error)
 	RequestLogin(ctx context.Context, email string) error
 	PeekLogin(ctx context.Context, token string) (string, error)
 	ConsumeLogin(ctx context.Context, token, userAgent string) (string, people.Person, error)
@@ -111,11 +113,13 @@ func (h *Handler) registerAccountRoutes(mux *http.ServeMux, host string) {
 	post("/registro", h.signup, h.registerSubmit)
 	get("/registro/confirmar", h.confirmPage)
 	post("/registro/confirmar", h.signin, h.confirmSubmit)
+	post("/registro/codigo", h.signin, h.codeSubmit)
 	get("/registro/{token}", h.registrationPage)
 	get("/entrar", h.signinForm)
 	post("/entrar", h.signin, h.signinSubmit)
 	get("/entrar/enlace", h.linkPage)
 	post("/entrar/enlace", h.signin, h.linkSubmit)
+	post("/entrar/codigo", h.signin, h.signinCodeSubmit)
 	get("/cuenta", h.accountPage)
 	get("/cuenta/datos.json", h.accountExport)
 	get("/cuenta/borrar", h.deletePage)
@@ -224,11 +228,48 @@ func (h *Handler) registrationPage(w http.ResponseWriter, r *http.Request) {
 		h.message(w, r, http.StatusInternalServerError, "Registro", "Ha habido un problema. Inténtalo de nuevo en unos minutos.")
 		return
 	}
+	h.renderRegistration(w, r, http.StatusOK, token, st, "")
+}
+
+// renderRegistration is the page of a registration: the way to the bot while the phone is not proved, and then
+// where the link was sent and the form of the code that the email carries too.
+func (h *Handler) renderRegistration(w http.ResponseWriter, r *http.Request, status int, token string, st people.Status, problem string) {
 	data := h.accountPageData(r, "Termina tu registro")
-	data.Status = st
-	data.BotLink = "https://t.me/" + h.botUsername
+	data.Status, data.Token, data.Error = st, token, problem
+	data.BotLink, data.BotUsername = "https://t.me/"+h.botUsername, h.botUsername
 	data.Refresh = !st.PhoneVerified
-	h.render(w, http.StatusOK, "registration", data)
+	h.render(w, status, "registration", data)
+}
+
+// codeSubmit completes a registration with the code of six digits of the email, for whoever reads it on a
+// device other than the browser where they began: the page of the registration is where they type it.
+func (h *Handler) codeSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		h.message(w, r, http.StatusBadRequest, "Registro", "No se ha entendido el formulario.")
+		return
+	}
+	token := r.PostForm.Get("token")
+	session, _, err := h.people.CompleteRegistrationWithCode(r.Context(), token, r.PostForm.Get("code"), r.UserAgent())
+	switch {
+	case errors.Is(err, people.ErrWrongCode):
+		st, serr := h.people.RegistrationStatus(r.Context(), token)
+		if serr != nil {
+			h.message(w, r, http.StatusNotFound, "Registro", "Este registro no existe o ha caducado.", "Puedes empezar de nuevo.")
+			return
+		}
+		h.renderRegistration(w, r, http.StatusUnprocessableEntity, token, st, "Ese código no es correcto: son seis dígitos, los del correo.")
+	case errors.Is(err, people.ErrNotFound):
+		h.message(w, r, http.StatusNotFound, "Registro", "Este registro no existe, ha caducado o se han agotado los intentos con el código.",
+			"Si el correo ha llegado, abre su enlace; si no, puedes empezar de nuevo.")
+	case errors.Is(err, people.ErrAlreadyRegistered):
+		h.message(w, r, http.StatusConflict, "Registro", "Ya hay una cuenta con este correo, este teléfono o esta cuenta de Telegram.", "Entra con ella desde «Entrar».")
+	case err != nil:
+		slog.Error("could not complete a registration", "error", err)
+		h.message(w, r, http.StatusInternalServerError, "Registro", "Ha habido un problema. Inténtalo de nuevo en unos minutos.")
+	default:
+		h.setSession(w, session)
+		http.Redirect(w, r, "/cuenta", http.StatusSeeOther)
+	}
 }
 
 func (h *Handler) confirmPage(w http.ResponseWriter, r *http.Request) {
@@ -302,9 +343,38 @@ func (h *Handler) signinSubmit(w http.ResponseWriter, r *http.Request) {
 			slog.Error("could not send a link to sign in", "error", err)
 		}
 	})
-	h.message(w, r, http.StatusOK, "Entrar",
-		"Si hay una cuenta con ese correo, te hemos enviado un enlace para entrar.",
-		"Sirve una sola vez y caduca en unos minutos. Mira también la carpeta de spam. Si has vinculado Telegram, también lo recibes allí.")
+	h.renderLinkSent(w, r, http.StatusOK, email, "")
+}
+
+// renderLinkSent is the page that follows asking for a link to sign in. It is the same for an address that has
+// an account and one that has not, and has the form of the code that the email carries too.
+func (h *Handler) renderLinkSent(w http.ResponseWriter, r *http.Request, status int, email, problem string) {
+	data := h.accountPageData(r, "Entrar")
+	data.Form, data.Error = map[string]string{"email": email}, problem
+	h.render(w, status, "signin_sent", data)
+}
+
+// signinCodeSubmit signs a person in with the code of six digits of the email, for whoever reads it on a device
+// other than the browser where they asked for it. A code that is wrong, one that has run out of tries and an
+// address that has no account all get the same answer.
+func (h *Handler) signinCodeSubmit(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		h.message(w, r, http.StatusBadRequest, "Entrar", "No se ha entendido el formulario.")
+		return
+	}
+	email := r.PostForm.Get("email")
+	session, _, err := h.people.CompleteLoginWithCode(r.Context(), email, r.PostForm.Get("code"), r.UserAgent())
+	switch {
+	case errors.Is(err, people.ErrWrongCode), errors.Is(err, people.ErrNotFound):
+		h.renderLinkSent(w, r, http.StatusUnprocessableEntity, email,
+			"Ese código no sirve: no es correcto, ha caducado o ya se ha usado. Si te has equivocado varias veces, pide un enlace nuevo desde «Entrar».")
+	case err != nil:
+		slog.Error("could not sign a person in", "error", err)
+		h.message(w, r, http.StatusInternalServerError, "Entrar", "Ha habido un problema. Inténtalo de nuevo en unos minutos.")
+	default:
+		h.setSession(w, session)
+		http.Redirect(w, r, "/cuenta", http.StatusSeeOther)
+	}
 }
 
 func (h *Handler) linkPage(w http.ResponseWriter, r *http.Request) {

@@ -102,7 +102,7 @@ func (b *Bot) contact(ctx context.Context, m *telegram.Message, reply func(strin
 	}
 	switch res {
 	case people.PhoneVerified:
-		reply("Teléfono comprobado. Te hemos enviado un correo: abre el enlace que trae para terminar el registro.", telegram.RemoveKeyboard())
+		reply("Teléfono comprobado. Te hemos enviado un correo: abre el enlace que trae para terminar el registro, o escribe su código en la página del registro.", telegram.RemoveKeyboard())
 	case people.PhoneNotYours:
 		reply("Ese contacto no es el tuyo. Pulsa el botón «"+contactButton+"» para enviar el tuyo.", nil)
 	case people.PhoneTaken:

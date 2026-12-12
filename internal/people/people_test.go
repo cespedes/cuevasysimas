@@ -75,6 +75,16 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+// codeIn is the code of six digits that the email of a registration carries, alone on a line.
+func codeIn(body string) string {
+	for _, line := range strings.Split(body, "\n") {
+		if code, ok := people.CleanCode(line); ok && code == strings.TrimSpace(line) {
+			return code
+		}
+	}
+	return ""
+}
+
 func tokenIn(body, marker string) string {
 	i := strings.Index(body, marker)
 	if i < 0 {
@@ -419,5 +429,160 @@ func TestExportAndDelete(t *testing.T) {
 	_, token = e.verified("Ana", "ana@example.com", "600000000", 5)
 	if _, _, err := e.svc.CompleteRegistration(e.ctx, token, ""); err != nil {
 		t.Errorf("registering again: %v", err)
+	}
+}
+
+// The email carries a code of six digits too, which completes the registration from the page where it began, for
+// whoever reads the mail elsewhere. A wrong one is a try, and a registration takes a few; the link still works.
+func TestRegistrationWithTheCode(t *testing.T) {
+	e := newEnv(t)
+	reg, link := e.verified("Ana", "ana@example.com", "600000000", 5)
+	code := codeIn(e.mail.last().Body)
+	if code == "" {
+		t.Fatalf("the email has no code: %q", e.mail.last().Body)
+	}
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	// Not six digits is refused without counting as a try, and spaces do not matter.
+	for _, bad := range []string{"", "12345", "1234567", "12345a", wrong[:3] + "-" + wrong[3:]} {
+		if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, bad, ""); !errors.Is(err, people.ErrWrongCode) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	// It needs the page of the registration, and a registration that is not there is not found.
+	if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, "nonsense", code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("another page: %v", err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, wrong, ""); !errors.Is(err, people.ErrWrongCode) {
+			t.Fatalf("try %d: %v", i, err)
+		}
+	}
+	session, person, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, code[:3]+" "+code[3:], "test")
+	if err != nil || session == "" || person.Email != "ana@example.com" {
+		t.Fatalf("the right code after four wrong ones: %q %+v %v", session, person, err)
+	}
+	if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("a registration is used up: %v", err)
+	}
+	if _, _, err := e.svc.CompleteRegistration(e.ctx, link, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("and so is its link: %v", err)
+	}
+
+	// After the tries the code is no good, even the right one, and the link of the email completes it.
+	reg, link = e.verified("Beto", "beto@example.com", "611111111", 6)
+	code = codeIn(e.mail.last().Body)
+	wrong = "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	for i := 0; i < 5; i++ {
+		e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, wrong, "")
+	}
+	if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("after five wrong codes: %v", err)
+	}
+	if _, _, err := e.svc.CompleteRegistration(e.ctx, link, ""); err != nil {
+		t.Errorf("the link still completes it: %v", err)
+	}
+}
+
+// Nobody has a code before the phone is proved: there is nothing to guess.
+func TestNoCodeBeforeThePhone(t *testing.T) {
+	e := newEnv(t)
+	reg, _ := e.svc.Register(e.ctx, "Ana", "ana@example.com", "600000000")
+	if _, _, err := e.svc.CompleteRegistrationWithCode(e.ctx, reg.Token, "123456", ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("a registration with no phone proved: %v", err)
+	}
+}
+
+// The email of a sign-in carries the code of six digits too, which signs in from the page where it was asked for.
+// It is the code of the latest link, a wrong one is a try, and the answer for an address that has no account is
+// the one for a link that ran out of tries.
+func TestSigningInWithTheCode(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.verified("Ana", "ana@example.com", "600000000", 5)
+	_, person, err := e.svc.CompleteRegistration(e.ctx, token, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequestLogin(e.ctx, "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := codeIn(e.mail.last().Body)
+	if code == "" || len(e.tg.texts[5]) != 1 || !strings.Contains(e.tg.texts[5][0], code) {
+		t.Fatalf("the code is in the email and in Telegram: %q %v", code, e.tg.texts)
+	}
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	for _, bad := range []string{"", "12345", "12345a"} {
+		if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", bad, ""); !errors.Is(err, people.ErrWrongCode) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "nobody@example.com", code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("an address with no account: %v", err)
+	}
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "not an email", code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("not an address: %v", err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", wrong, ""); !errors.Is(err, people.ErrWrongCode) {
+			t.Fatalf("try %d: %v", i, err)
+		}
+	}
+	session, got, err := e.svc.CompleteLoginWithCode(e.ctx, " ANA@example.com ", code[:3]+" "+code[3:], "Agent/2.0")
+	if err != nil || got.AccountID != person.AccountID {
+		t.Fatalf("the right code after four wrong ones: %+v %v", got, err)
+	}
+	if _, err := e.svc.Authenticate(e.ctx, session); err != nil {
+		t.Errorf("the session: %v", err)
+	}
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", code, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("a code is used once: %v", err)
+	}
+
+	// After five wrong ones the code is no good, and a new link has a new code.
+	*e.now = e.now.Add(2 * time.Minute)
+	if err := e.svc.RequestLogin(e.ctx, "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	first := codeIn(e.mail.last().Body)
+	wrong = "000000"
+	if first == wrong {
+		wrong = "111111"
+	}
+	for i := 0; i < 5; i++ {
+		e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", wrong, "")
+	}
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", first, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("after five wrong codes: %v", err)
+	}
+	link := tokenIn(e.mail.last().Body, "/entrar/enlace?token=")
+	if _, _, err := e.svc.ConsumeLogin(e.ctx, link, ""); err != nil {
+		t.Errorf("the link still signs in: %v", err)
+	}
+	*e.now = e.now.Add(2 * time.Minute)
+	if err := e.svc.RequestLogin(e.ctx, "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	second := codeIn(e.mail.last().Body)
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", second, ""); err != nil {
+		t.Errorf("a new link has a new code: %v", err)
+	}
+
+	// An expired code is no good either.
+	*e.now = e.now.Add(2 * time.Minute)
+	if err := e.svc.RequestLogin(e.ctx, "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	late := codeIn(e.mail.last().Body)
+	*e.now = e.now.Add(16 * time.Minute)
+	if _, _, err := e.svc.CompleteLoginWithCode(e.ctx, "ana@example.com", late, ""); !errors.Is(err, people.ErrNotFound) {
+		t.Errorf("an expired code: %v", err)
 	}
 }

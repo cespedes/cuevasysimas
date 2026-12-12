@@ -3,11 +3,20 @@
 <h1>Mira tu correo</h1>
 <p class="lead">Teléfono comprobado, {{.Status.DisplayName}}.</p>
 <p>Te hemos enviado un correo a <strong>{{.Status.EmailHint}}</strong>. Abre el enlace que trae para terminar el registro. Si no llega, mira la carpeta de spam.</p>
+<p>En lugar de usar el enlace, puedes escribir aquí el código de seis dígitos que has recibido en el correo.</p>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+<form class="form" method="post" action="/registro/codigo">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <label for="code">Código del correo</label>
+  <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required>
+  <button type="submit">Terminar el registro</button>
+</form>
 {{else}}
 <h1>Comprueba tu teléfono</h1>
 <p class="lead">Hola, {{.Status.DisplayName}}. Falta un paso.</p>
 <ol class="steps">
-  <li>Abre nuestro bot de Telegram: <a class="button" href="{{.BotLink}}" rel="noopener noreferrer">Abrir Telegram</a></li>
+  <li>Abre nuestro bot de Telegram: <a class="button" href="{{.BotLink}}" rel="noopener noreferrer">Abrir Telegram</a><br>
+    Si Telegram está en otro dispositivo, ábrelo allí, busca <strong>@{{.BotUsername}}</strong> y mándale cualquier mensaje.</li>
   <li>Pulsa «Iniciar» y después el botón «Compartir mi teléfono» (si no lo ves, pulsa el icono de teclado junto al cuadro de mensaje). Tiene que ser el teléfono que escribiste.</li>
   <li>Vuelve aquí: esta página se actualiza sola, y te llegará un correo con un último enlace.</li>
 </ol>
