@@ -1,0 +1,165 @@
+# Integration roadmap: one application for the site and the intranet
+
+Where the code of the site and the code of the intranet of the club (`katiuskas-intranet`) are
+going to meet, step by step. The aim, decided: **what a person can do with the places in the
+intranet is what a person of the catalogue can do in the site**, with the same code, the same calls
+to the API and the same behaviour, without copying files by hand and without the two projects
+depending on each other's releases. The general decisions are in `roadmap.md`; this page is the
+detail of how to get there and in what order.
+
+## The idea
+
+The site is built in two halves:
+
+- **Documents** (the home page, a place, the legal pages, signing up and in) are written by the
+  server. Search engines, the previews of a link and people with no script read them. They stay
+  as they are.
+- **The application** (adding and editing places, their points and files, the history, the
+  moderation, later systems and zones) is HTML, CSS and JS over the API. It is **owned by this
+  repository** and used by two hosts: the pages of the site, and the intranet.
+
+The application never talks to a fixed place. It is given a **host**, an object that the page
+that loads it builds, with what changes from one home to the other:
+
+| The host gives | In the site | In the intranet |
+|---|---|---|
+| `api(method, path, body)` | `fetch` to `/api/v1` with the session cookie | its own `api.js`, to its proxy, which signs an assertion |
+| `me` | `GET /api/v1/me` | the same, through the proxy |
+| `link(kind, id)` | the addresses of the site | the addresses of `/lugares` |
+| `pieces` (optional) | none | activities of a place, the outbox of changes, its modal and layout |
+
+What the application needs from outside is only that. The API is the contract: the calls are the
+same in both homes (`api.md`), and the rules of who may do what are applied by the server, never
+by the application, which only hides what `GET /api/v1/me` says does not work.
+
+## What is already done
+
+- **One way of editing.** The API of the places edits through the same service as the forms of the
+  site: revisions with a note and a base revision, limits for the registered, an edit that changes
+  nothing writes nothing. History, restoring, reports and `GET /api/v1/me` are routes. The people
+  of the site use them with the cookie of their session, checked to come from the site.
+- **Shared modules**, in plain JS with tests in Node: the map base (`map-base.js`), the markers and
+  popup of a place (`map-places.js`) and the reading and writing of coordinates
+  (`coordinates.js`), used by the home page, the pages of a place and the forms.
+- **Both homes already use the catalogue.** The intranet forwards `/api/v1/places…` with signed
+  assertions; systems and the mirror of OpenStreetMap are open to any client.
+
+## Steps
+
+Each step leaves everything working and can be stopped there. A step is not started until the
+one before it has been used for a while.
+
+### 1. The core of the application, in this repository
+
+Build the application inside the site, one **vertical slice** at a time, each used by people of
+the site with the cookie and compared against the form that it replaces:
+
+1. **Editing a place**: the form (fields that depend on the type, the coordinates in any of the
+   formats that are read, the other points), its note, the base revision and what to do on
+   `409 edit_conflict` (show what changed and let the person decide), and the limits that
+   `/me` gives.
+2. **History and restoring**, and the report of a place.
+3. **The list and the map** with their filters (the home page, in its application form: the
+   documents keep their static version for the ones with no script).
+4. **The view of a place**, with its points, files and what the person may do.
+5. **Photos and files**: attaching, the caption, removing.
+
+How it is built:
+
+- A folder of its own (for example `web/places-app/`), served by the site under a path that has
+  a version in it, with no build step: ES modules, one file per piece, CSS with the site's
+  variables. Leaflet stays copied, as now.
+- The pieces take the `host` and nothing global. Calls to the API go only through `host.api`.
+- Strict content policy kept: no inline script, no inline style, the same three tile providers.
+- Tests in Node for the logic (what to show for a `me`, how a conflict is merged, how a body is
+  made from a form) and a test in Go that every page that loads the application keeps the policy.
+- The forms of the server stay **until the slice that replaces each one is equal to it**; then
+  the form, its route and its tests are deleted in the same change.
+
+### 2. Moderation through the API
+
+Today moderation is pages of the server. Move it to routes (`/api/v1/moderation/…`): the queue
+of reports and closing one, the latest changes, undoing what a person did across places,
+suspending an account. Only moderators (`me.moderator`) may call them. Then the moderation page
+becomes one more piece of the application. It is the last server-written interactive page.
+
+### 3. Systems, zones and the rest, for the people of the site
+
+Systems, zones, links to OpenStreetMap, references and the visibility of a place are for people
+in a group today. Opening them to the registered is **a decision about permissions before it is
+code**: who may create a zone, who may join a cavity to a system, who may say how open a place
+is. Each one gets its rule in `contract.md`, its tests of refusal, and only then the piece in the
+application. The ones that stay for clients (references, the mirror) never reach the application
+of the site.
+
+### 4. The intranet uses the application
+
+The only step that touches the other repository, and so it is done by its owner or with their
+express permission, one slice at a time:
+
+1. **Vendoring.** The intranet receives the application as a folder pinned to a version, copied
+   by a command (`make sync` or similar) that writes the version into a file; it is committed
+   there. It is **not** loaded from the site at run time: that would break the offline use,
+   make the intranet depend on a site it does not control, and make a release of one a release of
+   the other. The intranet decides when to take a new version.
+2. **The host of the intranet**: its `api.js` and its proxy are the `host.api`; its links are
+   `link`; activities and the outbox are `pieces`. What the intranet has that the application
+   does not (activities, its layout, its modal) stays in the intranet and plugs in through
+   `pieces`.
+3. **Replace by slices**: for each page of `/lugares` the application's piece takes the place of
+   the intranet's own, in the order of step 1, and the old file is deleted in the same change.
+   The intranet's own tests of that page are kept as the evidence that nothing was lost.
+4. **Homogenize** what differs: if the intranet had a behaviour that the application lacks and
+   it is wanted, it goes into the application (and so into the site); if it is not wanted, it
+   goes. The same API calls in both are the rule, and a call that only one of them makes is
+   either added to the API or removed.
+
+The result: the 5,300 lines of JS and the CSS of `/lugares` of the intranet shrink to the host
+and the pieces that are the club's own.
+
+### 5. Place pages in the intranet that read with no script (optional)
+
+A place of the intranet could show its information even with no script (with the parts that need
+JS, such as activities, completed by it). It needs two things that the intranet does not have: an
+HttpOnly cookie session instead of a token in the page, and one generator of the HTML of a place.
+The preferred way is that the catalogue gives the view of a place as an HTML fragment (`Accept:
+text/html`) that the intranet embeds, so that there is **one** generator. It has little value for
+an intranet (no search engines, and offline use is better covered by step 6), so it is done only
+if somebody asks for it and after the others.
+
+### 6. Progressive web app
+
+On top of the application, in both homes:
+
+- A manifest and a **service worker** that keeps the pieces of the application, the places that
+  were seen and the map tiles of an area chosen for the field, where a cave has no coverage.
+- An **outbox** for changes made without a connection, sent when it comes back. The intranet's
+  service worker and outbox are the model, and the outbox is the one thing that needs the API to
+  be safe to repeat: every change that waits carries its `base_revision`, so that sending it late
+  is a conflict that the person resolves, never a silent overwrite.
+- The shared pieces ask nothing of the host about this beyond `pieces.outbox`.
+
+## Rules that keep the two homes together
+
+- **The API only grows.** A field or a route is added, never changed under a client; a change that
+  cannot be additive is a new version of the path. The application tolerates a field it does not
+  know and reads `me` instead of guessing the permissions.
+- **One version of the application at a time per home**, written in the file that the intranet
+  copies. The site always runs the latest one; the intranet runs the one it took, so the API has
+  to keep serving it for as long as the intranet has not moved.
+- **No logic of permissions in the application.** If a button depends on a rule, the rule is
+  in `/me` or in the answer of the server.
+- **Documents never need the application.** A page that is read by a search engine or a link
+  preview is complete with no script.
+- **Language**: code, comments and docs in English, texts for people in Spanish, as now.
+
+## Open questions
+
+- **The shape of the host** is a sketch until step 1 makes the first two slices; it is expected to
+  change there, before the intranet depends on it.
+- **How the application is shared with other clients** (other clubs): the same vendored folder, or
+  a published package. Not decided until a second client asks.
+- **Entering the site from an organization** (`roadmap.md`, step 2) changes who is `me` for the
+  people of a client; it should be solved before the application is shown to them in the site.
+- **The size of the application** and what is loaded on a page that only needs to read: the pieces
+  have to be loadable one by one.

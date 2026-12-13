@@ -33,7 +33,8 @@ Decided:
   same way from the site as from the intranet, and so that it can be a PWA. No interactive page
   is added as a server template any more; the forms that exist go away as the application equals
   them. Go, PostgreSQL, HTML, CSS and JS, no build step and no dependency but the ones that
-  cannot be left out (Leaflet, copied).
+  cannot be left out (Leaflet, copied). How the application is shared with the intranet, step by
+  step, is in `integration.md`.
 
 ## The way there
 
