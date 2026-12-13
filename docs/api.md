@@ -31,17 +31,20 @@ Contents:
   do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
   of visibility (`PlaceVisibility`).
 - **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
-  of the reference data and of the zones (`GET` only: they read the tree, to say where a place is)
-  with the cookie of their session instead of an assertion.
+  of the reference data (`GET` only), of the zones (they read the tree and add a zone where it is
+  missing), of the list of systems and of how open a place is (for whoever manages it) with the
+  cookie of their session instead of an assertion.
   A request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
   say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
   forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
   over the cookie. They are *registered* (in no group): they see and edit what a place leaves open
-  to the registered, and the rest of the API (systems, adding or changing a zone, locating or
-  geocoding, the mirror of OpenStreetMap, references, settings, deleting) is `403 forbidden` to
-  them. Their changes are limited (`/me` says
-  the numbers):
-  `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`;
+  to the registered, and the rest of the API (creating or changing a system, changing or deleting
+  a zone, locating or geocoding, the mirror of OpenStreetMap, references, the grants of a place,
+  deleting) is `403 forbidden` to them. How open a place is can only be changed by whoever
+  manages it, which for them is the moderators: a place that a person of the site makes is granted
+  to nobody. Their changes are limited (`/me` says the numbers):
+  `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`,
+  `too_many_zones`;
   texts and points are limited (`400 text_too_long`, `too_many_points`) and they attach only images
   and PDFs (`400 file_type_not_allowed`). The members of a client are not limited, and the places
   they make start private as always; those that a person of the site makes start open to the
@@ -239,7 +242,7 @@ metres above sea level.
   that an application shows only what works: `name`, `issuer`, `kind` (`member` or `registered`),
   `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `moderate`) and,
   for a person of the site, `limits` (`changes_per_hour`, `places_per_day`, `reports_per_day`,
-  `files_per_day`, `points_per_place`).
+  `files_per_day`, `points_per_place`, `zones_per_day`).
   - returns: 200 `Me`
 - **DELETE** `/places/{id}` — *Whoever manages the place*. Deletes a place with its points, its
   history and its files, unless a client uses it (see "Clients: references and names").
@@ -405,8 +408,11 @@ may not know exists is an `unknown_place`, one they may not edit a 403, and a `s
 that they may not join is left as it was. The reference data is for the admins of the trusted
 issuers to change.
 
-- **GET** `/systems` — *Any person in a group*. Every system by name (ignoring case), each with its
-  cavities by name.
+- **GET** `/systems` — *Any person in a group, or of the site*. Every system by name (ignoring
+  case), each with its cavities by name; whoever asks is given only the systems and the cavities
+  that they may know exist. It is how a person of the site finds the system to say a cavity is in
+  (`system_id` of `POST` and `PUT /places`, which puts it there only if they may edit it and
+  every cavity of the system); the rest of the routes of the systems are for the clients.
   - returns: 200 `[SystemListItem]`
 - **POST** `/systems` — *Any person in a group*. Creates a system.
   - body: `name*` (at most 200 characters, unique ignoring case), `description`
@@ -527,16 +533,18 @@ them is for admin alone.
 - **GET** `/areas/{id}` — *Any person in a group, or of the site*. One zone with its `ancestors`, the country first.
   - returns: 200 `Area`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **POST** `/areas` — *Any person in a group; admin to add a country or a zone in Spain*. Adds a
+- **POST** `/areas` — *Any person in a group or of the site; admin to add a country or a zone in
+  Spain*. Adds a
   zone below another or, without `parent_id` (or with 0), a country: a zone in no other one, a
   "País" unless a `kind` says otherwise. A zone in Spain, at any depth, is only added by an admin:
-  they come from the INE's lists.
+  they come from the INE's lists. A person of the site adds at most 10 a day (`/me` says it).
   - body: `parent_id`, `name*` (at most 200 characters; unique below the same zone ignoring case,
     accents and punctuation), `kind` (at most 60 characters). Without a `kind` it is the kind of the
     zones already below that one; with none below it yet, it has to be given.
   - returns: 201 `Area`
   - errors: 400 `invalid_body`, `unknown_area`, `area_name_required`, `area_kind_required`,
-    `area_text_too_long`; 403 `area_root_admin_only`, `area_spain_admin_only`; 409 `duplicate_area`
+    `area_text_too_long`; 403 `area_root_admin_only`, `area_spain_admin_only`; 409 `duplicate_area`;
+    429 `too_many_zones` (a person of the site)
 - **PUT** `/areas/{id}` — *Admin*. Renames a zone, if a `kind` is given changes it (a country can be
   renamed) and, if `parent_id` is in the body, moves it with all that is below it below another zone
   (`null` makes it a country); without `parent_id` it stays where it is.
@@ -783,7 +791,7 @@ Gives a principal a level of access to a place:
 | `groups`, `roles` | `[text]`, as the assertion says them |
 | `moderator` | boolean |
 | `can` | `{create_places, manage_reference_data, moderate}`, booleans |
-| `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place}`; only for a person of the site |
+| `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place, zones_per_day}`; only for a person of the site |
 
 ### `Place`
 
@@ -806,6 +814,7 @@ Everything of a `PlaceListItem`, and:
 | `file_count` | number |
 | `revision` | number: the latest revision of the place, which an edit names as its `base_revision` |
 | `editable` | `[text]`: the parts of the place that the person may change (`place`, `measures`, `coordinates`, `points`, `access`, `sheet`, `files`, `authors`); only in `GET /places/{id}` |
+| `manageable` | `true` if the person manages the place (they may change how open it is); only in `GET /places/{id}`, absent otherwise |
 | `grants` | `[Grant]`, who the place is granted to; only for whoever manages it (left out for anybody else) |
 
 `area_id` is the most specific zone it is in; `area_ids` are that zone and the ones it is in, the

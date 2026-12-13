@@ -149,13 +149,16 @@ work with no script), as far as the place says:
   search, filters and order with no page in it, `places-view.js` draws the table and the map; the
   shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages),
   and adding a place, at `/app/lugares/nuevo` (the same editor with no place; the zone is picked
-  by a search of the tree, which the people of the site read), and the page of a place, at
+  by a search of the tree, which the people of the site read and add to, and the cavity says its
+  system, chosen among those that the person may know), and the page of a place, at
   `/app/lugares/{slug}` (`place-info.js` says which parts there are
   and what each says, from what the API leaves out for the person; `place-view.js` draws it with
   the small map; `files.js` and `files-view.js` are the photos and documents, in the page of the
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
-  `richtext.go` and is tested with the same cases, and turns them into nodes, never markup).
+  `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `visibility.js` and `visibility-view.js` are the panel that says how open a place is, drawn only
+  where the place says the person manages it).
   `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
   API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,
   `history-view.js` and `report-view.js` draw it, `dom.js` builds the page with text only, and

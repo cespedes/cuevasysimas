@@ -142,7 +142,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/places/{id}/history", a.ProtectPeople(h.guard(see, access.PartPlace, h.gate("GET", h.history))))
 	mux.Handle("POST /api/v1/places/{id}/revert", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.revert)))))
 	mux.Handle("POST /api/v1/places/{id}/reports", a.ProtectPeople(h.guard(see, access.PartPlace, h.gate("POST", h.report))))
-	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
+	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
 	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
 	mux.Handle("DELETE /api/v1/places/{id}", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
@@ -166,7 +166,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	// Systems link caves of any place: each viewer sees the cavities they may see, and changes a system only
 	// if they may edit every one of its cavities (guardSystem).
-	mux.Handle("GET /api/v1/systems", a.Protect(h.gate("GET", h.listSystems)))
+	mux.Handle("GET /api/v1/systems", a.ProtectPeople(h.gate("GET", h.listSystems)))
 	mux.Handle("POST /api/v1/systems", a.Protect(h.gate("POST", h.createSystem)))
 	mux.Handle("GET /api/v1/systems/{id}", a.Protect(h.gate("GET", h.getSystem)))
 	mux.Handle("PUT /api/v1/systems/{id}", a.Protect(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
@@ -567,6 +567,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 			seen.Editable = append(seen.Editable, part)
 		}
 	}
+	seen.Manageable = p.CanManage(viewer, now)
 	httpapi.WriteJSON(w, http.StatusOK, seen)
 }
 

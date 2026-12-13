@@ -218,3 +218,25 @@ test('the zone of an edit is the one in the form, and a change of it is merged l
   assert.equal(merged.values.name, 'Mío');
   assert.deepEqual(merged.taken, ['area_id']);
 });
+
+test('an edit says the system of the cavity, or the API would take it out of it', () => {
+  const v = f.valuesOf({ ...place, system_id: 4 });
+  assert.equal(v.system_id, '4');
+  assert.equal(f.bodyOf(v, { place, types, editable: ['place'] }).body.system_id, 4);
+  assert.equal(f.bodyOf({ ...v, system_id: '' }, { place, types, editable: ['place'] }).body.system_id, undefined);
+  // What is not a cavity has no system.
+  const refuge = { ...place, type_id: 8 };
+  assert.equal(f.bodyOf({ ...f.valuesOf(refuge), system_id: '4' }, { place: refuge, types, editable: ['place'] }).body.system_id, undefined);
+  const merged = f.merge(v, { ...v, name: 'Mío' }, { ...v, system_id: '9' });
+  assert.equal(merged.values.system_id, '9');
+  assert.deepEqual(merged.taken, ['system_id']);
+});
+
+test('a zone to be added is checked, and its body has the kind only if it was said', () => {
+  assert.notEqual(f.checkZone('', ''), '');
+  assert.notEqual(f.checkZone('x'.repeat(201), ''), '');
+  assert.notEqual(f.checkZone('Algarve', 'x'.repeat(61)), '');
+  assert.equal(f.checkZone('Algarve', 'Región'), '');
+  assert.deepEqual(f.zoneBody('7', ' Algarve ', ''), { parent_id: 7, name: 'Algarve' });
+  assert.deepEqual(f.zoneBody(7, 'Algarve', ' Región '), { parent_id: 7, name: 'Algarve', kind: 'Región' });
+});

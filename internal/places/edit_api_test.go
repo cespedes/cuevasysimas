@@ -385,9 +385,9 @@ func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
 
 	for _, session := range []string{ana, moderator} {
 		for _, r := range []struct{ method, path string }{
-			{"GET", "/api/v1/systems"}, {"POST", "/api/v1/systems"}, {"GET", "/api/v1/osm/elements"},
+			{"POST", "/api/v1/systems"}, {"GET", "/api/v1/systems/1"}, {"PUT", "/api/v1/systems/1/places"}, {"GET", "/api/v1/osm/elements"},
 			{"GET", "/api/v1/places/refs?ids=1"}, {"PUT", placePath(club, "/links/osm")},
-			{"PUT", placePath(club, "/settings/visibility")}, {"DELETE", placePath(club, "")},
+			{"GET", placePath(club, "/settings/grants")}, {"PUT", placePath(club, "/settings/grants")}, {"DELETE", placePath(club, "")},
 			{"POST", "/api/v1/places/types"}, {"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
 		} {
 			if rec := e.asSite(r.method, r.path, session, map[string]any{}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
@@ -526,5 +526,61 @@ func TestTheFilesAreNotMoreOpenThanTheLocation(t *testing.T) {
 	bea := e.site.Session(t, e.tx, "Bea", false)
 	if got := removable(e.asSite("GET", files, bea, nil)); got["mine.png"] || got["club.png"] {
 		t.Errorf("a person who attached nothing removes nothing: %v", got)
+	}
+}
+
+// A person of the site finds out which systems there are, to say which one a cavity is in, and puts it in one only if
+// they may edit it and every cavity of the system: the systems follow their cavities. How open a place is changes only
+// for whoever manages it, which is a moderator and not the person who made the place.
+func TestThePeopleOfTheSiteJoinCavitiesToSystemsAndNothingMore(t *testing.T) {
+	e := newEnv(t)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	moderator := e.site.Session(t, e.tx, "Moni", true)
+	empty := e.newSystem("Sistema vacío", nil)
+	closed := e.newPlace(e.cavidad, "Cavidad cerrada", nil) // private: Ana does not know it exists
+	secret := e.newSystem("Sistema cerrado", nil)
+	status(t, e.json("PUT", fmt.Sprintf("/api/v1/systems/%d/places", secret.ID), e.member.token, map[string]any{"place_ids": []int64{closed.ID}}), http.StatusOK)
+
+	type listed struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	}
+	rec := e.asSite("GET", "/api/v1/systems", ana, nil)
+	status(t, rec, http.StatusOK)
+	var seen []listed
+	if err := json.Unmarshal(rec.Body.Bytes(), &seen); err != nil || len(seen) != 1 || seen[0].ID != empty.ID {
+		t.Fatalf("Ana sees the systems that she may know: %v %s", err, rec.Body.String())
+	}
+	if all := decode[[]listed](t, e.json("GET", "/api/v1/systems", e.member.token, nil)); len(all) != 2 {
+		t.Errorf("a member sees them all: %v", all)
+	}
+
+	// She makes a cavity, and puts it in the system that is empty; in the other she cannot, and it stays as it was.
+	rec = e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", map[string]any{"system_id": empty.ID}))
+	status(t, rec, http.StatusCreated)
+	mine := decode[places.Place](t, rec)
+	if mine.SystemID == nil || *mine.SystemID != empty.ID {
+		t.Fatalf("the cavity is in the system: %+v", mine.SystemID)
+	}
+	rec = e.asSite("PUT", placePath(mine, ""), ana, body(e.cavidad, "Cueva de Ana", map[string]any{"system_id": secret.ID, "base_revision": mine.Revision}))
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.SystemID == nil || *got.SystemID != empty.ID {
+		t.Errorf("a system whose cavities she may not edit is not joined: %v", got.SystemID)
+	}
+
+	// How open a place is changes for whoever manages it: a moderator, not the person who made it.
+	open := map[string]any{"place": "public", "location": "registered", "content": "registered", "edit": "registered"}
+	errorCode(t, e.asSite("PUT", placePath(mine, "/settings/visibility"), ana, open), http.StatusForbidden, "forbidden")
+	manageable := func(session string) bool {
+		rec := e.asSite("GET", placePath(mine, ""), session, nil)
+		status(t, rec, http.StatusOK)
+		return decode[places.Place](t, rec).Manageable
+	}
+	if manageable(ana) || !manageable(moderator) {
+		t.Errorf("the place says who manages it: she %v, the moderator %v", manageable(ana), manageable(moderator))
+	}
+	status(t, e.asSite("PUT", placePath(closed, "/settings/visibility"), moderator, open), http.StatusOK)
+	if all := decode[[]listed](t, e.asSite("GET", "/api/v1/systems", ana, nil)); len(all) != 2 {
+		t.Errorf("a moderator opened the cavity, so the system is there for her: %v", all)
 	}
 }

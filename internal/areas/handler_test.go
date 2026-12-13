@@ -981,7 +981,6 @@ func TestThePeopleOfTheSiteReadTheZonesAndNothingMore(t *testing.T) {
 	}{
 		{"GET", "/api/v1/areas/locate?lat=40.5&lon=-3.7", nil},
 		{"GET", "/api/v1/areas/geocode?q=madrid", nil},
-		{"POST", "/api/v1/areas", map[string]any{"parent_id": e.portugal, "name": "Algarve", "kind": "Región"}},
 		{"PUT", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), map[string]any{"name": "Otro"}},
 		{"DELETE", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), nil},
 		{"POST", fmt.Sprintf("/api/v1/areas/%d/merge", e.valdemanco), map[string]any{"into_id": e.madrid}},
@@ -992,8 +991,50 @@ func TestThePeopleOfTheSiteReadTheZonesAndNothingMore(t *testing.T) {
 	}
 }
 
-// Only reading the zones is open to the people of the site: the routes that are, are those two and no other.
-func TestOnlyReadingTheZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
+// A person of the site adds a zone where it is missing, but not a country nor one in Spain (which come from the INE and
+// are for admins), and only a few a day.
+func TestThePeopleOfTheSiteAddZonesWithinLimits(t *testing.T) {
+	e := newEnv(t)
+	session := e.site.Session(t, e.tx, "Ana", false)
+	add := func(body map[string]any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		_ = json.NewEncoder(&buf).Encode(body)
+		req := httptest.NewRequest("POST", "/api/v1/areas", &buf)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", testutil.SiteOrigin)
+		req.AddCookie(&http.Cookie{Name: testutil.SiteCookie, Value: session})
+		rec := httptest.NewRecorder()
+		e.mux.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := add(map[string]any{"parent_id": e.portugal, "name": "Algarve", "kind": "Región"})
+	status(t, rec, http.StatusCreated)
+	if a := decodeArea(t, rec); a.Name != "Algarve" || a.CreatedBy != "Ana" {
+		t.Errorf("the zone says who added it: %+v", a)
+	}
+	errorCode(t, add(map[string]any{"parent_id": e.madrid, "name": "Barrio nuevo", "kind": "Barrio"}), http.StatusForbidden, "area_spain_admin_only")
+	errorCode(t, add(map[string]any{"name": "Narnia", "kind": "País"}), http.StatusForbidden, "area_root_admin_only")
+	errorCode(t, add(map[string]any{"parent_id": 999999999, "name": "X", "kind": "Y"}), http.StatusBadRequest, "unknown_area")
+	for i := 1; i < areas.MaxZonesPerDay; i++ {
+		status(t, add(map[string]any{"parent_id": e.portugal, "name": fmt.Sprintf("Región %d", i), "kind": "Región"}), http.StatusCreated)
+	}
+	errorCode(t, add(map[string]any{"parent_id": e.portugal, "name": "Una más", "kind": "Región"}), http.StatusTooManyRequests, "too_many_zones")
+	// The limit is for the people of the site: a member of a client is not limited, and an admin still adds anywhere.
+	status(t, e.json("POST", "/api/v1/areas", e.member.token, map[string]any{"parent_id": e.portugal, "name": "Una más", "kind": "Región"}), http.StatusCreated)
+	status(t, e.json("POST", "/api/v1/areas", e.admin.token, map[string]any{"parent_id": e.madrid, "name": "Barrio nuevo", "kind": "Barrio"}), http.StatusCreated)
+}
+
+func decodeArea(t *testing.T, rec *httptest.ResponseRecorder) areas.Area {
+	t.Helper()
+	var a areas.Area
+	if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// Only reading the zones and adding one is open to the people of the site: the routes that are, are those and no other.
+func TestOnlyReadingAndAddingZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
 	src, err := os.ReadFile("handler.go")
 	if err != nil {
 		t.Fatal(err)
@@ -1004,11 +1045,11 @@ func TestOnlyReadingTheZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
 			continue
 		}
 		open++
-		if !strings.Contains(line, `"GET /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/{id}"`) {
+		if !strings.Contains(line, `"GET /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/{id}"`) && !strings.Contains(line, `"POST /api/v1/areas"`) {
 			t.Errorf("a route open to the people of the site that should not be: %s", strings.TrimSpace(line))
 		}
 	}
-	if open != 2 {
-		t.Errorf("%d routes of the zones are open to the people of the site, want the two that read", open)
+	if open != 3 {
+		t.Errorf("%d routes of the zones are open to the people of the site, want the two that read and the one that adds", open)
 	}
 }

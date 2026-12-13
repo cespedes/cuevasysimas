@@ -123,11 +123,15 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 		// reference data that is changed, what a client keeps of a place, or how open a place is.
 		if strings.Contains(line, "a.ProtectPeople(") {
 			path := regexp.MustCompile(`"[A-Z]+ ([^"]+)"`).FindStringSubmatch(line)[1]
-			clientOnly := strings.Contains(path, "/links/") || strings.Contains(path, "/references") || strings.Contains(path, "/settings") ||
-				strings.Contains(path, "/refs") || strings.Contains(path, "/systems")
+			// The list of the systems (to say which one a cavity is in) and how open a place is (for whoever manages it, which a
+			// person of the site who made a place does not: only the moderators do) are the exceptions.
+			clientOnly := strings.Contains(path, "/links/") || strings.Contains(path, "/references") ||
+				(strings.Contains(path, "/settings") && !strings.HasSuffix(path, "/settings/visibility")) ||
+				strings.Contains(path, "/refs") || (strings.Contains(path, "/systems") && path != "/api/v1/systems") ||
+				(path == "/api/v1/systems" && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `))
 			reference := regexp.MustCompile(`^/api/v1/places/(types|subtypes|geologies)`).MatchString(path)
 			if clientOnly || (reference && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)) ||
-				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me") {
+				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me" && path != "/api/v1/systems") {
 				t.Errorf("a route that is open to the people of the site and should not be: %s", trimmed)
 			}
 		}

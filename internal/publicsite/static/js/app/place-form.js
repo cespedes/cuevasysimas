@@ -27,6 +27,7 @@ const FIELD_LABELS = {
   subtype_id: 'la clase',
   state: 'el estado',
   area_id: 'la zona',
+  system_id: 'el sistema',
   lat: 'la latitud',
   lon: 'la longitud',
   altitude: 'la altitud',
@@ -41,7 +42,7 @@ const FIELD_LABELS = {
 
 // The fields that belong to each part of a place, which is what the server lets a person change or not.
 const PART_FIELDS = {
-  place: ['name', 'alt_names', 'type_id', 'subtype_id', 'state', 'area_id'],
+  place: ['name', 'alt_names', 'type_id', 'subtype_id', 'state', 'area_id', 'system_id'],
   coordinates: ['lat', 'lon', 'altitude'],
   measures: ['depth', 'length', 'geology_id'],
   access: ['access'],
@@ -78,6 +79,7 @@ function valuesOf(place) {
     subtype_id: text(place.subtype_id),
     state: text(place.state),
     area_id: text(place.area_id),
+    system_id: text(place.system_id),
     lat: degrees(place.lat),
     lon: degrees(place.lon),
     altitude: text(place.altitude_m),
@@ -164,6 +166,8 @@ function bodyOf(values, { place, types, editable, isNew = false }) {
   if (has.subtype && values.subtype_id) body.subtype_id = Number(values.subtype_id);
   else if (has.subtype && isNew) problems.push('Elige de qué clase de cavidad es.');
   if (has.state && values.state) body.state = values.state;
+  // An edit says the whole place, so a cavity that does not say its system leaves it: it is always said.
+  if (has.subtype && values.system_id) body.system_id = Number(values.system_id);
 
   const coords = readCoordinates(values.lat, values.lon);
   if (coords) {
@@ -219,6 +223,24 @@ function zonePath(area) {
   return [area.name, ...above].join(', ');
 }
 
+// What is wrong with a zone that is to be added, said to the person, or '' if it may be sent.
+function checkZone(name, kind) {
+  const n = [...String(name ?? '').trim()].length;
+  if (n === 0) return 'Escribe el nombre de la zona.';
+  if (n > 200) return 'El nombre de la zona es demasiado largo: como mucho 200 caracteres.';
+  if ([...String(kind ?? '').trim()].length > 60)
+    return 'El tipo de zona es demasiado largo: como mucho 60 caracteres.';
+  return '';
+}
+
+// The body that adds a zone below another (`kind` only if it was said: the API takes the one of the zones next to it).
+function zoneBody(parentId, name, kind) {
+  const body = { parent_id: Number(parentId), name: String(name).trim() };
+  const k = String(kind ?? '').trim();
+  if (k) body.kind = k;
+  return body;
+}
+
 // The values of the form of a place that is not there yet: an open cavity, with its zone and its coordinates to say.
 function blankValues(types) {
   const cavity = types.find((t) => t.kind === 'cave') || types[0];
@@ -257,9 +279,11 @@ export {
   STATES,
   blankValues,
   bodyOf,
+  checkZone,
   fieldsOfType,
   merge,
   readCoordinates,
   valuesOf,
+  zoneBody,
   zonePath,
 };

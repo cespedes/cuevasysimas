@@ -4,9 +4,11 @@ import {
   STATES,
   blankValues,
   bodyOf,
+  checkZone,
   fieldsOfType,
   merge,
   valuesOf,
+  zoneBody,
   zonePath,
 } from './place-form.js';
 import { fill, h } from './dom.js';
@@ -30,12 +32,15 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   let types;
   let subtypes;
   let geologies;
+  let systems;
   try {
-    [place, types, subtypes, geologies] = await Promise.all([
+    [place, types, subtypes, geologies, systems] = await Promise.all([
       isNew ? null : load(),
       host.api('GET', '/places/types'),
       host.api('GET', '/places/subtypes'),
       host.api('GET', '/places/geologies'),
+      // The systems that the person may know of, to say which one a cavity is in; without them the cavity is just not put in one.
+      host.api('GET', '/systems').catch(() => []),
     ]);
   } catch (e) {
     fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
@@ -51,6 +56,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   let zoneQuery = '';
   let zoneOptions = null;
   let zoneProblem = '';
+  let zoneNote = '';
   let problems = [];
   let notes = [];
   let saving = false;
@@ -77,6 +83,15 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
         note: f('note'),
       };
     });
+  }
+
+  // The systems to choose from, and the one the cavity is in even if the person may not know it among the others.
+  function systemOptions() {
+    const list = systems.map((s) => ({ value: s.id, label: s.name }));
+    if (values.system_id && !list.some((o) => String(o.value) === values.system_id)) {
+      list.push({ value: values.system_id, label: place.system || `Sistema ${values.system_id}` });
+    }
+    return list;
   }
 
   function field(label, control, hint) {
@@ -238,6 +253,62 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
     render();
   }
 
+  // A zone that is missing is added below the one that is chosen, and becomes the chosen one.
+  async function addZone(form, nameInput, kindInput) {
+    collect(form);
+    zoneProblem = '';
+    zoneNote = '';
+    const wrong = checkZone(nameInput.value, kindInput.value);
+    if (wrong) {
+      zoneProblem = wrong;
+      render();
+      return;
+    }
+    try {
+      const created = await host.api(
+        'POST',
+        '/areas',
+        zoneBody(values.area_id, nameInput.value, kindInput.value),
+      );
+      values.area_id = String(created.id);
+      zoneName = `${created.name}, ${zoneName}`;
+      zoneOptions = null;
+      zoneNote = 'Zona añadida.';
+    } catch (e) {
+      zoneProblem = messageFor(e);
+    }
+    render();
+  }
+
+  // «Add a zone inside the chosen one», for the place whose zone is not in the tree yet.
+  function zoneAdder(form) {
+    const name = h('input', { id: 'zone_new_name', type: 'text', maxlength: '200' });
+    const kind = h('input', {
+      id: 'zone_new_kind',
+      type: 'text',
+      maxlength: '60',
+      placeholder: 'Municipio, Valle, Barrio… (opcional si ya hay otras zonas)',
+    });
+    return h(
+      'details',
+      { class: 'zone-add' },
+      h('summary', { text: '¿Falta tu zona? Añádela dentro de la elegida' }),
+      h('label', {
+        for: 'zone_new_name',
+        text: `Nombre de la zona nueva (dentro de «${zoneName}»)`,
+      }),
+      name,
+      h('label', { for: 'zone_new_kind', text: 'Qué clase de zona es' }),
+      kind,
+      h('button', {
+        type: 'button',
+        class: 'secondary',
+        text: 'Añadir la zona',
+        onclick: () => addZone(form, name, kind),
+      }),
+    );
+  }
+
   // The zone: the one chosen, and a search for another (a zone is told by a name, found among those that exist).
   function zoneField(form) {
     const pick = (id) => {
@@ -284,6 +355,8 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
         }),
       ),
       zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
+      zoneNote ? h('p', { class: 'flash', role: 'status', text: zoneNote }) : null,
+      values.area_id ? zoneAdder(form) : null,
       zoneOptions?.length
         ? h(
             'ul',
@@ -357,6 +430,13 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
                   subtypes.map((s) => ({ value: s.id, label: s.name })),
                   true,
                 ),
+              )
+            : null,
+          has.subtype && systems.length
+            ? field(
+                'En qué sistema está',
+                select('system_id', systemOptions(), true),
+                'si forma parte de uno',
               )
             : null,
           has.state ? field('En qué estado está', select('state', STATES)) : null,

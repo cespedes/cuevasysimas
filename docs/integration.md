@@ -115,13 +115,20 @@ their routes. It is the last server-written interactive page.
 
 ### 3. Systems, zones and the rest, for the people of the site
 
-Reading the zones is already open to the registered (the editor picks a zone by a search). Adding
-a zone, systems, links to OpenStreetMap, references and the visibility of a place are for people
-in a group today. Opening them to the registered is **a decision about permissions before it is
-code**: who may create a zone, who may join a cavity to a system, who may say how open a place
-is. Each one gets its rule in `contract.md`, its tests of refusal, and only then the piece in the
-application. The ones that stay for clients (references, the mirror) never reach the application
-of the site.
+The three decisions about permissions are made, each with its rule in `contract.md`, its tests
+of refusal and its piece in the application:
+
+- **Zones**: the registered read the tree and add a zone below another (not a country, nothing in
+  Spain, ten a day). The editor picks a zone by a search and has «¿Falta tu zona?» to add one.
+- **Systems**: they read the list (only what they may know exists) and put a cavity in a system by
+  editing it, which takes only if they may edit it and the whole system. The editor has the
+  selector. Creating or changing a system stays for the clients.
+- **How open a place is**: whoever manages the place changes it; as what a person of the site
+  makes is granted to nobody, only the moderators do, and the page of a place has the panel for
+  whoever `manageable` says. The grants stay for the clients.
+
+The ones that stay for clients (references, the mirror, links to OpenStreetMap, the grants) never
+reach the application of the site.
 
 ### 4. The intranet uses the application
 

@@ -456,7 +456,13 @@ func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
 		t.Errorf("a change from the site: %d %s", rec.Code, rec.Body.String())
 	}
 	// The clients' parts are not for them.
-	if rec := do(http.MethodGet, "/api/v1/systems", session, "", nil); rec.Code != http.StatusForbidden {
-		t.Errorf("the systems are for the clients: %d", rec.Code)
+	if rec := do(http.MethodGet, "/api/v1/systems", session, "", nil); rec.Code != http.StatusOK {
+		t.Errorf("the list of systems is open to them, to say which one a cavity is in: %d", rec.Code)
+	}
+	if rec := do(http.MethodGet, "/api/v1/systems/1", session, "", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("the rest of the systems are for the clients: %d", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/api/v1/systems", session, "https://cuevasysimas.es", map[string]any{"name": "Uno"}); rec.Code != http.StatusForbidden {
+		t.Errorf("creating a system is for the clients: %d", rec.Code)
 	}
 }

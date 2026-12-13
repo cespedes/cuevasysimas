@@ -209,6 +209,9 @@ type Place struct {
 	// Editable lists the parts of the place that the viewer may change, so that an application shows only the
 	// fields that work. It is filled where a place is given to a person (GET /places/{id}), not stored.
 	Editable []access.Part `json:"editable,omitempty"`
+	// Manageable says that the viewer manages the place (they may change how open it is); filled in only by
+	// GET /places/{id}, and absent otherwise.
+	Manageable bool `json:"manageable,omitempty"`
 	// OsmType and OsmID are the OpenStreetMap element the place is, when it is one (the mirror has it).
 	OsmType *string `json:"osm_type,omitempty"`
 	OsmID   *int64  `json:"osm_id,omitempty"`

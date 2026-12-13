@@ -1,6 +1,7 @@
 package places
 
 import (
+	"github.com/cespedes/cuevasysimas/internal/areas"
 	"net/http"
 	"time"
 
@@ -38,7 +39,7 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 		answer["limits"] = map[string]int{
 			"changes_per_hour": MaxEditsPerHour, "places_per_day": MaxCreationsPerDay,
 			"reports_per_day": MaxReportsPerDay, "files_per_day": MaxUploadsPerDay,
-			"points_per_place": MaxPoints,
+			"points_per_place": MaxPoints, "zones_per_day": areas.MaxZonesPerDay,
 		}
 	}
 	httpapi.WriteJSON(w, http.StatusOK, answer)

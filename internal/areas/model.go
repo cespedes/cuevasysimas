@@ -22,8 +22,13 @@ const (
 	MaxKindLength = 60
 )
 
+// MaxZonesPerDay is how many zones a person of the site (who is in no group) may add in a day.
+const MaxZonesPerDay = 10
+
 var (
-	ErrNotFound = errors.New("zone not found")
+	// ErrTooManyZones is a person of the site who has added MaxZonesPerDay zones in the last day.
+	ErrTooManyZones = errors.New("too many zones added today")
+	ErrNotFound     = errors.New("zone not found")
 	// ErrUnknownParent is a zone to be added below one that does not exist.
 	ErrUnknownParent = errors.New("there is no such zone to add it to")
 	// ErrRootAdminOnly is a zone with no zone above it (a country) asked for by somebody who is not admin.

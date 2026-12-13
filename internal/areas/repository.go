@@ -3,6 +3,7 @@ package areas
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -36,6 +37,13 @@ func (r *Repository) HasAuthored(ctx context.Context, account int64) (bool, erro
 	var has bool
 	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM catalogue.areas WHERE created_by = $1)`, account).Scan(&has)
 	return has, err
+}
+
+// CreatedSince counts the zones that an account added since a time.
+func (r *Repository) CreatedSince(ctx context.Context, account int64, since time.Time) (int, error) {
+	var n int
+	err := r.pool.QueryRow(ctx, `SELECT count(*) FROM catalogue.areas WHERE created_by = $1 AND created_at >= $2`, account, since).Scan(&n)
+	return n, err
 }
 
 // areaSelect is a zone with how many zones are below it and how many places are in it.

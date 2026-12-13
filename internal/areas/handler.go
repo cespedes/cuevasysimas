@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/cespedes/cuevasysimas/internal/access"
 	"github.com/cespedes/cuevasysimas/internal/auth"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
 )
@@ -26,13 +28,14 @@ func NewHandler(service *Service, authenticator *auth.Authenticator, notifier ht
 // country (a zone below none), renaming, moving, merging and deleting them is for admin alone.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
-	// The people who registered in the site read the tree of zones, to say where a place is; what asks an outside source
-	// (locate, geocode) and what changes it is not for them.
+	// The people who registered in the site read the tree of zones, to say where a place is, and add a zone where it is
+	// missing (a few a day, and not a country nor in Spain); what asks an outside source (locate, geocode) and the rest
+	// of what changes the zones is not for them.
 	mux.Handle("GET /api/v1/areas", a.ProtectPeople(h.list))
 	mux.Handle("GET /api/v1/areas/locate", a.Protect(h.locate))
 	mux.Handle("GET /api/v1/areas/geocode", a.Protect(h.geocode))
 	mux.Handle("GET /api/v1/areas/{id}", a.ProtectPeople(h.get))
-	mux.Handle("POST /api/v1/areas", a.Protect(h.create))
+	mux.Handle("POST /api/v1/areas", a.ProtectPeople(h.create))
 	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrusted(h.update, "admin"))
 	mux.Handle("DELETE /api/v1/areas/{id}", a.ProtectTrusted(h.delete, "admin"))
 	mux.Handle("POST /api/v1/areas/{id}/merge", a.ProtectTrusted(h.merge, "admin"))
@@ -70,6 +73,7 @@ func writeError(w http.ResponseWriter, err error, fallback string) {
 		{ErrHasChildren, http.StatusConflict, "area_has_children"},
 		{ErrInUse, http.StatusConflict, "area_in_use"},
 		{ErrMergeParents, http.StatusConflict, "area_merge_parents"},
+		{ErrTooManyZones, http.StatusTooManyRequests, "too_many_zones"},
 	} {
 		if errors.Is(err, m.err) {
 			httpapi.WriteError(w, m.status, m.code, err.Error())
@@ -195,6 +199,13 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpapi.WriteError(w, http.StatusForbidden, "forbidden", "this person cannot act on the catalogue")
 		return
+	}
+	// The people of the site, who are in no group, add a few zones a day, and never one that is an admin's.
+	if auth.ViewerFromContext(r.Context()).KindAt(time.Now()) == access.KindRegistered {
+		if err := h.service.CheckRate(r.Context(), account.ID); err != nil {
+			writeError(w, err, "could not add the zone")
+			return
+		}
 	}
 	a, err := h.service.Create(r.Context(), body.ParentID, body.Name, body.Kind, current.IsAdmin(), account.ID)
 	if err != nil {

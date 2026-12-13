@@ -665,11 +665,13 @@ paths:
         more open than the place, and a protected place cannot have anything open to anybody but those it
         is granted to. It is a change of the place like any other (it says who and when, it is a revision
         of its history, and it is announced). The path is not /places/{id}/visibility because that would
-        clash with the reference data under /places/types.
+        clash with the reference data under /places/types. A person of the site who manages the place (the moderators:
+        a place that a person of the site makes is granted to nobody) may use it with the cookie.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1054,9 +1056,11 @@ paths:
   /systems:
     get:
       summary: List the systems of cavities
-      description: Any person in a group. By name, each with its cavities by name.
+      description: Any person in a group, or of the site; whoever asks is given only the systems and the cavities
+        they may know exist. By name, each with its cavities by name.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The systems
@@ -1364,7 +1368,8 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       summary: Add a zone below another, or a country
-      description: 'Any person in a group to add a zone below another; without `parent_id` (or with 0)
+      description: 'Any person in a group, or of the site (at most 10 a day: 429 too_many_zones), to add a zone below
+        another; without `parent_id` (or with 0)
         it adds a country, a zone that is in no other one, which only an admin may; a zone in Spain, at
         any depth, is only added by an admin too (they are loaded from the INE''s lists). The kind is
         that of the zones already below the parent unless it is given; with none below it yet it has to
@@ -1374,6 +1379,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -2365,6 +2371,8 @@ components:
               type: integer
             points_per_place:
               type: integer
+            zones_per_day:
+              type: integer
     AreaRef:
       type: object
       properties:
@@ -3048,6 +3056,10 @@ components:
               - sheet
               - files
               - authors
+          manageable:
+            type: boolean
+            description: True if the person manages the place (they may change how open it is). Only in GET
+              /places/{id}, and absent otherwise.
           grants:
             type: array
             description: Who the place is granted to. Only whoever manages the place, or a moderator, is given

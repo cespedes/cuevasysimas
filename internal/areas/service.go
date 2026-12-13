@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/cespedes/cuevasysimas/internal/access"
@@ -170,6 +171,19 @@ func cleanText(name, kind string) (string, string, string, error) {
 //
 // Only an admin adds a zone in Spain (below it at any depth): they are loaded from the INE's lists.
 // createdBy is the account of whoever adds it, which the zone keeps.
+// CheckRate says whether a person of the site may add one more zone today: ErrTooManyZones if they have added
+// MaxZonesPerDay in the last 24 hours.
+func (s *Service) CheckRate(ctx context.Context, account int64) error {
+	n, err := s.repo.CreatedSince(ctx, account, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= MaxZonesPerDay {
+		return ErrTooManyZones
+	}
+	return nil
+}
+
 func (s *Service) Create(ctx context.Context, parentID *int64, name, kind string, admin bool, createdBy int64) (Area, error) {
 	name, kind, normalized, err := cleanText(name, kind)
 	if err != nil {

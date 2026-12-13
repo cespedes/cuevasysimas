@@ -19,6 +19,19 @@ const MESSAGES = {
   not_a_site_person:
     'Esta persona no se registró en el sitio: si pertenece a otra organización, es esa organización quien decide.',
   invalid_hours: 'Elige hasta cuándo deshacer los cambios.',
+  too_many_zones: 'Has añadido muchas zonas hoy. Espera un poco antes de añadir más.',
+  area_spain_admin_only:
+    'Las zonas de España vienen de las listas del INE y no se pueden añadir desde aquí. Elige la más cercana.',
+  area_root_admin_only: 'No se pueden añadir países.',
+  duplicate_area: 'Ya hay una zona con ese nombre ahí dentro: búscala y elígela.',
+  area_kind_required: 'Di qué clase de zona es (Municipio, Valle, Barrio…).',
+  area_name_required: 'Escribe el nombre de la zona.',
+  area_text_too_long: 'El nombre o la clase de la zona es demasiado largo.',
+  unknown_area: 'Esa zona ya no existe. Búscala otra vez.',
+  invalid_place_visibility: 'Esa combinación de niveles no vale.',
+  visibility_too_open:
+    'Dónde está, el contenido y quién lo cambia no pueden estar más abiertos que el lugar.',
+  place_protected: 'Un lugar protegido no puede estar abierto a nadie.',
   invalid_report: 'Cuéntanos qué pasa en unas pocas frases (entre 3 y 1000 caracteres).',
 };
 
