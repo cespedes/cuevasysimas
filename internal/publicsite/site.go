@@ -404,7 +404,12 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 	}
 	// The address says the name, which may change: any other spelling of it goes to the current one.
 	if want := strings.TrimPrefix(placePath(seen.ID, seen.Name), "/lugares/"); slug != want {
-		http.Redirect(w, r, placePath(seen.ID, seen.Name), http.StatusMovedPermanently)
+		// The notice of what was just done (?aviso=) goes with it: the pages of the application link by number.
+		target := placePath(seen.ID, seen.Name)
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
 		return
 	}
 	description := typeLabel(seen.ListItem) + " en " + seen.Where + "."

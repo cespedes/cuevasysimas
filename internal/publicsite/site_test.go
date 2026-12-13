@@ -278,6 +278,10 @@ func TestAPlaceHasOneAddress(t *testing.T) {
 			t.Errorf("%s: %d %q, want a permanent redirect to %s", other, rec.Code, rec.Header().Get("Location"), canonical)
 		}
 	}
+	// The notice of what was just done goes along (the pages of the application link by number).
+	if rec := get(h, host, "/lugares/"+itoa(p.ID)+"?aviso=guardado"); rec.Header().Get("Location") != canonical+"?aviso=guardado" {
+		t.Errorf("the notice is lost: %q", rec.Header().Get("Location"))
+	}
 	for _, bad := range []string{"/lugares/sima", "/lugares/sima-0", "/lugares/sima-abc"} {
 		if rec := get(h, host, bad); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", bad, rec.Code)
