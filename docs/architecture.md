@@ -143,7 +143,10 @@ work with no script), as far as the place says:
   An edit that changes nothing writes no revision.
 - **The application** (`static/js/app`, `integration.md`): editing a place, its history (with
   restoring) and reporting it are also made as scripts over the API, at
-  `/app/lugares/{slug}/editar`, `/historial` and `/avisar` (a shell of the server that carries the
+  `/app/lugares/{slug}/editar`, `/historial` and `/avisar` (the scripts are served under the
+  version of the scripts, `/static/js/v<digest>/…`, a digest of all of them that the server
+  computes at start-up: what is under it never changes, so it is cached for good, and a page
+  never mixes modules of two versions; a shell of the server that carries the
   number of the place, with a policy that lets the script ask the site's own API and nobody else),
   and so is the list of the places with its map, at `/app/lugares` (`places-list.js` is the
   search, filters and order with no page in it, `places-view.js` draws the table and the map; the

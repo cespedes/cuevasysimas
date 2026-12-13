@@ -15,7 +15,9 @@ package publicsite
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,8 +27,10 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cespedes/cuevasysimas/internal/access"
@@ -478,8 +482,36 @@ func mapData(p publicplaces.Place) string {
 	return string(b)
 }
 
+// JSVersion is the version of the scripts of the site: a short digest of every file below static/js, computed once
+// when the process starts, from what is embedded in it. The application is served under it (/static/js/<version>/app/…),
+// so that the browser never runs modules of two versions together, and can keep each one for good.
+var JSVersion = sync.OnceValue(func() string {
+	sum := sha256.New()
+	_ = fs.WalkDir(files, "static/js", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(body))
+		sum.Write(body)
+		return nil
+	})
+	return "v" + hex.EncodeToString(sum.Sum(nil))[:10]
+})
+
+// versionedPrefix is how the scripts are asked for with their version: js/v<digest>/…
+var versionedPrefix = regexp.MustCompile(`^js/(v[0-9a-f]{10})/`)
+
+// appScript is the address of a script of the application (static/js/app) with the version of the scripts in it.
+func appScript(name string) string { return "/static/js/" + JSVersion() + "/app/" + name }
+
 // static serves what is embedded in static/ (the stylesheet, the script of the maps and Leaflet), and
-// nothing else: a name that is not a file in it, or is a directory, is not found.
+// nothing else: a name that is not a file in it, or is a directory, is not found. A script asked for under the version
+// of the scripts (js/v<digest>/…) is the one of js/…, which never changes under that address, so it is kept for good; one
+// under another version is not found.
 func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 	// Only a plain path below static/: a name with a ".." (however it was spelled in the address) is not
 	// one, or it could reach the templates.
@@ -487,6 +519,14 @@ func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 	if !fs.ValidPath(rel) || rel == "." {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
+	}
+	cache := "public, max-age=3600"
+	if m := versionedPrefix.FindStringSubmatch(rel); m != nil {
+		if m[1] != JSVersion() {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		rel, cache = "js/"+strings.TrimPrefix(rel, m[0]), "public, max-age=31536000, immutable"
 	}
 	name := "static/" + rel
 	body, err := fs.ReadFile(files, name)
@@ -497,7 +537,7 @@ func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 	if kind := mime.TypeByExtension(path.Ext(name)); kind != "" {
 		w.Header().Set("Content-Type", kind)
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", cache)
 	_, _ = w.Write(body)
 }
 

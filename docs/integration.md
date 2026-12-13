@@ -92,9 +92,14 @@ the site with the cookie and compared against the form that it replaces:
 
 How it is built:
 
-- A folder of its own (for example `web/places-app/`), served by the site under a path that has
-  a version in it, with no build step: ES modules, one file per piece, CSS with the site's
-  variables. Leaflet stays copied, as now.
+- A folder of its own (`static/js/app`, with what it shares with the maps in `static/js/shared`),
+  served by the site under a path that has a version in it, with no build step: ES modules, one
+  file per piece. The version is a digest of every script (`publicsite.JSVersion`, computed when
+  the process starts from what is embedded in it), and the pages carry it:
+  `/static/js/v<digest>/app/place-page.js`. The modules import each other by relative paths, so
+  the browser never runs modules of two versions together, and the files under a version never
+  change, so they are cached for good (`immutable`); a digest that is not the current one is
+  `404`. Leaflet stays copied, as now.
 - The pieces take the `host` and nothing global. Calls to the API go only through `host.api`.
 - Strict content policy kept: no inline script, no inline style, the same three tile providers.
 - Tests in Node for the logic (what to show for a `me`, how a conflict is merged, how a body is

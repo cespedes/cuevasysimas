@@ -84,7 +84,7 @@ func (h *Handler) moderatorOnly(next http.HandlerFunc) http.HandlerFunc {
 // through the API, which lets in only moderators, as this page does.
 func (h *Handler) appModeration(w http.ResponseWriter, r *http.Request) {
 	data := h.newPage(r, "Moderación", "", "")
-	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/moderation-page.js"
+	data.Canonical, data.NoIndex, data.Script = "", true, appScript("moderation-page.js")
 	data.PlaceURL, data.PlainURL = "/", "/moderacion"
 	h.render(w, http.StatusOK, "app_place", data)
 }

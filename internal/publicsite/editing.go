@@ -732,7 +732,7 @@ func (h *Handler) appPlaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := h.newPage(r, "Lugares", "", "")
-	data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, true, "/static/js/app/places-page.js"
+	data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, true, appScript("places-page.js")
 	h.render(w, http.StatusOK, "app_places", data)
 }
 
@@ -750,7 +750,7 @@ func (h *Handler) appNewPlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := h.newPage(r, "Añadir un lugar", "", "")
-	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/place-new-page.js"
+	data.Canonical, data.NoIndex, data.Script = "", true, appScript("place-new-page.js")
 	data.PlaceURL, data.PlainURL = "/", "/lugares/nuevo"
 	h.render(w, http.StatusOK, "app_place", data)
 }
@@ -777,7 +777,7 @@ func (h *Handler) appPage(spec appPageSpec) http.HandlerFunc {
 			title = spec.title + " «" + p.Name + "»"
 		}
 		data := h.newPage(r, title, "", "")
-		data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, spec.withMap, "/static/js/app/"+spec.script
+		data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, spec.withMap, appScript(spec.script)
 		data.PlaceID, data.PlaceURL, data.PlainURL = p.ID, h.placeLink(p), h.placeLink(p)+spec.plain
 		h.render(w, http.StatusOK, "app_place", data)
 	}

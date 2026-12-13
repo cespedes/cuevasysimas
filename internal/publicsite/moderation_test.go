@@ -272,7 +272,7 @@ func TestTheModerationPageOfTheApplicationIsForModerators(t *testing.T) {
 	}
 	rec := mod.get("/app/moderacion")
 	body := rec.Body.String()
-	for _, want := range []string{`src="/static/js/app/moderation-page.js"`, `<meta name="robots" content="noindex">`, `href="/moderacion"`} {
+	for _, want := range []string{`src="` + appJS("moderation-page.js") + `"`, `<meta name="robots" content="noindex">`, `href="/moderacion"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
 		}
@@ -284,7 +284,7 @@ func TestTheModerationPageOfTheApplicationIsForModerators(t *testing.T) {
 		t.Errorf("policy %q", csp)
 	}
 	for _, js := range []string{"moderation-page.js", "moderation-view.js", "moderation.js"} {
-		if r := mod.get("/static/js/app/" + js); r.Code != http.StatusOK {
+		if r := mod.get(appJS(js)); r.Code != http.StatusOK {
 			t.Errorf("%s: %d", js, r.Code)
 		}
 	}

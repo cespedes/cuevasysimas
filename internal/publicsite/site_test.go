@@ -548,3 +548,44 @@ func TestTheConverterOfCoordinates(t *testing.T) {
 		}
 	}
 }
+
+// The scripts of the application are asked for under a version that is a digest of the scripts: what is under it is
+// kept for good, its modules import each other (and the shared ones) within it, and any other version is not there.
+func TestTheApplicationIsServedUnderTheVersionOfTheScripts(t *testing.T) {
+	e := newEnv(t)
+	h := e.site(completeLegal, 0)
+	version := publicsite.JSVersion()
+	if !regexp.MustCompile(`^v[0-9a-f]{10}$`).MatchString(version) {
+		t.Fatalf("the version: %q", version)
+	}
+	base := "/static/js/" + version
+	for path, kind := range map[string]string{base + "/app/place-view.js": "javascript", base + "/shared/map-base.js": "javascript"} {
+		rec := get(h, host, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), kind) {
+			t.Errorf("%s: %d %q", path, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") || !strings.Contains(cc, "max-age=31536000") {
+			t.Errorf("%s is kept for good: %q", path, cc)
+		}
+	}
+	// The same module under the version is the one of the path without it.
+	if a, b := get(h, host, base+"/app/place-view.js").Body.String(), get(h, host, "/static/js/app/place-view.js").Body.String(); a != b || a == "" {
+		t.Error("the versioned address gives the same script")
+	}
+	if cc := get(h, host, "/static/js/app/place-view.js").Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Errorf("an address with no version is not kept for good: %q", cc)
+	}
+	for _, path := range []string{"/static/js/v0000000000/app/place-view.js", base + "/app/nothing.js", base + "/", "/static/js/vABCDEF0123/app/place-view.js"} {
+		if rec := get(h, host, path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", path, rec.Code)
+		}
+	}
+	// The relative imports of a module stay within the version: no module of the application imports by an absolute address.
+	for _, name := range []string{"place-view.js", "places-view.js", "place-info.js"} {
+		for _, line := range strings.Split(get(h, host, base+"/app/"+name).Body.String(), "\n") {
+			if strings.HasPrefix(line, "import") && strings.Contains(line, "from '/") {
+				t.Errorf("%s imports by an absolute address: %s", name, line)
+			}
+		}
+	}
+}

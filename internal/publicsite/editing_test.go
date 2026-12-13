@@ -436,6 +436,9 @@ func TestTheSiteWithoutEditingHasNoEditingPages(t *testing.T) {
 // The pages of the application about a place (editing, history, report) are shells: they need the same account and
 // the same rights as the pages of the server that do the same, carry the place and their script, and their content
 // policy lets the script ask the API of the site and nobody else.
+// appJS is the address of a script of the application, under the version of the scripts.
+func appJS(name string) string { return "/static/js/" + publicsite.JSVersion() + "/app/" + name }
+
 func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	e := newEnv(t)
 	e.loadIDs()
@@ -465,7 +468,7 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 		rec := ana.get(app(open))
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`data-place-id="%d"`, open.ID)) ||
-			!strings.Contains(body, `src="/static/js/app/`+pg.script+`"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
+			!strings.Contains(body, `src="`+appJS(pg.script)+`"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
 			t.Errorf("%s: the shell: %d %s", pg.suffix, rec.Code, body)
 		}
 		if !strings.Contains(body, `href="/lugares/`+slugAndID(open)+pg.suffix+`">usar la página sencilla`) {
@@ -499,7 +502,7 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	for _, js := range []string{"place-page.js", "place-view.js", "place-info.js", "rich-text.js", "files.js", "files-view.js", "place-edit-page.js", "place-history-page.js",
 		"place-report-page.js", "place-editor.js", "place-form.js", "history-view.js", "report-view.js", "place-history.js", "dom.js",
 		"messages.js", "site-host.js"} {
-		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
+		if r := ana.get(appJS(js)); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
 			t.Errorf("%s: %d %q", js, r.Code, r.Header().Get("Content-Type"))
 		}
 	}
@@ -517,7 +520,7 @@ func TestThePageOfTheApplicationThatListsThePlaces(t *testing.T) {
 	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
 	rec := ana.get("/app/lugares")
 	body := rec.Body.String()
-	for _, want := range []string{`src="/static/js/app/places-page.js"`, `src="/static/vendor/leaflet/leaflet.js"`, `<meta name="robots" content="noindex">`} {
+	for _, want := range []string{`src="` + appJS("places-page.js") + `"`, `src="/static/vendor/leaflet/leaflet.js"`, `<meta name="robots" content="noindex">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
 		}
@@ -535,7 +538,7 @@ func TestThePageOfTheApplicationThatListsThePlaces(t *testing.T) {
 		t.Errorf("policy %q", csp)
 	}
 	for _, js := range []string{"places-page.js", "places-view.js", "places-list.js"} {
-		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK {
+		if r := ana.get(appJS(js)); r.Code != http.StatusOK {
 			t.Errorf("%s: %d", js, r.Code)
 		}
 	}
@@ -551,7 +554,7 @@ func TestThePageOfTheApplicationThatAddsAPlace(t *testing.T) {
 	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
 	rec := ana.get("/app/lugares/nuevo")
 	body := rec.Body.String()
-	for _, want := range []string{`src="/static/js/app/place-new-page.js"`, `<meta name="robots" content="noindex">`, `href="/lugares/nuevo"`} {
+	for _, want := range []string{`src="` + appJS("place-new-page.js") + `"`, `<meta name="robots" content="noindex">`, `href="/lugares/nuevo"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
 		}
@@ -562,7 +565,7 @@ func TestThePageOfTheApplicationThatAddsAPlace(t *testing.T) {
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe") {
 		t.Errorf("policy %q", csp)
 	}
-	if r := ana.get("/static/js/app/place-new-page.js"); r.Code != http.StatusOK {
+	if r := ana.get(appJS("place-new-page.js")); r.Code != http.StatusOK {
 		t.Errorf("place-new-page.js: %d", r.Code)
 	}
 }
