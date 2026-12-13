@@ -150,7 +150,9 @@ work with no script), as far as the place says:
   shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages),
   and the page of a place, at `/app/lugares/{slug}` (`place-info.js` says which parts there are
   and what each says, from what the API leaves out for the person; `place-view.js` draws it with
-  the small map; the free texts go through `rich-text.js`, which has the rules of the server's
+  the small map; `files.js` and `files-view.js` are the photos and documents, in the page of the
+  place, with the form to attach one and the button to remove those that the API says
+  `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup).
   `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
   API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,

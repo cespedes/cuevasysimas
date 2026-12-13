@@ -3010,6 +3010,10 @@ components:
         created_at:
           type: string
           format: date-time
+        removable:
+          type: boolean
+          description: Whether the person who asks may remove it (they attached it, or they manage what it is
+            attached to).
     PlaceRef:
       type: object
       description: 'A place as a client names it: enough to show it and link to it.'

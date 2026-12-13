@@ -46,12 +46,24 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
 
 ## Where it stands
 
-Step 1 has its first four slices: **editing a place** (`/app/lugares/{slug}/editar`), **its
-history, restoring and reporting** (`/historial`, `/avisar`), **the list with its map**
-(`/app/lugares`) and **the page of a place** (`/app/lugares/{slug}`, without its files yet),
-next to the plain pages, which stay until the slices that replace the other pages are as good. The list is for people who are signed in and reads `GET /api/v1/places`; the
-home page, a document, keeps its own list for everybody and for those with no script. The host it takes
-is `{api, link, go}`; `me` and `pieces` are added to it when a slice needs them.
+The five slices of step 1 are made, each next to the plain page that it is to replace, which
+stays until the application is as good:
+
+| Slice | Application | Plain page |
+|---|---|---|
+| Editing a place | `/app/lugares/{slug}/editar` | `/lugares/{slug}/editar` |
+| History, restoring, reporting | `/app/lugares/{slug}/historial`, `/avisar` | `/lugares/{slug}/historial`, `/avisar` |
+| The list with its map | `/app/lugares` | the home page (a document, which stays) |
+| The page of a place, with its photos and files | `/app/lugares/{slug}` | `/lugares/{slug}` (a document, which stays) |
+
+What is left of step 1 before the plain forms can go: **adding a place** (the form of
+`/lugares/nuevo`), and **changing the zone of a place**, which needs the zones to be open to the
+people of the site (step 3). Nothing links to the pages of the application yet: they are reached
+by their address, to compare them with the plain ones. The list is for people who are signed in and
+reads `GET /api/v1/places`.
+
+The host that the pieces take is `{api, link, fileUrl, go}`; `me` and `pieces` are added to it
+when a slice needs them.
 
 ## Steps
 

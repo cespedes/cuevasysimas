@@ -306,9 +306,12 @@ metres above sea level.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
 - **GET** `/places/{id}/files` — *Any person in a group*. The files of a place (photos,
-  topographies, permits, documents), oldest first.
+  topographies, permits, documents), oldest first. The files are **not more open than the
+  location**: a photo says where a place is, so whoever may see what is said of a place and not
+  where it is has no files of it, to see, to download or to attach (`403 forbidden`, in the three
+  routes that read or add them).
   - returns: 200 `[PlaceFile]`
-  - errors: 400 `invalid_id`; 404 `not_found`
+  - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`
 - **POST** `/places/{id}/files` — *Any person in a group*. Attaches a file. Like a point, it counts
   as a change of the place (`updated_by`, `updated_at`): a revision with the note «Fichero
   añadido: <name>» and no change of state.
@@ -770,6 +773,7 @@ is one).
 | `file_size` | number (bytes) |
 | `uploaded_by` | text (the name of the account) |
 | `created_at` | datetime |
+| `removable` | boolean: whether the person who asks may remove it (they attached it, or they manage the place) |
 
 ### `PlacePoint`
 

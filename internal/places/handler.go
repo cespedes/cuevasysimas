@@ -74,6 +74,11 @@ func (h *Handler) guard(action access.Action, part access.Part, next http.Handle
 		case access.ActionManage:
 			allowed = p.CanManage(viewer, now)
 		}
+		// A photo says where a place is (the entrance, the view) and its metadata may say it exactly, so the files are
+		// not more open than the location: whoever may not see where the place is has no files, to see or to change.
+		if part == access.PartFiles && !p.CanSee(viewer, now, access.PartCoordinates) {
+			allowed = false
+		}
 		if !allowed {
 			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
 			return

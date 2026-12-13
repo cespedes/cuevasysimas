@@ -10,11 +10,13 @@ class ApiError extends Error {
   }
 }
 
-// One call to the API: `body` is sent as JSON, and the answer is JSON, or null if there is none. A failure is an ApiError that
-// carries the code of the API.
+// One call to the API: `body` is sent as JSON (or as it is, if it is a FormData: the upload of a file), and the answer is
+// JSON, or null if there is none. A failure is an ApiError that carries the code of the API.
 async function api(method, path, body) {
   const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    init.body = body;
+  } else if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers['Content-Type'] = 'application/json';
   }
@@ -35,6 +37,9 @@ async function api(method, path, body) {
   }
   return answer;
 }
+
+// The address that gives the bytes of a file of a place (an image is shown with it, a document is opened with it).
+const fileUrl = (placeId, fileId) => `/api/v1/places/${placeId}/files/${fileId}/file`;
 
 // The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, or one of the pages of the
 // application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
@@ -58,7 +63,7 @@ function link(kind, place, flash) {
 }
 
 function createSiteHost() {
-  return { api, link, go: (url) => window.location.assign(url) };
+  return { api, link, fileUrl, go: (url) => window.location.assign(url) };
 }
 
 export { ApiError, createSiteHost };

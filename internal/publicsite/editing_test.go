@@ -492,7 +492,7 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	}
 
 	// Their scripts are served as scripts, and every one that a page loads is there.
-	for _, js := range []string{"place-page.js", "place-view.js", "place-info.js", "rich-text.js", "place-edit-page.js", "place-history-page.js",
+	for _, js := range []string{"place-page.js", "place-view.js", "place-info.js", "rich-text.js", "files.js", "files-view.js", "place-edit-page.js", "place-history-page.js",
 		"place-report-page.js", "place-editor.js", "place-form.js", "history-view.js", "report-view.js", "place-history.js", "dom.js",
 		"messages.js", "site-host.js"} {
 		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {

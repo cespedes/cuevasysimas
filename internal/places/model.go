@@ -319,6 +319,9 @@ type File struct {
 	CreatedAt   time.Time `json:"created_at"`
 	// UploadedByID is the account of who attached it, to say whether somebody may remove it.
 	UploadedByID int64 `json:"-"`
+	// Removable says whether the person who is given the file may remove it: they attached it, or they manage what it is
+	// attached to. It is filled in where the file is given to a person.
+	Removable bool `json:"removable"`
 }
 
 // MaxSystemNameLength is the longest name a system may have, in characters.

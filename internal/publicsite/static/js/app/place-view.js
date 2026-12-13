@@ -1,6 +1,8 @@
 import { createBaseMap, STATE_LABELS } from '../shared/map-base.js';
 import { placeMarker, pointMarker } from '../shared/map-places.js';
 import { fill, h } from './dom.js';
+import { mountFiles } from './files-view.js';
+import { mayHaveFiles } from './files.js';
 import { messageFor } from './messages.js';
 import {
   STATE_HELP,
@@ -77,6 +79,7 @@ async function mountPlace(root, host, L, placeId) {
     ),
   );
 
+  const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
   const points = pointRows(place);
   const section = (title, body) => h('section', null, h('h2', { text: title }), body);
 
@@ -143,6 +146,7 @@ async function mountPlace(root, host, L, placeId) {
         )
       : null,
     contentSections(place).map((s) => section(s.title, renderRichText(s.text))),
+    filesBox,
     h(
       'p',
       { class: 'actions place-actions' },
@@ -160,6 +164,7 @@ async function mountPlace(root, host, L, placeId) {
     }),
   );
   if (map && mapBox) drawMap(L, mapBox, map);
+  if (filesBox) await mountFiles(filesBox, host, place);
 }
 
 export { mountPlace };

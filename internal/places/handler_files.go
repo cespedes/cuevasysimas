@@ -102,10 +102,20 @@ func (h *Handler) listFiles(owner ownerMaker) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		list, err := h.service.ListFiles(r.Context(), owner(id))
+		o := owner(id)
+		list, err := h.service.ListFiles(r.Context(), o)
 		if err != nil {
 			writeError(w, err, "could not list the files")
 			return
+		}
+		account, err := h.service.FindAccount(r.Context(), auth.ViewerFromContext(r.Context()))
+		if err != nil {
+			writeError(w, err, "could not list the files")
+			return
+		}
+		manages := h.mayRemoveAnyFile(r.Context(), o)
+		for i := range list {
+			list[i].Removable = manages || (account != 0 && list[i].UploadedByID == account)
 		}
 		httpapi.WriteJSON(w, http.StatusOK, list)
 	}
@@ -138,6 +148,7 @@ func (h *Handler) addFile(owner ownerMaker) http.HandlerFunc {
 		if kind, label, ok := h.ownerName(r.Context(), o); ok {
 			httpapi.NotifyAsync(h.notifier, fmt.Sprintf("📎 %s ha adjuntado «%s» al %s %s.", f.UploadedBy, f.FileName, kind, label))
 		}
+		f.Removable = true // whoever attached it may remove it
 		httpapi.WriteJSON(w, http.StatusCreated, f)
 	}
 }

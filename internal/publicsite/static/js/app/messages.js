@@ -7,6 +7,12 @@ const MESSAGES = {
   forbidden: 'Esto no se puede hacer desde aquí.',
   unauthorized: 'Tu sesión ya no vale. Entra de nuevo y vuelve a intentarlo.',
   not_found: 'Este lugar ya no está.',
+  too_many_uploads: 'Has añadido muchos ficheros hoy. Espera un poco antes de añadir más.',
+  file_too_large: 'El fichero es demasiado grande: como mucho 10 MB.',
+  file_required: 'Elige un fichero.',
+  file_title_too_long: 'El pie es demasiado largo: como mucho 200 caracteres.',
+  file_type_not_allowed: 'Solo se pueden añadir imágenes (JPEG, PNG, GIF o WebP) y PDF.',
+  place_file_not_yours: 'Solo puede quitar un fichero quien lo añadió o quien gestiona el lugar.',
   invalid_report: 'Cuéntanos qué pasa en unas pocas frases (entre 3 y 1000 caracteres).',
 };
 

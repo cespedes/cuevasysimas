@@ -477,3 +477,54 @@ func TestThePeopleOfTheSiteAttachOnlyWhatIsSafe(t *testing.T) {
 	}
 	errorCode(t, e.uploadAsSite(club, ana, "photo.png", png), http.StatusTooManyRequests, "too_many_uploads")
 }
+
+// A photo says where a place is, so the files are not more open than the location: whoever may see what is said of a
+// place and not where it is has no files of it, to see or to attach, however the content is open. Whoever may use them
+// is told which they may remove: what they attached, or everything if they manage the place.
+func TestTheFilesAreNotMoreOpenThanTheLocation(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	status(t, e.upload(p, e.member.token, "club.png", "", png), http.StatusCreated)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	files := placePath(p, "/files")
+
+	setVisibility := func(location string) {
+		t.Helper()
+		status(t, e.json("PUT", placePath(p, "/settings/visibility"), e.board.token,
+			map[string]any{"place": "public", "location": location, "content": "public", "edit": "registered"}), http.StatusOK)
+	}
+	setVisibility("private")
+	errorCode(t, e.asSite("GET", files, ana, nil), http.StatusForbidden, "forbidden")
+	errorCode(t, e.asSite("GET", files+"/1/file", ana, nil), http.StatusForbidden, "forbidden")
+	errorCode(t, e.uploadAsSite(p, ana, "mine.png", png), http.StatusForbidden, "forbidden")
+	status(t, e.json("GET", files, e.member.token, nil), http.StatusOK) // the club sees them
+
+	setVisibility("registered")
+	status(t, e.uploadAsSite(p, ana, "mine.png", png), http.StatusCreated)
+	type listed struct {
+		FileName  string `json:"file_name"`
+		Removable bool   `json:"removable"`
+	}
+	removable := func(rec *httptest.ResponseRecorder) map[string]bool {
+		t.Helper()
+		status(t, rec, http.StatusOK)
+		got := map[string]bool{}
+		for _, f := range decode[[]listed](t, rec) {
+			got[f.FileName] = f.Removable
+		}
+		return got
+	}
+	if got := removable(e.asSite("GET", files, ana, nil)); len(got) != 2 || !got["mine.png"] || got["club.png"] {
+		t.Errorf("Ana removes what she attached and not the club's: %v", got)
+	}
+	if got := removable(e.json("GET", files, e.member.token, nil)); got["mine.png"] || got["club.png"] != true {
+		t.Errorf("a member removes what they attached, not what others did: %v", got)
+	}
+	if got := removable(e.json("GET", files, e.board.token, nil)); !got["mine.png"] || !got["club.png"] {
+		t.Errorf("whoever manages the place removes any: %v", got)
+	}
+	bea := e.site.Session(t, e.tx, "Bea", false)
+	if got := removable(e.asSite("GET", files, bea, nil)); got["mine.png"] || got["club.png"] {
+		t.Errorf("a person who attached nothing removes nothing: %v", got)
+	}
+}
