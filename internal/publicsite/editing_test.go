@@ -2,6 +2,7 @@ package publicsite_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -425,5 +426,58 @@ func TestTheSiteWithoutEditingHasNoEditingPages(t *testing.T) {
 	}
 	if rec := s.get("/lugares.json"); rec.Code != http.StatusOK {
 		t.Errorf("the data of the map is always there: %d", rec.Code)
+	}
+}
+
+// The page of the application that edits a place is a shell: it needs the same account and the same rights as the form,
+// carries the place and the script, and its content policy lets the script ask the API of the site and nobody else.
+func TestThePageOfTheApplicationThatEditsAPlace(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	open := e.place("Cueva abierta", places.OpenVisibility)
+	path := "/app/lugares/" + slugAndID(open) + "/editar"
+
+	if rec := s.get(path); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	rec := ana.get(path)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`data-place-id="%d"`, open.ID)) ||
+		!strings.Contains(body, `src="/static/js/app/place-edit-page.js"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
+		t.Errorf("the shell: %d %s", rec.Code, body)
+	}
+	if !strings.Contains(body, "/editar\">usar el formulario sencillo") {
+		t.Errorf("with no script it points to the plain form: %s", body)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self'", "connect-src 'self'", "default-src 'none'", "frame-ancestors 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("policy %q lacks %q", csp, want)
+		}
+	}
+	if strings.Contains(csp, "unsafe") || strings.Contains(csp, "http") {
+		t.Errorf("policy %q lets in what it should not", csp)
+	}
+
+	// Its scripts are served, and the ones that are not there are not.
+	for _, js := range []string{"place-edit-page.js", "place-editor.js", "place-form.js", "site-host.js"} {
+		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
+			t.Errorf("%s: %d %q", js, r.Code, r.Header().Get("Content-Type"))
+		}
+	}
+
+	closed := e.place("Cueva cerrada", vis(club, club, club))
+	if r := ana.get("/app/lugares/" + slugAndID(closed) + "/editar"); r.Code != http.StatusNotFound {
+		t.Errorf("a closed place: %d", r.Code)
+	}
+	readOnly := e.place("Cueva de solo lectura", vis(public, public, public))
+	v := places.Visibility{Place: places.AudienceRegistered, Location: places.AudienceRegistered, Content: places.AudienceRegistered, Edit: places.AudiencePrivate}
+	if _, err := e.service.SetVisibility(context.Background(), readOnly.ID, e.by, v); err != nil {
+		t.Fatal(err)
+	}
+	if r := ana.get("/app/lugares/" + slugAndID(readOnly) + "/editar"); r.Code != http.StatusForbidden {
+		t.Errorf("a place only the club edits: %d", r.Code)
 	}
 }

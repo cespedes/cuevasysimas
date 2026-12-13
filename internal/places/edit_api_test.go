@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,6 +136,33 @@ func TestAnEditSaysTheRevisionItWasMadeOn(t *testing.T) {
 	}
 	if c := h.Revisions[1].Changes; len(c) != 1 || c[0].Field != "altitude" {
 		t.Errorf("what the revision changed: %+v", c)
+	}
+}
+
+// The place says which of its parts the person may change, so that an application draws only the fields that work.
+func TestAPlaceSaysWhatThePersonMayChange(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	editable := func(rec *httptest.ResponseRecorder) []string {
+		t.Helper()
+		status(t, rec, http.StatusOK)
+		return decode[struct {
+			Editable []string `json:"editable"`
+		}](t, rec).Editable
+	}
+	if got := editable(e.json("GET", placePath(p, ""), e.member.token, nil)); len(got) < 6 {
+		t.Errorf("a member of the club edits every part: %v", got)
+	}
+	e.openForTheRegistered(p)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	got := editable(e.asSite("GET", placePath(p, ""), ana, nil))
+	if !slices.Contains(got, "place") || !slices.Contains(got, "coordinates") || slices.Contains(got, "authors") {
+		t.Errorf("a registered person edits a place open to them: %v", got)
+	}
+	status(t, e.json("PUT", placePath(p, "/settings/visibility"), e.board.token,
+		map[string]any{"place": "public", "location": "registered", "content": "public", "edit": "private"}), http.StatusOK)
+	if got := editable(e.asSite("GET", placePath(p, ""), ana, nil)); len(got) != 0 {
+		t.Errorf("a place that is read only: %v", got)
 	}
 }
 

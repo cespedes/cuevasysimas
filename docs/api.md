@@ -714,6 +714,7 @@ Everything of a `PlaceListItem`, and:
 | `points` | `[PlacePoint]` |
 | `file_count` | number |
 | `revision` | number: the latest revision of the place, which an edit names as its `base_revision` |
+| `editable` | `[text]`: the parts of the place that the person may change (`place`, `measures`, `coordinates`, `points`, `access`, `sheet`, `files`, `authors`); only in `GET /places/{id}` |
 | `grants` | `[Grant]`, who the place is granted to; only for whoever manages it (left out for anybody else) |
 
 `area_id` is the most specific zone it is in; `area_ids` are that zone and the ones it is in, the

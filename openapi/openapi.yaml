@@ -2823,6 +2823,20 @@ components:
           revision:
             type: integer
             description: The latest revision, which an edit names as its base_revision.
+          editable:
+            type: array
+            description: The parts of the place that the person may change. Only in GET /places/{id}.
+            items:
+              type: string
+              enum:
+              - place
+              - measures
+              - coordinates
+              - points
+              - access
+              - sheet
+              - files
+              - authors
           grants:
             type: array
             description: Who the place is granted to. Only whoever manages the place, or a moderator, is given

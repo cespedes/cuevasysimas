@@ -63,6 +63,7 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	get("/lugares/nuevo", h.newForm)
 	post("/lugares/nuevo", h.newSubmit)
 	get("/lugares/{slug}/editar", h.editForm)
+	mux.Handle("GET "+host+"/app/lugares/{slug}/editar", h.routeWith(h.editApp, appPolicy))
 	post("/lugares/{slug}/editar", h.editSubmit)
 	get("/lugares/{slug}/historial", h.historyPage)
 	post("/lugares/{slug}/restaurar", h.restoreSubmit)
@@ -710,6 +711,27 @@ func (h *Handler) editForm(w http.ResponseWriter, r *http.Request) {
 		Action: h.placeLink(p) + "/editar", Title: "Editar «" + p.Name + "»", Fields: fieldsOf(seen), Points: pointsOf(seen),
 		Can: h.partsOf(p, r), Base: base, Cancel: h.placeLink(p),
 	})
+}
+
+// editApp is the page of the application that edits a place: only the shell, with the number of the place
+// and the script that does the rest through the API (static/js/app). It is the same thing that the form of
+// the page does (editForm), made by the code that the intranet is to use too (docs/integration.md).
+func (h *Handler) editApp(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.signedIn(w, r); !ok {
+		return
+	}
+	p, _, ok := h.placeOf(w, r)
+	if !ok {
+		return
+	}
+	if !h.canEdit(p, r) {
+		h.message(w, r, http.StatusForbidden, "Editar", "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
+		return
+	}
+	data := h.newPage(r, "Editar «"+p.Name+"»", "", "")
+	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/place-edit-page.js"
+	data.PlaceID, data.PlaceURL = p.ID, h.placeLink(p)
+	h.render(w, http.StatusOK, "app_place_edit", data)
 }
 
 func (h *Handler) editSubmit(w http.ResponseWriter, r *http.Request) {

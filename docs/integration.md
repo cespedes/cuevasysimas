@@ -44,6 +44,12 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
 - **Both homes already use the catalogue.** The intranet forwards `/api/v1/places…` with signed
   assertions; systems and the mirror of OpenStreetMap are open to any client.
 
+## Where it stands
+
+Step 1 has its first slice: **editing a place** (`/app/lugares/{slug}/editar`), next to the plain
+form, which stays until the slices that replace the other forms are as good. The host it takes
+is `{api, link, go}`; `me` and `pieces` are added to it when a slice needs them.
+
 ## Steps
 
 Each step leaves everything working and can be stopped there. A step is not started until the

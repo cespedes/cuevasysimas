@@ -556,6 +556,12 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, ErrNotFound, "could not read the place")
 		return
 	}
+	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
+	for _, part := range access.Parts {
+		if p.CanEdit(viewer, now, part) {
+			seen.Editable = append(seen.Editable, part)
+		}
+	}
 	httpapi.WriteJSON(w, http.StatusOK, seen)
 }
 

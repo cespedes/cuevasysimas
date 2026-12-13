@@ -107,7 +107,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "history", "report", "moderation", "moderation_person"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "app_place_edit", "history", "report", "moderation", "moderation_person"} {
 		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if strings.HasPrefix(name, "moderation") {
 			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
@@ -159,6 +159,9 @@ const (
 	// A page with a tool runs the scripts of the site and needs nothing from anybody else, not even tiles.
 	toolPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; form-action 'self'; " +
 		"base-uri 'none'; frame-ancestors 'none'"
+	// A page of the application runs the scripts of the site and asks the API of the site for data, and nobody else.
+	appPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 
 // route wraps a handler with the limit of requests and the headers of every page; maps says whether the
@@ -208,6 +211,9 @@ type page struct {
 	Wide bool
 	// Script is the script of the site that a page with a tool runs (a module).
 	Script string
+	// PlaceID and PlaceURL are the place that a page of the application is about, and the address of its page.
+	PlaceID  int64
+	PlaceURL string
 
 	// Home.
 	Query  string

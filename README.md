@@ -60,7 +60,8 @@ go test -race ./...
 Without `TEST_DATABASE_URL` the tests that need a database skip. After adding a migration, drop and
 recreate the test database. Before a commit: `go fmt`, `go build`, `go vet`, `go test -race`,
 `staticcheck` and `govulncheck`. The scripts of the site that a client copies
-(`internal/publicsite/static/js/shared`) have a test that runs with Node:
+(`internal/publicsite/static/js/shared`) and those of the application over the API
+(`internal/publicsite/static/js/app`) have tests that run with Node:
 `node --test internal/publicsite/jstest`.
 
 ## Layout

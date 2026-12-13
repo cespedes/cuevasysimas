@@ -1,0 +1,178 @@
+// The logic of the form that edits a place (static/js/app/place-form.js): the values of a place, the body of the API
+// that they make, and what is done with an edit made on a place that somebody else has changed. Run it with
+// `node --test internal/publicsite/jstest`.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+assert.equal(typeof window, 'undefined');
+assert.equal(typeof document, 'undefined');
+const f = await import('../static/js/app/place-form.js');
+
+const types = [
+  { id: 7, name: 'Cavidad', kind: 'cave', has_state: true },
+  { id: 8, name: 'Refugio', kind: 'general', has_state: false },
+  { id: 9, name: 'Cañón', kind: 'canyon', has_state: true },
+];
+
+const place = {
+  id: 5,
+  revision: 3,
+  type_id: 7,
+  subtype_id: 2,
+  name: 'Cueva del Agua',
+  alt_names: ['La del Agua'],
+  state: 'open',
+  area_id: 4707,
+  lat: 40.5,
+  lon: -3.7,
+  altitude_m: 1200,
+  depth_m: 30,
+  geology_id: 1,
+  description: 'Una cueva',
+  points: [{ id: 1, kind: 'parking', name: 'Aparcamiento', lat: 40.6, lon: -3.6 }],
+};
+const all = ['place', 'measures', 'coordinates', 'points', 'access', 'sheet'];
+const make = (values, editable = all, on = place) => f.bodyOf(values, { place: on, types, editable });
+
+test('a place makes the values of the form, all as text', () => {
+  const v = f.valuesOf(place);
+  assert.equal(v.name, 'Cueva del Agua');
+  assert.equal(v.alt_names, 'La del Agua');
+  assert.equal(v.lat, '40.5');
+  assert.equal(v.altitude, '1200');
+  assert.equal(v.length, '');
+  assert.equal(v.summary, '');
+  assert.deepEqual(v.points, [
+    { kind: 'parking', name: 'Aparcamiento', lat: '40.6', lon: '-3.6', altitude: '', note: '' },
+  ]);
+});
+
+test('the values of an untouched form make the edit that changes nothing', () => {
+  const { body, problems } = make(f.valuesOf(place));
+  assert.deepEqual(problems, []);
+  assert.equal(body.base_revision, 3);
+  assert.equal(body.area_id, 4707);
+  assert.equal(body.name, 'Cueva del Agua');
+  assert.deepEqual(body.alt_names, ['La del Agua']);
+  assert.equal(body.lat, 40.5);
+  assert.equal(body.altitude_m, 1200);
+  assert.equal(body.depth_m, 30);
+  assert.equal(body.state, 'open');
+  assert.equal('horizontal_length_m' in body, false);
+  assert.equal(body.points.length, 1);
+  assert.equal('summary' in body, false);
+});
+
+test('what a person types is read: a comma is a decimal point, blanks are trimmed', () => {
+  const v = f.valuesOf(place);
+  Object.assign(v, { name: '  Nueva  ', lat: '48,1', lon: '+1', altitude: ' 900 ', summary: ' arreglo ' });
+  const { body, problems } = make(v);
+  assert.deepEqual(problems, []);
+  assert.equal(body.name, 'Nueva');
+  assert.equal(body.lat, 48.1);
+  assert.equal(body.lon, 1);
+  assert.equal(body.altitude_m, 900);
+  assert.equal(body.summary, 'arreglo');
+});
+
+test('the latitude may hold both, in any of the formats that are read', () => {
+  const v = f.valuesOf(place);
+  Object.assign(v, { lat: `40°25'00.5"N 3°42'12.6"W`, lon: '' });
+  const { body, problems } = make(v);
+  assert.deepEqual(problems, []);
+  assert.ok(Math.abs(body.lat - 40.41681) < 1e-4);
+  assert.ok(Math.abs(body.lon + 3.70350) < 1e-4);
+});
+
+test('what is wrong is said, and nothing is sent', () => {
+  const v = f.valuesOf(place);
+  Object.assign(v, { name: ' ', lat: 'abc', lon: '', altitude: '12.5', depth: 'x' });
+  v.points[0].lat = 'nope';
+  const { problems } = make(v);
+  assert.equal(problems.length, 5);
+  assert.match(problems.join('|'), /nombre/);
+  assert.match(problems.join('|'), /coordenadas/);
+  assert.match(problems.join('|'), /altitud/);
+  assert.match(problems.join('|'), /profundidad/);
+  assert.match(problems.join('|'), /punto 1/);
+});
+
+test('blank point rows are ignored and a point with a name and a place is sent', () => {
+  const v = f.valuesOf(place);
+  v.points = [
+    { kind: 'other', name: '', lat: '', lon: '', altitude: '', note: '' },
+    { kind: 'access', name: ' La verja ', lat: '40,7', lon: '-3.5', altitude: '1100', note: 'cerrada' },
+  ];
+  const { body, problems } = make(v);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(body.points, [
+    { kind: 'access', lat: 40.7, lon: -3.5, name: 'La verja', note: 'cerrada', altitude_m: 1100 },
+  ]);
+});
+
+test('the points are sent only if the person may change them, and a blank list takes them away', () => {
+  const v = f.valuesOf(place);
+  assert.equal('points' in make(v, ['place', 'coordinates']).body, false);
+  v.points = [];
+  assert.deepEqual(make(v).body.points, []);
+});
+
+test('what the type does not have is not sent', () => {
+  const v = f.valuesOf({ ...place, type_id: 8 });
+  v.type_id = '8';
+  const { body } = make(v);
+  assert.equal(body.type_id, 8);
+  for (const k of ['subtype_id', 'state', 'depth_m', 'geology_id', 'technical_sheet'])
+    assert.equal(k in body, false, k);
+  assert.deepEqual(f.fieldsOfType(types, 9), {
+    subtype: false,
+    measures: false,
+    sheet: true,
+    state: true,
+  });
+  assert.deepEqual(f.fieldsOfType(types, 7), {
+    subtype: true,
+    measures: true,
+    sheet: true,
+    state: true,
+  });
+});
+
+test('coordinates that are not valid are only a problem if the person may change them', () => {
+  const v = f.valuesOf(place);
+  v.lat = '';
+  assert.equal(make(v).problems.length, 1);
+  assert.deepEqual(make(v, ['place']).problems, []);
+});
+
+test('an edit on a place that changed in other fields keeps what the person wrote and takes the rest', () => {
+  const base = f.valuesOf(place);
+  const mine = { ...base, name: 'Cueva del Agua Fría' };
+  const theirs = { ...base, altitude: '1300', description: 'Otra descripción' };
+  const merged = f.merge(base, mine, theirs);
+  assert.equal(merged.values.name, 'Cueva del Agua Fría');
+  assert.equal(merged.values.altitude, '1300');
+  assert.equal(merged.values.description, 'Otra descripción');
+  assert.deepEqual(merged.taken, ['altitude', 'description']);
+  assert.deepEqual(merged.conflicts, []);
+});
+
+test('a field that both changed in different ways is a conflict that keeps what the person wrote', () => {
+  const base = f.valuesOf(place);
+  const mine = { ...base, altitude: '1250', name: 'Mía' };
+  const theirs = { ...base, altitude: '1300', name: 'Mía' };
+  const merged = f.merge(base, mine, theirs);
+  assert.equal(merged.values.altitude, '1250');
+  assert.deepEqual(merged.conflicts, ['altitude']);
+  assert.deepEqual(merged.taken, []);
+});
+
+test('a field that both changed in the same way is not a conflict, and the points go as a whole', () => {
+  const base = f.valuesOf(place);
+  const moved = [{ kind: 'parking', name: 'Aparcamiento', lat: '40.7', lon: '-3.6', altitude: '', note: '' }];
+  const merged = f.merge(base, { ...base, altitude: '1300' }, { ...base, altitude: '1300', points: moved });
+  assert.deepEqual(merged.conflicts, []);
+  assert.deepEqual(merged.values.points, moved);
+  assert.deepEqual(merged.taken, ['points']);
+  assert.deepEqual(f.merge(base, base, base), { values: base, taken: [], conflicts: [] });
+});
