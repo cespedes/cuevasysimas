@@ -65,3 +65,10 @@ test('a refusal of the API is told by its code, or as the API says it', () => {
   assert.equal(messageFor({ code: 'other', message: 'Dicho así' }), 'Dicho así');
   assert.equal(messageFor(undefined), 'Ha habido un problema.');
 });
+
+test('filling a page leaves out what is nothing, and flattens the lists', async () => {
+  const { fill } = await import('../static/js/app/dom.js');
+  let got;
+  fill({ replaceChildren: (...children) => { got = children; } }, null, ['a', null, 'b'], false, undefined, 'c');
+  assert.deepEqual(got, ['a', 'b', 'c']);
+});

@@ -66,6 +66,7 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	app := func(path, title, script, plain string, needsEdit bool) {
 		mux.Handle("GET "+host+"/app/lugares/{slug}"+path, h.routeWith(h.appPage(title, script, plain, needsEdit), appPolicy))
 	}
+	mux.Handle("GET "+host+"/app/lugares", h.routeWith(h.appPlaces, appMapPolicy))
 	app("/editar", "Editar", "place-edit-page.js", "/editar", true)
 	app("/historial", "Historial de", "place-history-page.js", "/historial", false)
 	app("/avisar", "Avisar de un problema en", "place-report-page.js", "/avisar", false)
@@ -716,6 +717,17 @@ func (h *Handler) editForm(w http.ResponseWriter, r *http.Request) {
 		Action: h.placeLink(p) + "/editar", Title: "Editar «" + p.Name + "»", Fields: fieldsOf(seen), Points: pointsOf(seen),
 		Can: h.partsOf(p, r), Base: base, Cancel: h.placeLink(p),
 	})
+}
+
+// appPlaces is the page of the application that lists the places and shows them on a map: a shell, for the people
+// who are signed in, with Leaflet and the script that asks the API for the places that the person may see.
+func (h *Handler) appPlaces(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.signedIn(w, r); !ok {
+		return
+	}
+	data := h.newPage(r, "Lugares", "", "")
+	data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, true, "/static/js/app/places-page.js"
+	h.render(w, http.StatusOK, "app_places", data)
 }
 
 // appPage is a page of the application about a place: only the shell, with the number of the place and the script

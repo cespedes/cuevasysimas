@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
 import { canRestore, describe, restoreBody } from './place-history.js';
 
@@ -95,7 +95,8 @@ async function mountHistory(root, host, placeId, placeUrl) {
           : null,
       );
     });
-    root.replaceChildren(
+    fill(
+      root,
       h(
         'nav',
         { class: 'crumbs', 'aria-label': 'Migas' },
@@ -115,7 +116,7 @@ async function mountHistory(root, host, placeId, placeUrl) {
   try {
     await load();
   } catch (e) {
-    root.replaceChildren(h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
+    fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
     return;
   }
   render();

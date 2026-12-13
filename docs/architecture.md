@@ -144,7 +144,10 @@ work with no script), as far as the place says:
 - **The application** (`static/js/app`, `integration.md`): editing a place, its history (with
   restoring) and reporting it are also made as scripts over the API, at
   `/app/lugares/{slug}/editar`, `/historial` and `/avisar` (a shell of the server that carries the
-  number of the place, with a policy that lets the script ask the site's own API and nobody else).
+  number of the place, with a policy that lets the script ask the site's own API and nobody else),
+  and so is the list of the places with its map, at `/app/lugares` (`places-list.js` is the
+  search, filters and order with no page in it, `places-view.js` draws the table and the map; the
+  shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages).
   `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
   API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,
   `history-view.js` and `report-view.js` draw it, `dom.js` builds the page with text only, and

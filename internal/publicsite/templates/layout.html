@@ -15,13 +15,13 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/site.css">
-{{if .Map}}
+{{if or .Map .AppMap}}
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/vendor/leaflet-markercluster/MarkerCluster.css">
 <link rel="stylesheet" href="/static/vendor/leaflet-markercluster/MarkerCluster.Default.css">
 <script src="/static/vendor/leaflet/leaflet.js" defer></script>
 <script src="/static/vendor/leaflet-markercluster/leaflet.markercluster.js" defer></script>
-<script type="module" src="/static/js/site-map.js"></script>
+{{if .Map}}<script type="module" src="/static/js/site-map.js"></script>{{end}}
 {{end}}
 {{if .Script}}<script type="module" src="{{.Script}}"></script>{{end}}
 </head>

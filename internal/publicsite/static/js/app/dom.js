@@ -16,4 +16,11 @@ function h(tag, attrs, ...children) {
   return el;
 }
 
-export { h };
+// Replaces what is in a node with the children, which may be nodes, lists of them or nothing (null is not text).
+function fill(node, ...children) {
+  node.replaceChildren(
+    ...children.flat().filter((c) => c !== null && c !== undefined && c !== false),
+  );
+}
+
+export { fill, h };

@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
 import { checkReason } from './place-history.js';
 
@@ -9,7 +9,7 @@ async function mountReport(root, host, placeId, placeUrl) {
   try {
     place = await host.api('GET', `/places/${placeId}`);
   } catch (e) {
-    root.replaceChildren(h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
+    fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
     return;
   }
   const back = h(
@@ -35,7 +35,8 @@ async function mountReport(root, host, placeId, placeUrl) {
       ev.preventDefault();
       if (!busy) send(box.value);
     });
-    root.replaceChildren(
+    fill(
+      root,
       back,
       h('h1', { text: 'Avisar de un problema' }),
       h('p', { class: 'lead', text: `«${place.name}»` }),
@@ -57,7 +58,8 @@ async function mountReport(root, host, placeId, placeUrl) {
       form(messageFor(e), text, false);
       return;
     }
-    root.replaceChildren(
+    fill(
+      root,
       back,
       h('h1', { text: 'Gracias' }),
       h('p', { text: 'Hemos recibido tu aviso.' }),

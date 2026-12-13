@@ -7,7 +7,7 @@ import {
   merge,
   valuesOf,
 } from './place-form.js';
-import { h } from './dom.js';
+import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
 
 // The form that edits a place. It reads the place, the types and the person from the API through the host, draws the
@@ -31,7 +31,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       host.api('GET', '/places/geologies'),
     ]);
   } catch (e) {
-    root.replaceChildren(h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
+    fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
     return;
   }
 
@@ -201,7 +201,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       form.append(
         h(
           'div',
-          { class: 'warning', role: 'status' },
+          { class: 'conflict', role: 'status' },
           notes.map((t) => h('p', { text: t })),
         ),
       );
@@ -366,11 +366,12 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
         h('a', { href: cancelUrl || '/', text: 'Cancelar' }),
       ),
     );
-    root.replaceChildren(form);
+    fill(root, form);
   }
 
   if (!editable().length) {
-    root.replaceChildren(
+    fill(
+      root,
       h('p', { class: 'error', role: 'alert', text: 'Este lugar no se puede editar desde aquí.' }),
     );
     return;

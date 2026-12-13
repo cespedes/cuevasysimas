@@ -46,9 +46,11 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
 
 ## Where it stands
 
-Step 1 has its first two slices: **editing a place** (`/app/lugares/{slug}/editar`) and **its
-history, restoring and reporting** (`/historial`, `/avisar`), next to the plain pages, which stay
-until the slices that replace the other pages are as good. The host it takes
+Step 1 has its first three slices: **editing a place** (`/app/lugares/{slug}/editar`), **its
+history, restoring and reporting** (`/historial`, `/avisar`) and **the list with its map**
+(`/app/lugares`), next to the plain pages, which stay until the slices that replace the other
+pages are as good. The list is for people who are signed in and reads `GET /api/v1/places`; the
+home page, a document, keeps its own list for everybody and for those with no script. The host it takes
 is `{api, link, go}`; `me` and `pieces` are added to it when a slice needs them.
 
 ## Steps

@@ -495,3 +495,39 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 		}
 	}
 }
+
+// The page of the application that lists the places is a shell for the people who are signed in: it loads Leaflet and its
+// script, and its policy lets the maps ask for tiles from the three providers and the script ask the site's own API.
+func TestThePageOfTheApplicationThatListsThePlaces(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	if rec := s.get("/app/lugares"); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	rec := ana.get("/app/lugares")
+	body := rec.Body.String()
+	for _, want := range []string{`src="/static/js/app/places-page.js"`, `src="/static/vendor/leaflet/leaflet.js"`, `<meta name="robots" content="noindex">`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
+		}
+	}
+	if strings.Contains(body, "site-map.js") {
+		t.Errorf("the maps of the other pages are not loaded: %s", body)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self'", "connect-src 'self'", "https://tile.openstreetmap.org", "https://www.ign.es", "https://server.arcgisonline.com"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("policy %q lacks %q", csp, want)
+		}
+	}
+	if strings.Contains(csp, "unsafe") {
+		t.Errorf("policy %q", csp)
+	}
+	for _, js := range []string{"places-page.js", "places-view.js", "places-list.js"} {
+		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK {
+			t.Errorf("%s: %d", js, r.Code)
+		}
+	}
+}
