@@ -15,6 +15,7 @@ import {
   pointRows,
   textSections,
 } from './place-info.js';
+import { canGuide } from './position.js';
 import { mountText } from './text-edit-view.js';
 
 // The page of a place, for a person who is signed in: it asks the API for the place and draws what the person may see of
@@ -54,6 +55,8 @@ async function mountPlace(root, host, L, placeId) {
     ? h('div', { class: 'map small', role: 'region', 'aria-label': 'Mapa del lugar' })
     : null;
 
+  // The compass is offered only on a phone, where somebody can walk with it.
+  const guide = canGuide();
   const details = detailsOf(place).map((row) =>
     h(
       'div',
@@ -75,6 +78,9 @@ async function mountPlace(root, host, L, placeId) {
                 text: row.hrefText,
               }),
             ]
+          : null,
+        guide && row.guide
+          ? [' · ', h('a', { href: host.link('compass', row.guide), text: 'Rumbo' })]
           : null,
       ),
     ),
@@ -146,6 +152,20 @@ async function mountPlace(root, host, L, placeId) {
                       rel: 'noopener noreferrer nofollow',
                       text: 'ver',
                     }),
+                    guide
+                      ? [
+                          ' · ',
+                          h('a', {
+                            href: host.link('compass', {
+                              lat: p.lat,
+                              lon: p.lon,
+                              name: p.name || place.name,
+                              id: place.id,
+                            }),
+                            text: 'Rumbo',
+                          }),
+                        ]
+                      : null,
                   ),
                 ),
               ),

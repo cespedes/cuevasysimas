@@ -45,4 +45,15 @@ function showPosition(L, map, position) {
   }).addTo(map);
 }
 
-export { showPosition, userPosition };
+// Whether the browser is on a phone that can say where the person is: it has the geolocation API, the page is a secure context (the
+// only place a browser answers it) and its main way of pointing is a finger. A laptop has the API too, but nobody walks to a cave
+// with it: the compass is offered only where it is of use.
+function canGuide() {
+  return (
+    Boolean(navigator.geolocation) &&
+    window.isSecureContext &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+export { canGuide, showPosition, userPosition };

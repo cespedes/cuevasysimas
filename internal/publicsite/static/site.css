@@ -169,3 +169,20 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .nowrap { white-space: nowrap; }
 /* Where the person is on a map: a blue dot with a white edge and a soft halo. */
 .user-position { box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: #1a73e8; box-shadow: 0 0 0 2px rgba(26, 115, 232, .35), 0 1px 4px rgba(0, 0, 0, .5); }
+/* The compass: the distance, a dial turned so that its top is where the phone points (north in red, the point in the accent). */
+.compass-panel { display: flex; flex-direction: column; align-items: center; gap: .6rem; text-align: center; }
+.compass-panel[hidden] { display: none; }
+.compass-distance { margin: 0; font-size: 2.4rem; font-weight: 700; line-height: 1.1; }
+.compass-dial { width: min(80vw, 340px); max-height: 46vh; }
+.compass-ring { fill: var(--paper); stroke: var(--line); stroke-width: 3; }
+.compass-notch, .compass-center { fill: var(--ink); }
+.compass-north, .compass-north-letter { fill: #a1453d; }
+.compass-north-letter { font-size: 22px; font-weight: 700; }
+.compass-target { fill: var(--accent); stroke: var(--paper); stroke-width: 3; }
+.compass-target-line { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.compass-direction { margin: 0; font-weight: 600; }
+.compass-pace { margin: 0; max-width: 34rem; }
+.compass-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem 1.2rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .85rem; }
+.compass-key { display: inline-block; margin-right: .4rem; vertical-align: middle; }
+.compass-key-north { width: 0; height: 0; border-right: 6px solid transparent; border-bottom: 11px solid #a1453d; border-left: 6px solid transparent; }
+.compass-key-target { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }

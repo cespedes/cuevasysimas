@@ -50,6 +50,7 @@ function detailsOf(place, { zoneLink = (id) => `/?zone=${id}` } = {}) {
       text: formatDecimal(place.lat, place.lon),
       href: osmLink(place.lat, place.lon),
       hrefText: 'ver en OpenStreetMap',
+      guide: { lat: place.lat, lon: place.lon, name: place.name, id: place.id },
     });
     if (present(place.altitude_m)) {
       rows.push({ label: 'Altitud', text: `${place.altitude_m} m sobre el nivel del mar` });
@@ -65,6 +66,8 @@ function pointRows(place) {
     kind: POINT_KIND_LABELS[p.kind] ?? p.kind,
     name: p.name || '',
     coordinates: formatDecimal(p.lat, p.lon),
+    lat: p.lat,
+    lon: p.lon,
     href: osmLink(p.lat, p.lon),
   }));
 }

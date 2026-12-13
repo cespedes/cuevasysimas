@@ -42,13 +42,14 @@ test('the details are in the order of the page', () => {
 test('what is not there, or is withheld, gives no line', () => {
   const bare = { id: 1, name: 'X', alt_names: [], area_path: [], lat: 1, lon: 2, withheld: ['measures'], depth_m: 5 };
   assert.deepEqual(f.detailsOf(bare).map((r) => r.label), ['Coordenadas']);
+  assert.deepEqual(f.detailsOf({ ...bare, id: 7, name: 'Cueva', lat: 1, lon: 2 }).find((r) => r.label === 'Coordenadas').guide, { lat: 1, lon: 2, name: 'Cueva', id: 7 });
   const hidden = f.detailsOf({ ...place, withheld: ['coordinates'] });
   assert.equal(hidden.some((r) => r.label === 'Coordenadas' || r.label === 'Altitud'), false);
   assert.equal(f.detailsOf({ ...place, altitude_m: 0 }).some((r) => r.label === 'Altitud'), true);
 });
 
 test('the other points, the access and the map are for who may see where it is', () => {
-  assert.deepEqual(f.pointRows(place), [{ kind: 'Aparcamiento', name: 'Junto a la ermita', coordinates: '40.86000, -3.65000', href: 'https://www.openstreetmap.org/?mlat=40.86000&mlon=-3.65000#map=16/40.86000/-3.65000' }]);
+  assert.deepEqual(f.pointRows(place), [{ kind: 'Aparcamiento', name: 'Junto a la ermita', coordinates: '40.86000, -3.65000', lat: 40.86, lon: -3.65, href: 'https://www.openstreetmap.org/?mlat=40.86000&mlon=-3.65000#map=16/40.86000/-3.65000' }]);
   assert.deepEqual(f.textSections(place), [{ field: 'access', title: 'Cómo llegar', text: 'Por la pista', editable: false }]);
   assert.equal(f.mapOf(place).points.length, 1);
   const closed = { ...place, withheld: ['coordinates'] };

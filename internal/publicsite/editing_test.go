@@ -569,3 +569,36 @@ func TestThePageOfTheApplicationThatAddsAPlace(t *testing.T) {
 		t.Errorf("place-new-page.js: %d", r.Code)
 	}
 }
+
+// The compass is a page of the application: a shell for the people who are signed in, with no map and no call to the API, whose
+// script does the rest in the browser; the point comes in the address.
+func TestTheCompassIsAPageOfTheApplication(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	if rec := s.as("").get("/app/brujula?lat=40&lon=-3"); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	rec := ana.get("/app/brujula?lat=40&lon=-3&nombre=Cueva")
+	body := rec.Body.String()
+	for _, want := range []string{`src="` + appJS("compass-page.js") + `"`, `<meta name="robots" content="noindex">`} {
+		if rec.Code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
+		}
+	}
+	if strings.Contains(body, "leaflet") {
+		t.Errorf("the compass draws no map: %s", body)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe") {
+		t.Errorf("policy %q", csp)
+	}
+	for _, js := range []string{"compass-page.js", "compass-view.js", "compass.js"} {
+		if r := ana.get(appJS(js)); r.Code != http.StatusOK {
+			t.Errorf("%s: %d", js, r.Code)
+		}
+	}
+	if r := ana.get("/static/js/" + publicsite.JSVersion() + "/shared/bearing.js"); r.Code != http.StatusOK {
+		t.Errorf("bearing.js: %d", r.Code)
+	}
+}

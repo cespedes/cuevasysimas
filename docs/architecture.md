@@ -160,6 +160,9 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `compass.js` and `compass-view.js` are the compass page, at `/app/brujula` (the point comes in
+  the address; `compass.js` works out the heading, the distance and the words with no page in it,
+  and the view draws the dial and listens to the GPS and the compass);
   `position.js` asks the browser where the person is (only the pages of the application do, never
   the public ones) and draws them on a map, `places-list.js` orders by the distance from there
   using `shared/bearing.js`;

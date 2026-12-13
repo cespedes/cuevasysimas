@@ -72,6 +72,7 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	}
 	mux.Handle("GET "+host+"/app/lugares", h.routeWith(h.appPlaces, appMapPolicy))
 	mux.Handle("GET "+host+"/app/lugares/nuevo", h.routeWith(h.appNewPlace, appPolicy))
+	mux.Handle("GET "+host+"/app/brujula", h.routeWith(h.appCompass, appPolicy))
 	app("", appPageSpec{script: "place-page.js", withMap: true})
 	app("/editar", appPageSpec{title: "Editar", script: "place-edit-page.js", plain: "/editar", needsEdit: true})
 	app("/historial", appPageSpec{title: "Historial de", script: "place-history-page.js", plain: "/historial"})
@@ -752,6 +753,18 @@ func (h *Handler) appNewPlace(w http.ResponseWriter, r *http.Request) {
 	data := h.newPage(r, "Añadir un lugar", "", "")
 	data.Canonical, data.NoIndex, data.Script = "", true, appScript("place-new-page.js")
 	data.PlaceURL, data.PlainURL = "/", "/lugares/nuevo"
+	h.render(w, http.StatusOK, "app_place", data)
+}
+
+// appCompass is the page of the application that says how far a point is and which way, for the people who are signed in:
+// the shell, whose script does the rest in the browser with the GPS and the compass; the point comes in the address.
+func (h *Handler) appCompass(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.signedIn(w, r); !ok {
+		return
+	}
+	data := h.newPage(r, "Ir a un punto", "", "")
+	data.Canonical, data.NoIndex, data.Script = "", true, appScript("compass-page.js")
+	data.PlaceURL, data.PlainURL = "/", "/"
 	h.render(w, http.StatusOK, "app_place", data)
 }
 
