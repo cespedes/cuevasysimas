@@ -26,6 +26,7 @@ const FIELD_LABELS = {
   type_id: 'el tipo',
   subtype_id: 'la clase',
   state: 'el estado',
+  area_id: 'la zona',
   lat: 'la latitud',
   lon: 'la longitud',
   altitude: 'la altitud',
@@ -40,7 +41,7 @@ const FIELD_LABELS = {
 
 // The fields that belong to each part of a place, which is what the server lets a person change or not.
 const PART_FIELDS = {
-  place: ['name', 'alt_names', 'type_id', 'subtype_id', 'state'],
+  place: ['name', 'alt_names', 'type_id', 'subtype_id', 'state', 'area_id'],
   coordinates: ['lat', 'lon', 'altitude'],
   measures: ['depth', 'length', 'geology_id'],
   access: ['access'],
@@ -76,6 +77,7 @@ function valuesOf(place) {
     type_id: text(place.type_id),
     subtype_id: text(place.subtype_id),
     state: text(place.state),
+    area_id: text(place.area_id),
     lat: degrees(place.lat),
     lon: degrees(place.lon),
     altitude: text(place.altitude_m),
@@ -143,9 +145,11 @@ function fieldsOfType(types, typeId) {
 // The body of the API for what is in the form, or the problems that it has, which are said to the person. `place` is the
 // place that it was made on (what is not in the form is taken from it), `types` the types of place and `editable`
 // the parts that the person may change.
-function bodyOf(values, { place, types, editable }) {
+function bodyOf(values, { place, types, editable, isNew = false }) {
   const problems = [];
-  const body = { area_id: place.area_id, base_revision: place.revision };
+  const body = { area_id: Number(values.area_id) || place.area_id };
+  if (!isNew) body.base_revision = place.revision;
+  if (!body.area_id) problems.push('Elige la zona en la que está el lugar.');
   const may = (part) => editable.includes(part);
 
   body.type_id = Number(values.type_id) || place.type_id;
@@ -158,6 +162,7 @@ function bodyOf(values, { place, types, editable }) {
 
   const has = fieldsOfType(types, body.type_id);
   if (has.subtype && values.subtype_id) body.subtype_id = Number(values.subtype_id);
+  else if (has.subtype && isNew) problems.push('Elige de qué clase de cavidad es.');
   if (has.state && values.state) body.state = values.state;
 
   const coords = readCoordinates(values.lat, values.lon);
@@ -208,6 +213,18 @@ function bodyOf(values, { place, types, editable }) {
   return { body, problems };
 }
 
+// A zone and the ones it is in, from the most specific to the country: "Valdemanco, Madrid, Comunidad de Madrid, España".
+function zonePath(area) {
+  const above = [...(area.ancestors || [])].reverse().map((a) => a.name);
+  return [area.name, ...above].join(', ');
+}
+
+// The values of the form of a place that is not there yet: an open cavity, with its zone and its coordinates to say.
+function blankValues(types) {
+  const cavity = types.find((t) => t.kind === 'cave') || types[0];
+  return valuesOf({ type_id: cavity?.id, state: 'open' });
+}
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // What to do with the edit of a person on a place that somebody has changed meanwhile. `base` is the place that they
@@ -238,9 +255,11 @@ export {
   POINT_KINDS,
   SCALARS,
   STATES,
+  blankValues,
   bodyOf,
   fieldsOfType,
   merge,
   readCoordinates,
   valuesOf,
+  zonePath,
 };

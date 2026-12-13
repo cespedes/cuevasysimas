@@ -536,3 +536,29 @@ func TestThePageOfTheApplicationThatListsThePlaces(t *testing.T) {
 		}
 	}
 }
+
+func TestThePageOfTheApplicationThatAddsAPlace(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	if rec := s.get("/app/lugares/nuevo"); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	rec := ana.get("/app/lugares/nuevo")
+	body := rec.Body.String()
+	for _, want := range []string{`src="/static/js/app/place-new-page.js"`, `<meta name="robots" content="noindex">`, `href="/lugares/nuevo"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
+		}
+	}
+	if strings.Contains(body, "leaflet") {
+		t.Errorf("the form of a new place draws no map: %s", body)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe") {
+		t.Errorf("policy %q", csp)
+	}
+	if r := ana.get("/static/js/app/place-new-page.js"); r.Code != http.StatusOK {
+		t.Errorf("place-new-page.js: %d", r.Code)
+	}
+}

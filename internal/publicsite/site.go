@@ -143,7 +143,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 // flashes are the notices that a page shows after a change, by the word in its address.
 var flashes = map[string]string{
-	"guardado": "Cambios guardados.", "fichero": "Fichero añadido.", "quitado": "Fichero quitado.", "creado": "El lugar se ha añadido. Gracias.", "igual": "No habías cambiado nada.",
+	"guardado": "Cambios guardados.", "fichero": "Fichero añadido.", "quitado": "Fichero quitado.", "creado": "El lugar se ha añadido. Gracias.", "creado-sin-puntos": "El lugar se ha añadido, pero sus otros puntos no se han podido guardar: añádelos editándolo.", "igual": "No habías cambiado nada.",
 }
 
 // tileHosts are the servers the maps ask for tiles (OpenStreetMap, the IGN and Esri).

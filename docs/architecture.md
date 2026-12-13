@@ -148,7 +148,9 @@ work with no script), as far as the place says:
   and so is the list of the places with its map, at `/app/lugares` (`places-list.js` is the
   search, filters and order with no page in it, `places-view.js` draws the table and the map; the
   shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages),
-  and the page of a place, at `/app/lugares/{slug}` (`place-info.js` says which parts there are
+  and adding a place, at `/app/lugares/nuevo` (the same editor with no place; the zone is picked
+  by a search of the tree, which the people of the site read), and the page of a place, at
+  `/app/lugares/{slug}` (`place-info.js` says which parts there are
   and what each says, from what the API leaves out for the person; `place-view.js` draws it with
   the small map; `files.js` and `files-view.js` are the photos and documents, in the page of the
   place, with the form to attach one and the button to remove those that the API says

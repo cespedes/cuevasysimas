@@ -1322,13 +1322,14 @@ paths:
   /areas:
     get:
       summary: List zones, or search them
-      description: 'Any person in a group. With no query, the countries; with `parent_id`, the zones directly
-        below that one; with `search`, the zones whose name contains the text ignoring case, accents and
-        punctuation, the exact ones first, each with its ancestors (an empty text finds nothing).
+      description: 'Any person in a group, or of the site. With no query, the countries; with `parent_id`, the
+        zones directly below that one; with `search`, the zones whose name contains the text ignoring case,
+        accents and punctuation, the exact ones first, each with its ancestors (an empty text finds nothing).
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: parent_id
         in: query
@@ -1872,6 +1873,7 @@ paths:
       summary: One zone, with its ancestors
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The zone

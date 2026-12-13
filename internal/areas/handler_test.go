@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +93,8 @@ type env struct {
 	mux      *http.ServeMux
 	notifier *fakeNotifier
 	resolver testutil.FakeResolver
+	// site holds the sessions of the people who registered in the site.
+	site testutil.FakeSite
 	// who: a plain member, board and an admin.
 	member, board, admin person
 	// the seeded zones the tests use.
@@ -101,6 +105,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	tx := testutil.NewTx(t)
 	authenticator, resolver := testutil.NewTestAuthenticator()
+	site := testutil.NewTestSite(authenticator)
 	notifier := &fakeNotifier{}
 	mux := http.NewServeMux()
 	boundaries := &fakeBoundaries{}
@@ -108,7 +113,7 @@ func newEnv(t *testing.T) *env {
 	areas.NewHandler(areas.NewService(areas.NewRepository(tx), accounts.NewService(accounts.NewRepository(tx))).WithBoundaries(boundaries).WithGeocoder(geocoder), authenticator, notifier).RegisterRoutes(mux)
 	bare := http.NewServeMux()
 	areas.NewHandler(areas.NewService(areas.NewRepository(tx), accounts.NewService(accounts.NewRepository(tx))), authenticator, notifier).RegisterRoutes(bare)
-	e := &env{t: t, tx: tx, mux: mux, bare: bare, notifier: notifier, resolver: resolver, boundaries: boundaries, geocoder: geocoder}
+	e := &env{t: t, tx: tx, mux: mux, bare: bare, notifier: notifier, resolver: resolver, site: site, boundaries: boundaries, geocoder: geocoder}
 	e.member = e.person("member")
 	e.board = e.person("board")
 	e.admin = e.person("admin")
@@ -937,5 +942,73 @@ func TestAutonomousCitiesHaveNothingBelow(t *testing.T) {
 	}
 	if provinces != 50 || municipalities != 8130 {
 		t.Errorf("50 provinces and 8,130 municipalities are left, got %d and %d", provinces, municipalities)
+	}
+}
+
+// The people who registered in the site read the tree of zones with the cookie of their session, to say where a place is,
+// and nothing else of it: what asks an outside source or changes the zones is for the clients' people.
+func TestThePeopleOfTheSiteReadTheZonesAndNothingMore(t *testing.T) {
+	e := newEnv(t)
+	session := e.site.Session(t, e.tx, "Ana", false)
+	do := func(method, path string, body any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			_ = json.NewEncoder(&buf).Encode(body)
+		}
+		req := httptest.NewRequest(method, path, &buf)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: testutil.SiteCookie, Value: session})
+		if method != http.MethodGet {
+			req.Header.Set("Origin", testutil.SiteOrigin)
+		}
+		rec := httptest.NewRecorder()
+		e.mux.ServeHTTP(rec, req)
+		return rec
+	}
+	status(t, do("GET", "/api/v1/areas", nil), http.StatusOK)
+	status(t, do("GET", fmt.Sprintf("/api/v1/areas?parent_id=%d", e.spain), nil), http.StatusOK)
+	rec := do("GET", "/api/v1/areas?search=valdemanco", nil)
+	status(t, rec, http.StatusOK)
+	var found []areas.Area
+	if err := json.Unmarshal(rec.Body.Bytes(), &found); err != nil || len(found) == 0 || len(found[0].Ancestors) == 0 {
+		t.Errorf("the zones that match, with the zones they are in: %v %s", err, rec.Body.String())
+	}
+	status(t, do("GET", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), nil), http.StatusOK)
+
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/api/v1/areas/locate?lat=40.5&lon=-3.7", nil},
+		{"GET", "/api/v1/areas/geocode?q=madrid", nil},
+		{"POST", "/api/v1/areas", map[string]any{"parent_id": e.portugal, "name": "Algarve", "kind": "Región"}},
+		{"PUT", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), map[string]any{"name": "Otro"}},
+		{"DELETE", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), nil},
+		{"POST", fmt.Sprintf("/api/v1/areas/%d/merge", e.valdemanco), map[string]any{"into_id": e.madrid}},
+	} {
+		if rec := do(r.method, r.path, r.body); rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s with a session of the site: %d, want 403", r.method, r.path, rec.Code)
+		}
+	}
+}
+
+// Only reading the zones is open to the people of the site: the routes that are, are those two and no other.
+func TestOnlyReadingTheZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
+	src, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := 0
+	for _, line := range regexp.MustCompile(`(?m)^\s*mux\.Handle\(.*$`).FindAllString(string(src), -1) {
+		if !strings.Contains(line, "a.ProtectPeople(") {
+			continue
+		}
+		open++
+		if !strings.Contains(line, `"GET /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/{id}"`) {
+			t.Errorf("a route open to the people of the site that should not be: %s", strings.TrimSpace(line))
+		}
+	}
+	if open != 2 {
+		t.Errorf("%d routes of the zones are open to the people of the site, want the two that read", open)
 	}
 }

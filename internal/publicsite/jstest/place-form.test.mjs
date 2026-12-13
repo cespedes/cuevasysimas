@@ -176,3 +176,45 @@ test('a field that both changed in the same way is not a conflict, and the point
   assert.deepEqual(merged.taken, ['points']);
   assert.deepEqual(f.merge(base, base, base), { values: base, taken: [], conflicts: [] });
 });
+
+test('a zone is told with the ones it is in, from the most specific to the country', () => {
+  assert.equal(
+    f.zonePath({ name: 'Valdemanco', ancestors: [{ name: 'España' }, { name: 'Comunidad de Madrid' }, { name: 'Madrid' }] }),
+    'Valdemanco, Madrid, Comunidad de Madrid, España',
+  );
+  assert.equal(f.zonePath({ name: 'España' }), 'España');
+});
+
+test('a new place starts as an open cavity with nothing said, and asks what the API needs', () => {
+  const v = f.blankValues(types);
+  assert.equal(v.type_id, '7');
+  assert.equal(v.state, 'open');
+  assert.equal(v.area_id, '');
+  const made = f.bodyOf(v, { place: { revision: 1, editable: [] }, types, editable: ['place', 'coordinates', 'points'], isNew: true });
+  assert.ok(made.problems.some((p) => /zona/.test(p)));
+  assert.ok(made.problems.some((p) => /clase/.test(p)));
+  assert.ok(made.problems.some((p) => /coordenadas/.test(p)));
+  assert.ok(made.problems.some((p) => /nombre/.test(p)));
+  assert.equal('base_revision' in made.body, false);
+  const ok = f.bodyOf(
+    { ...v, name: ' Cueva Nueva ', area_id: '55', subtype_id: '2', lat: '40,5', lon: '-3,7' },
+    { place: { revision: 1 }, types, editable: ['place', 'coordinates', 'points'], isNew: true },
+  );
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.body.area_id, 55);
+  assert.equal(ok.body.name, 'Cueva Nueva');
+  assert.equal(ok.body.subtype_id, 2);
+  assert.equal(ok.body.lat, 40.5);
+});
+
+test('the zone of an edit is the one in the form, and a change of it is merged like the rest', () => {
+  const v = f.valuesOf(place);
+  assert.equal(v.area_id, String(place.area_id));
+  const made = f.bodyOf({ ...v, area_id: '99' }, { place, types, editable: ['place'] });
+  assert.equal(made.body.area_id, 99);
+  assert.equal(made.body.base_revision, place.revision);
+  const merged = f.merge(v, { ...v, name: 'Mío' }, { ...v, area_id: '99' });
+  assert.equal(merged.values.area_id, '99');
+  assert.equal(merged.values.name, 'Mío');
+  assert.deepEqual(merged.taken, ['area_id']);
+});

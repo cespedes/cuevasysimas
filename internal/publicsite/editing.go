@@ -71,6 +71,7 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 		mux.Handle("GET "+host+"/app/lugares/{slug}"+path, h.routeWith(h.appPage(spec), policy))
 	}
 	mux.Handle("GET "+host+"/app/lugares", h.routeWith(h.appPlaces, appMapPolicy))
+	mux.Handle("GET "+host+"/app/lugares/nuevo", h.routeWith(h.appNewPlace, appPolicy))
 	app("", appPageSpec{script: "place-page.js", withMap: true})
 	app("/editar", appPageSpec{title: "Editar", script: "place-edit-page.js", plain: "/editar", needsEdit: true})
 	app("/historial", appPageSpec{title: "Historial de", script: "place-history-page.js", plain: "/historial"})
@@ -741,6 +742,17 @@ func (h *Handler) appPlaces(w http.ResponseWriter, r *http.Request) {
 type appPageSpec struct {
 	title, script, plain string
 	needsEdit, withMap   bool
+}
+
+// appNewPlace is the page of the application that adds a place: the shell with no place, whose script does the rest.
+func (h *Handler) appNewPlace(w http.ResponseWriter, r *http.Request) {
+	if _, ok := h.signedIn(w, r); !ok {
+		return
+	}
+	data := h.newPage(r, "Añadir un lugar", "", "")
+	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/place-new-page.js"
+	data.PlaceURL, data.PlainURL = "/", "/lugares/nuevo"
+	h.render(w, http.StatusOK, "app_place", data)
 }
 
 // appPage is a page of the application about a place: only the shell, with the number of the place and the script

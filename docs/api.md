@@ -31,13 +31,15 @@ Contents:
   do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
   of visibility (`PlaceVisibility`).
 - **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
-  and of the reference data (`GET` only) with the cookie of their session instead of an assertion.
+  of the reference data and of the zones (`GET` only: they read the tree, to say where a place is)
+  with the cookie of their session instead of an assertion.
   A request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
   say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
   forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
   over the cookie. They are *registered* (in no group): they see and edit what a place leaves open
-  to the registered, and the rest of the API (systems, zones, the mirror of OpenStreetMap,
-  references, settings, deleting) is `403 forbidden` to them. Their changes are limited (`/me` says
+  to the registered, and the rest of the API (systems, adding or changing a zone, locating or
+  geocoding, the mirror of OpenStreetMap, references, settings, deleting) is `403 forbidden` to
+  them. Their changes are limited (`/me` says
   the numbers):
   `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`;
   texts and points are limited (`400 text_too_long`, `too_many_points`) and they attach only images
@@ -498,7 +500,7 @@ its level ("Provincia"), and a place points at the most specific zone it is in. 
 group reads the zones and adds one below another when it is missing; renaming, merging and deleting
 them is for admin alone.
 
-- **GET** `/areas` — *Any person in a group*. Three questions, by the query:
+- **GET** `/areas` — *Any person in a group, or of the site*. Three questions, by the query:
   - nothing: the countries, by name;
   - `?parent_id=`: the zones directly below one, by name (404 `not_found` if there is no such zone);
   - `?search=` (with `&limit=`, 20 by default and 50 at most): the zones whose name contains the
@@ -522,7 +524,7 @@ them is for admin alone.
   - returns: 200 `[{name, lat, lon, bounds}]`, `bounds` being `{south, west, north, east}` or
     `null`; an empty list when nothing is found or the lookup is off (`NOMINATIM_URL=off`)
   - errors: 400 `area_text_too_long`; 502 `search_unavailable` (the instance did not answer)
-- **GET** `/areas/{id}` — *Any person in a group*. One zone with its `ancestors`, the country first.
+- **GET** `/areas/{id}` — *Any person in a group, or of the site*. One zone with its `ancestors`, the country first.
   - returns: 200 `Area`
   - errors: 400 `invalid_id`; 404 `not_found`
 - **POST** `/areas` — *Any person in a group; admin to add a country or a zone in Spain*. Adds a

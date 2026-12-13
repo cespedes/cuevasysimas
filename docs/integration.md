@@ -46,7 +46,7 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
 
 ## Where it stands
 
-The five slices of step 1 are made, each next to the plain page that it is to replace, which
+The slices of step 1 are made, each next to the plain page that it is to replace, which
 stays until the application is as good:
 
 | Slice | Application | Plain page |
@@ -55,12 +55,13 @@ stays until the application is as good:
 | History, restoring, reporting | `/app/lugares/{slug}/historial`, `/avisar` | `/lugares/{slug}/historial`, `/avisar` |
 | The list with its map | `/app/lugares` | the home page (a document, which stays) |
 | The page of a place, with its photos and files | `/app/lugares/{slug}` | `/lugares/{slug}` (a document, which stays) |
+| Adding a place (the editor with no place, and the zone picked by a search) | `/app/lugares/nuevo` | `/lugares/nuevo` |
 
-What is left of step 1 before the plain forms can go: **adding a place** (the form of
-`/lugares/nuevo`), and **changing the zone of a place**, which needs the zones to be open to the
-people of the site (step 3). Nothing links to the pages of the application yet: they are reached
-by their address, to compare them with the plain ones. The list is for people who are signed in and
-reads `GET /api/v1/places`.
+With the zones open to read for the people of the site, the editor also changes the zone of a
+place, so the slices above are the whole of step 1: what is left before the plain
+forms can go is to compare them, link the application from the other pages and delete them.
+Nothing links to the pages of the application yet: they are reached by their address. The list
+is for people who are signed in and reads `GET /api/v1/places`.
 
 The host that the pieces take is `{api, link, fileUrl, go}`; `me` and `pieces` are added to it
 when a slice needs them.
@@ -106,7 +107,8 @@ becomes one more piece of the application. It is the last server-written interac
 
 ### 3. Systems, zones and the rest, for the people of the site
 
-Systems, zones, links to OpenStreetMap, references and the visibility of a place are for people
+Reading the zones is already open to the registered (the editor picks a zone by a search). Adding
+a zone, systems, links to OpenStreetMap, references and the visibility of a place are for people
 in a group today. Opening them to the registered is **a decision about permissions before it is
 code**: who may create a zone, who may join a cavity to a system, who may say how open a place
 is. Each one gets its rule in `contract.md`, its tests of refusal, and only then the piece in the

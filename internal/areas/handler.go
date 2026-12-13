@@ -26,10 +26,12 @@ func NewHandler(service *Service, authenticator *auth.Authenticator, notifier ht
 // country (a zone below none), renaming, moving, merging and deleting them is for admin alone.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
-	mux.Handle("GET /api/v1/areas", a.Protect(h.list))
+	// The people who registered in the site read the tree of zones, to say where a place is; what asks an outside source
+	// (locate, geocode) and what changes it is not for them.
+	mux.Handle("GET /api/v1/areas", a.ProtectPeople(h.list))
 	mux.Handle("GET /api/v1/areas/locate", a.Protect(h.locate))
 	mux.Handle("GET /api/v1/areas/geocode", a.Protect(h.geocode))
-	mux.Handle("GET /api/v1/areas/{id}", a.Protect(h.get))
+	mux.Handle("GET /api/v1/areas/{id}", a.ProtectPeople(h.get))
 	mux.Handle("POST /api/v1/areas", a.Protect(h.create))
 	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrusted(h.update, "admin"))
 	mux.Handle("DELETE /api/v1/areas/{id}", a.ProtectTrusted(h.delete, "admin"))

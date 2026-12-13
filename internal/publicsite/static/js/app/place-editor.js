@@ -2,10 +2,12 @@ import {
   FIELD_LABELS,
   POINT_KINDS,
   STATES,
+  blankValues,
   bodyOf,
   fieldsOfType,
   merge,
   valuesOf,
+  zonePath,
 } from './place-form.js';
 import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
@@ -17,7 +19,12 @@ import { messageFor } from './messages.js';
 
 const listOf = (fields) => fields.map((f) => FIELD_LABELS[f] || f).join(', ');
 
+// The parts of a place that a person who adds one may say.
+const ALL_PARTS = ['place', 'measures', 'coordinates', 'points', 'access', 'sheet'];
+
+// With a `placeId` it edits that place; without one it adds a new place (and the form starts empty, with every part).
 async function mountPlaceEditor(root, host, placeId, cancelUrl) {
+  const isNew = !placeId;
   const load = () => host.api('GET', `/places/${placeId}`);
   let place;
   let types;
@@ -25,7 +32,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   let geologies;
   try {
     [place, types, subtypes, geologies] = await Promise.all([
-      load(),
+      isNew ? null : load(),
       host.api('GET', '/places/types'),
       host.api('GET', '/places/subtypes'),
       host.api('GET', '/places/geologies'),
@@ -34,10 +41,16 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
     fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
     return;
   }
+  if (isNew) place = { id: 0, name: '', editable: ALL_PARTS, points: [], revision: 1 };
 
   // base is what the person started from (the values of the place when it was read), and values what is in the form.
-  let base = valuesOf(place);
-  let values = valuesOf(place);
+  let base = isNew ? blankValues(types) : valuesOf(place);
+  let values = isNew ? blankValues(types) : valuesOf(place);
+  // The zone that is chosen, said as a path, and the zones that the last search found.
+  let zoneName = place.where || '';
+  let zoneQuery = '';
+  let zoneOptions = null;
+  let zoneProblem = '';
   let problems = [];
   let notes = [];
   let saving = false;
@@ -47,8 +60,9 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   // collect reads the form into `values`.
   function collect(form) {
     // namedItem, not form.elements[name]: a field called "length" would be the number of fields.
+    zoneQuery = form.elements.namedItem('zone_query')?.value ?? zoneQuery;
     for (const name of Object.keys(values)) {
-      if (name === 'points') continue;
+      if (name === 'points' || name === 'area_id') continue;
       const control = form.elements.namedItem(name);
       if (control) values[name] = control.value;
     }
@@ -131,7 +145,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
 
   async function save(form) {
     collect(form);
-    const result = bodyOf(values, { place, types, editable: editable() });
+    const result = bodyOf(values, { place, types, editable: editable(), isNew });
     problems = result.problems;
     notes = [];
     if (problems.length) {
@@ -141,6 +155,10 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
     saving = true;
     render();
     try {
+      if (isNew) {
+        await create(result.body);
+        return;
+      }
       const saved = await host.api('PUT', `/places/${placeId}`, result.body);
       host.go(host.link('place', saved, saved.revision === place.revision ? 'igual' : 'guardado'));
       return;
@@ -155,6 +173,45 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
     render();
   }
 
+  // A new place is made with what it says, and its other points go with it as one more change of it, as in the page of the
+  // server. If they fail the place is there anyway, and the person is told.
+  async function create(body) {
+    const { points, ...rest } = body;
+    const created = await host.api('POST', '/places', rest);
+    let flash = 'creado';
+    if (points?.length) {
+      try {
+        await host.api('PUT', `/places/${created.id}`, {
+          ...rest,
+          base_revision: created.revision,
+          summary: 'Puntos del lugar',
+          points,
+        });
+      } catch {
+        flash = 'creado-sin-puntos';
+      }
+    }
+    host.go(host.link('place', created, flash));
+  }
+
+  async function searchZones(form) {
+    collect(form);
+    zoneProblem = '';
+    const query = zoneQuery.trim();
+    if (!query) {
+      zoneProblem = 'Escribe el nombre de la zona: un pueblo, una provincia, un país…';
+      render();
+      return;
+    }
+    try {
+      zoneOptions = await host.api('GET', `/areas?search=${encodeURIComponent(query)}&limit=15`);
+      if (!zoneOptions.length) zoneProblem = 'No hay ninguna zona con ese nombre.';
+    } catch (e) {
+      zoneProblem = messageFor(e);
+    }
+    render();
+  }
+
   // The place has changed while the person was writing: take what the other changed and they did not, keep what they
   // wrote, and say both.
   async function conflict() {
@@ -164,6 +221,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       values = merged.values;
       base = valuesOf(fresh);
       place = fresh;
+      if (values.area_id === String(fresh.area_id)) zoneName = fresh.where || zoneName;
       problems = [];
       notes = ['Otra persona ha guardado cambios en este lugar mientras escribías.'];
       if (merged.taken.length)
@@ -180,6 +238,73 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
     render();
   }
 
+  // The zone: the one chosen, and a search for another (a zone is told by a name, found among those that exist).
+  function zoneField(form) {
+    const pick = (id) => {
+      const area = zoneOptions.find((a) => String(a.id) === id);
+      if (!area) return;
+      collect(form);
+      values.area_id = String(area.id);
+      zoneName = zonePath(area);
+      zoneOptions = null;
+      render();
+    };
+    return h(
+      'div',
+      { class: 'zone' },
+      h('label', { for: 'zone_query', text: 'Zona' }),
+      h(
+        'p',
+        null,
+        zoneName
+          ? h('strong', { text: zoneName })
+          : h('em', { text: 'Todavía no has elegido la zona.' }),
+      ),
+      h(
+        'div',
+        { class: 'actions' },
+        h('input', {
+          id: 'zone_query',
+          name: 'zone_query',
+          type: 'search',
+          value: zoneQuery,
+          placeholder: 'Busca una zona por su nombre',
+          onkeydown: (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              searchZones(form);
+            }
+          },
+        }),
+        h('button', {
+          type: 'button',
+          class: 'secondary',
+          text: 'Buscar zona',
+          onclick: () => searchZones(form),
+        }),
+      ),
+      zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
+      zoneOptions?.length
+        ? h(
+            'ul',
+            { class: 'zone-options' },
+            zoneOptions.map((a) =>
+              h(
+                'li',
+                null,
+                h('button', {
+                  type: 'button',
+                  class: 'link',
+                  text: zonePath(a),
+                  onclick: () => pick(String(a.id)),
+                }),
+              ),
+            ),
+          )
+        : null,
+    );
+  }
+
   function render() {
     const has = fieldsOfType(types, values.type_id);
     const form = h('form', { class: 'place-form', novalidate: true });
@@ -187,7 +312,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       ev.preventDefault();
       if (!saving) save(form);
     });
-    form.append(h('h1', { text: `Editar «${place.name}»` }));
+    form.append(h('h1', { text: isNew ? 'Añadir un lugar' : `Editar «${place.name}»` }));
     if (problems.length) {
       form.append(
         h(
@@ -235,15 +360,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
               )
             : null,
           has.state ? field('En qué estado está', select('state', STATES)) : null,
-          h(
-            'p',
-            { class: 'muted' },
-            'Zona: ',
-            h('strong', { text: place.where || '' }),
-            '. Para cambiarla usa ',
-            h('a', { href: `${cancelUrl}/editar`, text: 'el formulario sencillo' }),
-            '.',
-          ),
+          zoneField(form),
         ),
       );
     }
@@ -345,15 +462,25 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       );
     }
     form.append(
-      h(
-        'fieldset',
-        null,
-        h('legend', { text: 'Tu cambio' }),
-        field('Qué has cambiado y por qué', input('summary', { maxlength: '300' }), 'opcional'),
-      ),
+      ...(isNew
+        ? []
+        : [
+            h(
+              'fieldset',
+              null,
+              h('legend', { text: 'Tu cambio' }),
+              field(
+                'Qué has cambiado y por qué',
+                input('summary', { maxlength: '300' }),
+                'opcional',
+              ),
+            ),
+          ]),
       h('p', {
         class: 'muted',
-        text: 'Lo que escribes aquí lo verá la gente que pueda ver este lugar, con tu nombre en el historial. Si no es tuyo o no estás seguro, no lo escribas.',
+        text: isNew
+          ? 'Lo que escribes lo verá la gente que entre en el sitio, con tu nombre en el historial. Escribe solo lo que sepas y puedas compartir.'
+          : 'Lo que escribes aquí lo verá la gente que pueda ver este lugar, con tu nombre en el historial. Si no es tuyo o no estás seguro, no lo escribas.',
       }),
       h(
         'div',
@@ -361,7 +488,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
         h('button', {
           type: 'submit',
           disabled: saving,
-          text: saving ? 'Guardando…' : 'Guardar los cambios',
+          text: saving ? 'Guardando…' : isNew ? 'Añadir el lugar' : 'Guardar los cambios',
         }),
         h('a', { href: cancelUrl || '/', text: 'Cancelar' }),
       ),
