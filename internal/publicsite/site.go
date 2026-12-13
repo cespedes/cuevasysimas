@@ -107,7 +107,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "app_place_edit", "history", "report", "moderation", "moderation_person"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "app_place", "history", "report", "moderation", "moderation_person"} {
 		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if strings.HasPrefix(name, "moderation") {
 			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
@@ -214,6 +214,8 @@ type page struct {
 	// PlaceID and PlaceURL are the place that a page of the application is about, and the address of its page.
 	PlaceID  int64
 	PlaceURL string
+	// PlainURL is the page of the server that does what the page of the application does.
+	PlainURL string
 
 	// Home.
 	Query  string

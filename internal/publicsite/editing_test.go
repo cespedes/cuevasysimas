@@ -429,55 +429,69 @@ func TestTheSiteWithoutEditingHasNoEditingPages(t *testing.T) {
 	}
 }
 
-// The page of the application that edits a place is a shell: it needs the same account and the same rights as the form,
-// carries the place and the script, and its content policy lets the script ask the API of the site and nobody else.
-func TestThePageOfTheApplicationThatEditsAPlace(t *testing.T) {
+// The pages of the application about a place (editing, history, report) are shells: they need the same account and
+// the same rights as the pages of the server that do the same, carry the place and their script, and their content
+// policy lets the script ask the API of the site and nobody else.
+func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	e := newEnv(t)
 	e.loadIDs()
 	s := e.siteWithEditing()
 	open := e.place("Cueva abierta", places.OpenVisibility)
-	path := "/app/lugares/" + slugAndID(open) + "/editar"
-
-	if rec := s.get(path); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
-		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
-	}
-	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
-	rec := ana.get(path)
-	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`data-place-id="%d"`, open.ID)) ||
-		!strings.Contains(body, `src="/static/js/app/place-edit-page.js"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
-		t.Errorf("the shell: %d %s", rec.Code, body)
-	}
-	if !strings.Contains(body, "/editar\">usar el formulario sencillo") {
-		t.Errorf("with no script it points to the plain form: %s", body)
-	}
-	csp := rec.Header().Get("Content-Security-Policy")
-	for _, want := range []string{"script-src 'self'", "connect-src 'self'", "default-src 'none'", "frame-ancestors 'none'"} {
-		if !strings.Contains(csp, want) {
-			t.Errorf("policy %q lacks %q", csp, want)
-		}
-	}
-	if strings.Contains(csp, "unsafe") || strings.Contains(csp, "http") {
-		t.Errorf("policy %q lets in what it should not", csp)
-	}
-
-	// Its scripts are served, and the ones that are not there are not.
-	for _, js := range []string{"place-edit-page.js", "place-editor.js", "place-form.js", "site-host.js"} {
-		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
-			t.Errorf("%s: %d %q", js, r.Code, r.Header().Get("Content-Type"))
-		}
-	}
-
-	closed := e.place("Cueva cerrada", vis(club, club, club))
-	if r := ana.get("/app/lugares/" + slugAndID(closed) + "/editar"); r.Code != http.StatusNotFound {
-		t.Errorf("a closed place: %d", r.Code)
-	}
 	readOnly := e.place("Cueva de solo lectura", vis(public, public, public))
 	v := places.Visibility{Place: places.AudienceRegistered, Location: places.AudienceRegistered, Content: places.AudienceRegistered, Edit: places.AudiencePrivate}
 	if _, err := e.service.SetVisibility(context.Background(), readOnly.ID, e.by, v); err != nil {
 		t.Fatal(err)
 	}
-	if r := ana.get("/app/lugares/" + slugAndID(readOnly) + "/editar"); r.Code != http.StatusForbidden {
-		t.Errorf("a place only the club edits: %d", r.Code)
+	closed := e.place("Cueva cerrada", vis(club, club, club))
+	pages := []struct {
+		suffix, script string
+		needsEdit      bool
+	}{
+		{"/editar", "place-edit-page.js", true},
+		{"/historial", "place-history-page.js", false},
+		{"/avisar", "place-report-page.js", false},
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	for _, pg := range pages {
+		app := func(p places.Place) string { return "/app/lugares/" + slugAndID(p) + pg.suffix }
+		if rec := s.get(app(open)); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+			t.Errorf("%s signed out: %d %q", pg.suffix, rec.Code, redirectedTo(rec))
+		}
+		rec := ana.get(app(open))
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`data-place-id="%d"`, open.ID)) ||
+			!strings.Contains(body, `src="/static/js/app/`+pg.script+`"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
+			t.Errorf("%s: the shell: %d %s", pg.suffix, rec.Code, body)
+		}
+		if !strings.Contains(body, `href="/lugares/`+slugAndID(open)+pg.suffix+`">usar la página sencilla`) {
+			t.Errorf("%s: with no script it points to the plain page: %s", pg.suffix, body)
+		}
+		csp := rec.Header().Get("Content-Security-Policy")
+		for _, want := range []string{"script-src 'self'", "connect-src 'self'", "default-src 'none'", "frame-ancestors 'none'"} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s: policy %q lacks %q", pg.suffix, csp, want)
+			}
+		}
+		if strings.Contains(csp, "unsafe") || strings.Contains(csp, "http") {
+			t.Errorf("%s: policy %q lets in what it should not", pg.suffix, csp)
+		}
+		if r := ana.get(app(closed)); r.Code != http.StatusNotFound {
+			t.Errorf("%s: a closed place: %d", pg.suffix, r.Code)
+		}
+		want := http.StatusOK
+		if pg.needsEdit {
+			want = http.StatusForbidden
+		}
+		if r := ana.get(app(readOnly)); r.Code != want {
+			t.Errorf("%s: a place only the club edits: %d, want %d", pg.suffix, r.Code, want)
+		}
+	}
+
+	// Their scripts are served as scripts, and every one that a page loads is there.
+	for _, js := range []string{"place-edit-page.js", "place-history-page.js", "place-report-page.js", "place-editor.js", "place-form.js",
+		"history-view.js", "report-view.js", "place-history.js", "dom.js", "messages.js", "site-host.js"} {
+		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
+			t.Errorf("%s: %d %q", js, r.Code, r.Header().Get("Content-Type"))
+		}
 	}
 }

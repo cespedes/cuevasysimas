@@ -141,12 +141,14 @@ work with no script), as far as the place says:
   and the routes of the clients (systems, zones, the mirror, references, settings, deleting) stay
   for people in a group (`auth.Authenticator.ProtectPeople` is on the routes of the places only).
   An edit that changes nothing writes no revision.
-- **The application** (`static/js/app`, `integration.md`): the form that edits a place is also
-  made as a script over the API, at `/app/lugares/{slug}/editar` (a shell of the server that
-  carries the number of the place, with a policy that lets the script ask the site's own API and
-  nobody else). `place-form.js` is its logic with no page in it (values, the body of the API, the
-  merge of an edit made on a place that changed), `place-editor.js` draws it and `site-host.js`
-  is what it asks of the page it runs in. `GET /places/{id}` says in `editable` which parts the
+- **The application** (`static/js/app`, `integration.md`): editing a place, its history (with
+  restoring) and reporting it are also made as scripts over the API, at
+  `/app/lugares/{slug}/editar`, `/historial` and `/avisar` (a shell of the server that carries the
+  number of the place, with a policy that lets the script ask the site's own API and nobody else).
+  `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
+  API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,
+  `history-view.js` and `report-view.js` draw it, `dom.js` builds the page with text only, and
+  `site-host.js` is what the pieces ask of the page they run in. `GET /places/{id}` says in `editable` which parts the
   person may change, so that only those fields are drawn. The plain form stays beside it until the
   application equals the other pages that the forms make.
 - **Not yet**: systems and the visibility from the site (`roadmap.md`).

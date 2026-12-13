@@ -7,36 +7,13 @@ import {
   merge,
   valuesOf,
 } from './place-form.js';
+import { h } from './dom.js';
+import { messageFor } from './messages.js';
 
 // The form that edits a place. It reads the place, the types and the person from the API through the host, draws the
 // fields that the place lets the person change, and sends the edit with the revision that it was made on. If the place
 // has changed meanwhile it says what, keeps what the person wrote and lets them decide. The logic is in place-form.js;
 // this file is the page. Whatever comes from the API goes in as text, never as HTML.
-
-function h(tag, attrs, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === false || v === null || v === undefined) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) {
-    if (c === null || c === undefined || c === false) continue;
-    el.append(c.nodeType ? c : document.createTextNode(c));
-  }
-  return el;
-}
-
-const MESSAGES = {
-  too_many_changes: 'Has hecho muchos cambios seguidos. Espera un rato y vuelve a guardar.',
-  text_too_long: 'Hay un texto demasiado largo.',
-  too_many_points: 'Hay demasiados puntos.',
-  forbidden: 'Este lugar no se puede editar desde aquí.',
-  unauthorized: 'Tu sesión ya no vale. Entra de nuevo y vuelve a intentarlo.',
-  not_found: 'Este lugar ya no está.',
-};
 
 const listOf = (fields) => fields.map((f) => FIELD_LABELS[f] || f).join(', ');
 
@@ -54,9 +31,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       host.api('GET', '/places/geologies'),
     ]);
   } catch (e) {
-    root.replaceChildren(
-      h('p', { class: 'error', role: 'alert', text: MESSAGES[e.code] || e.message }),
-    );
+    root.replaceChildren(h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
     return;
   }
 
@@ -175,7 +150,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
         await conflict();
         return;
       }
-      problems = [MESSAGES[e.code] || e.message];
+      problems = [messageFor(e)];
     }
     render();
   }
@@ -200,7 +175,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
       }
       notes.push('Revisa el formulario y vuelve a guardar si sigue bien.');
     } catch (e) {
-      problems = [MESSAGES[e.code] || e.message];
+      problems = [messageFor(e)];
     }
     render();
   }
@@ -395,7 +370,9 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   }
 
   if (!editable().length) {
-    root.replaceChildren(h('p', { class: 'error', role: 'alert', text: MESSAGES.forbidden }));
+    root.replaceChildren(
+      h('p', { class: 'error', role: 'alert', text: 'Este lugar no se puede editar desde aquí.' }),
+    );
     return;
   }
   render();

@@ -46,8 +46,9 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
 
 ## Where it stands
 
-Step 1 has its first slice: **editing a place** (`/app/lugares/{slug}/editar`), next to the plain
-form, which stays until the slices that replace the other forms are as good. The host it takes
+Step 1 has its first two slices: **editing a place** (`/app/lugares/{slug}/editar`) and **its
+history, restoring and reporting** (`/historial`, `/avisar`), next to the plain pages, which stay
+until the slices that replace the other pages are as good. The host it takes
 is `{api, link, go}`; `me` and `pieces` are added to it when a slice needs them.
 
 ## Steps

@@ -63,7 +63,12 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	get("/lugares/nuevo", h.newForm)
 	post("/lugares/nuevo", h.newSubmit)
 	get("/lugares/{slug}/editar", h.editForm)
-	mux.Handle("GET "+host+"/app/lugares/{slug}/editar", h.routeWith(h.editApp, appPolicy))
+	app := func(path, title, script, plain string, needsEdit bool) {
+		mux.Handle("GET "+host+"/app/lugares/{slug}"+path, h.routeWith(h.appPage(title, script, plain, needsEdit), appPolicy))
+	}
+	app("/editar", "Editar", "place-edit-page.js", "/editar", true)
+	app("/historial", "Historial de", "place-history-page.js", "/historial", false)
+	app("/avisar", "Avisar de un problema en", "place-report-page.js", "/avisar", false)
 	post("/lugares/{slug}/editar", h.editSubmit)
 	get("/lugares/{slug}/historial", h.historyPage)
 	post("/lugares/{slug}/restaurar", h.restoreSubmit)
@@ -713,25 +718,29 @@ func (h *Handler) editForm(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// editApp is the page of the application that edits a place: only the shell, with the number of the place
-// and the script that does the rest through the API (static/js/app). It is the same thing that the form of
-// the page does (editForm), made by the code that the intranet is to use too (docs/integration.md).
-func (h *Handler) editApp(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.signedIn(w, r); !ok {
-		return
+// appPage is a page of the application about a place: only the shell, with the number of the place and the script
+// that does the rest through the API (static/js/app). It is the same thing that the page of the server does, made by
+// the code that the intranet is to use too (docs/integration.md). It needs the same account and the same rights:
+// the place has to be seen, and edited if `needsEdit`. `plain` is the page of the server that does the same, for
+// whoever has no script.
+func (h *Handler) appPage(title, script, plain string, needsEdit bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := h.signedIn(w, r); !ok {
+			return
+		}
+		p, _, ok := h.placeOf(w, r)
+		if !ok {
+			return
+		}
+		if needsEdit && !h.canEdit(p, r) {
+			h.message(w, r, http.StatusForbidden, title, "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
+			return
+		}
+		data := h.newPage(r, title+" «"+p.Name+"»", "", "")
+		data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/"+script
+		data.PlaceID, data.PlaceURL, data.PlainURL = p.ID, h.placeLink(p), h.placeLink(p)+plain
+		h.render(w, http.StatusOK, "app_place", data)
 	}
-	p, _, ok := h.placeOf(w, r)
-	if !ok {
-		return
-	}
-	if !h.canEdit(p, r) {
-		h.message(w, r, http.StatusForbidden, "Editar", "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
-		return
-	}
-	data := h.newPage(r, "Editar «"+p.Name+"»", "", "")
-	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/place-edit-page.js"
-	data.PlaceID, data.PlaceURL = p.ID, h.placeLink(p)
-	h.render(w, http.StatusOK, "app_place_edit", data)
 }
 
 func (h *Handler) editSubmit(w http.ResponseWriter, r *http.Request) {
