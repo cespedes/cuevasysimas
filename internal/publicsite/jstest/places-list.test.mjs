@@ -70,3 +70,29 @@ test('the count says how many, and how many cannot be placed', () => {
   assert.equal(f.countLine(2, 5, 2), '2 de 5 lugares');
   assert.equal(f.countLine(4, 4, 3), '4 lugares (1 sin ubicación para ti)');
 });
+
+// The distance from where the person is: only with a position, and a place whose location is not known to the person is last.
+const here = { lat: 40.5, lon: -3.5 };
+const located = [
+  { id: 1, name: 'Lejos', lat: 41.5, lon: -3.5 },
+  { id: 2, name: 'Cerca', lat: 40.51, lon: -3.5 },
+  { id: 3, name: 'Cerrado', lat: 0, lon: 0, withheld: ['coordinates'] },
+  { id: 4, name: 'Medio', lat: 40.9, lon: -3.5 },
+];
+
+test('the distance is in the list only when the position is known', () => {
+  assert.deepEqual(f.columnKeys(null), ['name', 'type', 'where', 'state', 'depth', 'length']);
+  assert.deepEqual(f.columnKeys(here), ['name', 'type', 'where', 'distance', 'state', 'depth', 'length']);
+});
+
+test('the nearest come first, and what has no location for the person goes last', () => {
+  assert.deepEqual(ids(f.sortPlaces(located, 'distance', false, here)), [2, 4, 1, 3]);
+  assert.deepEqual(ids(f.sortPlaces(located, 'distance', true, here)), [1, 4, 2, 3]);
+  assert.equal(f.distanceOf(located[2], here), null);
+  assert.equal(f.distanceOf(located[1], null), null);
+  assert.ok(Math.abs(f.distanceOf(located[0], here) - 111195) < 100);
+});
+
+test('with no position, ordering by distance is ordering by name', () => {
+  assert.deepEqual(ids(f.sortPlaces(located, 'distance')), ids(f.sortPlaces(located, 'name')));
+});

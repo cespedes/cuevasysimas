@@ -166,3 +166,6 @@ button.small { padding: .25rem .6rem; font-size: .85rem; }
 .table-wrap { overflow-x: auto; }
 table.places th button.link { font-weight: 700; color: var(--ink); }
 .places-map { height: 70vh; min-height: 24rem; border: 1px solid var(--line); }
+.nowrap { white-space: nowrap; }
+/* Where the person is on a map: a blue dot with a white edge and a soft halo. */
+.user-position { box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: #1a73e8; box-shadow: 0 0 0 2px rgba(26, 115, 232, .35), 0 1px 4px rgba(0, 0, 0, .5); }

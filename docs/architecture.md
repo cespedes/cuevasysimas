@@ -160,6 +160,9 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `position.js` asks the browser where the person is (only the pages of the application do, never
+  the public ones) and draws them on a map, `places-list.js` orders by the distance from there
+  using `shared/bearing.js`;
   `text-edit.js` and `text-edit-view.js` change one long text of the place on its own (access,
   description, sheet) with a PATCH on the revision the page has;
   `visibility.js` and `visibility-view.js` are the panel that says how open a place is, drawn only

@@ -157,7 +157,10 @@ connection, so it belongs to block H. Whatever is built from A on must be able t
 changes later: each one is a change on a `base_revision`, which is what a queue needs.
 
 Done: **A**, in the page of a place (each long text has its own button and form, and changes
-only that text).
+only that text), and **D**: the list has search, filters, sort and map, and, when the browser says
+where the person is, a column with the distance (and the order by it), the person on the map and
+the map starting on them. The maths of distance and bearing is in `static/js/shared/bearing.js`,
+ready for the compass (E).
 
 ### 4. The intranet uses the application
 

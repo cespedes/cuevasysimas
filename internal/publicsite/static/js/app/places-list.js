@@ -1,3 +1,4 @@
+import { distanceM } from '../shared/bearing.js';
 import { STATE_LABELS } from '../shared/map-base.js';
 
 // The logic of the list of places, with no page in it: what a search looks in, the filters, the order, and the
@@ -50,24 +51,39 @@ function filterPlaces(places, { q = '', typeId = '', subtypeId = '', state = '' 
   });
 }
 
-// What a column of the list is sorted by: a function that gives the value of a place, and whether a number or a text.
+// How far a place is from `here` ({ lat, lon }), in metres: null if the person's position is not known or the place has none the
+// person may know.
+function distanceOf(place, here) {
+  if (!here || !isLocated(place)) return null;
+  return distanceM(here.lat, here.lon, place.lat, place.lon);
+}
+
+// What a column of the list is sorted by: a function that gives the value of a place (and of where the person is, for the
+// distance), and whether a number or a text.
 const COLUMNS = {
   name: { label: 'Nombre', value: (p) => p.name, numeric: false },
   type: { label: 'Tipo', value: (p) => p.subtype || p.type_name, numeric: false },
   where: { label: 'Zona', value: (p) => p.where, numeric: false },
+  distance: { label: 'Distancia', value: distanceOf, numeric: true, needsPosition: true },
   state: { label: 'Estado', value: (p) => STATE_LABELS[p.state] || '', numeric: false },
   depth: { label: 'Profundidad', value: (p) => p.depth_m, numeric: true },
   length: { label: 'Desarrollo', value: (p) => p.horizontal_length_m, numeric: true },
 };
 
+// The columns of the list: the distance is there only when the person's position is known.
+function columnKeys(here) {
+  return Object.keys(COLUMNS).filter((key) => here || !COLUMNS[key].needsPosition);
+}
+
 // The places in the order of a column. What a place does not have (a measure) goes last, ascending or descending;
 // texts are compared as people read them, not as bytes.
-function sortPlaces(places, key = 'name', descending = false) {
-  const column = COLUMNS[key] || COLUMNS.name;
+function sortPlaces(places, key = 'name', descending = false, here = null) {
+  const column =
+    COLUMNS[key] && (here || !COLUMNS[key].needsPosition) ? COLUMNS[key] : COLUMNS.name;
   const sign = descending ? -1 : 1;
   return [...places].sort((a, b) => {
-    const x = column.value(a);
-    const y = column.value(b);
+    const x = column.value(a, here);
+    const y = column.value(b, here);
     const noX = x === undefined || x === null || x === '';
     const noY = y === undefined || y === null || y === '';
     if (noX || noY) return noX === noY ? compareNames(a, b) : noX ? 1 : -1;
@@ -114,7 +130,9 @@ function countLine(shown, total, located) {
 
 export {
   COLUMNS,
+  columnKeys,
   countLine,
+  distanceOf,
   filterOptions,
   filterPlaces,
   isLocated,

@@ -1,21 +1,28 @@
+import { formatDistance } from '../shared/bearing.js';
 import { createBaseMap, STATE_LABELS } from '../shared/map-base.js';
 import { placeMarker, placePopup } from '../shared/map-places.js';
 import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
 import {
   COLUMNS,
+  columnKeys,
   countLine,
+  distanceOf,
   filterOptions,
   filterPlaces,
   isLocated,
   sortPlaces,
 } from './places-list.js';
+import { showPosition, userPosition } from './position.js';
 
 // The list of places and their map, for a person who is signed in: it asks the API for the places that the person may
 // see, and filters and sorts them in the page. `L` is Leaflet, which the page loads; the host gives the API and the
 // address of the page of a place. Whatever comes from the API goes in as text, never as markup.
 
 const typeLabel = (p) => p.subtype || p.type_name;
+
+// How close the map is brought to the person when it starts on them.
+const POSITION_ZOOM = 12;
 
 async function mountPlaces(root, host, L) {
   fill(root, h('p', { class: 'muted', role: 'status', text: 'Cargando…' }));
@@ -34,6 +41,11 @@ async function mountPlaces(root, host, L) {
   let map;
   let cluster;
   let fitted = false;
+  // Where the person is, once the browser says so (it asks them first, so it may come late): the list then has its distance and
+  // the map starts on them. `settled` is whether the view of the map is already somebody's choice (they moved it or filtered the
+  // places), which a position that arrives late does not undo.
+  let here = null;
+  let settled = false;
 
   const search = h('input', {
     id: 'places-search',
@@ -123,12 +135,14 @@ async function mountPlaces(root, host, L) {
 
   function row(p) {
     const measure = (n) => (n === undefined || n === null ? '' : `${n} m`);
+    const away = distanceOf(p, here);
     return h(
       'tr',
       null,
       h('td', null, h('a', { href: host.link('place', p), text: p.name })),
       h('td', { text: typeLabel(p) }),
       h('td', { text: p.where }),
+      here ? h('td', { class: 'nowrap', text: away === null ? '' : formatDistance(away) }) : null,
       h(
         'td',
         null,
@@ -144,6 +158,10 @@ async function mountPlaces(root, host, L) {
   function drawMap(shown) {
     if (!map) {
       map = createBaseMap(L, mapBox).map;
+      for (const type of ['pointerdown', 'wheel', 'keydown']) {
+        mapBox.addEventListener(type, () => (settled = true), { once: true, passive: true });
+      }
+      if (here) showPosition(L, map, here);
       cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
       map.addLayer(cluster);
     }
@@ -163,10 +181,13 @@ async function mountPlaces(root, host, L) {
       cluster.addLayer(marker);
     }
     map.invalidateSize();
-    if (
-      located.length > 0 &&
-      (!fitted || filters.q || filters.typeId || filters.state || filters.subtypeId)
-    ) {
+    const filtered = filters.q || filters.typeId || filters.state || filters.subtypeId;
+    if (filtered) settled = true;
+    if (!fitted && here && !filtered) {
+      // The map starts where the person is, as close as a few kilometres across.
+      map.setView([here.lat, here.lon], POSITION_ZOOM, { animate: false });
+      fitted = true;
+    } else if (located.length > 0 && (!fitted || filtered)) {
       map.fitBounds(L.latLngBounds(located.map((p) => [p.lat, p.lon])), {
         padding: [30, 30],
         maxZoom: 14,
@@ -179,7 +200,7 @@ async function mountPlaces(root, host, L) {
     const shown = filterPlaces(all, filters);
     const located = shown.filter(isLocated).length;
     count.textContent = countLine(shown.length, all.length, located);
-    const sorted = sortPlaces(shown, sortKey, descending);
+    const sorted = sortPlaces(shown, sortKey, descending, here);
     fill(
       tableHolder,
       sorted.length
@@ -192,7 +213,7 @@ async function mountPlaces(root, host, L) {
               h(
                 'tr',
                 null,
-                Object.keys(COLUMNS).map((k) => h('th', { scope: 'col' }, sortButton(k))),
+                columnKeys(here).map((k) => h('th', { scope: 'col' }, sortButton(k))),
               ),
             ),
             h('tbody', null, sorted.map(row)),
@@ -230,6 +251,22 @@ async function mountPlaces(root, host, L) {
     render();
   });
 
+  // Asks where the person is, once. With a position the list gets its distance and can be ordered by it, and the map shows
+  // the person and, if nobody has touched it yet, starts on them; with none it is as it was.
+  async function locate() {
+    const found = await userPosition();
+    if (!found) return;
+    here = found;
+    if (map) {
+      showPosition(L, map, here);
+      if (!settled) {
+        map.setView([here.lat, here.lon], POSITION_ZOOM, { animate: false });
+        fitted = true;
+      }
+    }
+    render();
+  }
+
   fillOptions();
   fill(
     root,
@@ -253,6 +290,7 @@ async function mountPlaces(root, host, L) {
     mapBox,
   );
   show('list');
+  locate();
 }
 
 export { mountPlaces };
