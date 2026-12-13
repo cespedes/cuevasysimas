@@ -63,13 +63,18 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	get("/lugares/nuevo", h.newForm)
 	post("/lugares/nuevo", h.newSubmit)
 	get("/lugares/{slug}/editar", h.editForm)
-	app := func(path, title, script, plain string, needsEdit bool) {
-		mux.Handle("GET "+host+"/app/lugares/{slug}"+path, h.routeWith(h.appPage(title, script, plain, needsEdit), appPolicy))
+	app := func(path string, spec appPageSpec) {
+		policy := appPolicy
+		if spec.withMap {
+			policy = appMapPolicy
+		}
+		mux.Handle("GET "+host+"/app/lugares/{slug}"+path, h.routeWith(h.appPage(spec), policy))
 	}
 	mux.Handle("GET "+host+"/app/lugares", h.routeWith(h.appPlaces, appMapPolicy))
-	app("/editar", "Editar", "place-edit-page.js", "/editar", true)
-	app("/historial", "Historial de", "place-history-page.js", "/historial", false)
-	app("/avisar", "Avisar de un problema en", "place-report-page.js", "/avisar", false)
+	app("", appPageSpec{script: "place-page.js", withMap: true})
+	app("/editar", appPageSpec{title: "Editar", script: "place-edit-page.js", plain: "/editar", needsEdit: true})
+	app("/historial", appPageSpec{title: "Historial de", script: "place-history-page.js", plain: "/historial"})
+	app("/avisar", appPageSpec{title: "Avisar de un problema en", script: "place-report-page.js", plain: "/avisar"})
 	post("/lugares/{slug}/editar", h.editSubmit)
 	get("/lugares/{slug}/historial", h.historyPage)
 	post("/lugares/{slug}/restaurar", h.restoreSubmit)
@@ -730,12 +735,19 @@ func (h *Handler) appPlaces(w http.ResponseWriter, r *http.Request) {
 	h.render(w, http.StatusOK, "app_places", data)
 }
 
+// appPageSpec says what a page of the application about a place is: its title (before the name of the place, or
+// the name alone if empty), the script that does the rest, the page of the server that does the same (for whoever has
+// no script: its path after the place), whether it needs the right to edit and whether it draws a map.
+type appPageSpec struct {
+	title, script, plain string
+	needsEdit, withMap   bool
+}
+
 // appPage is a page of the application about a place: only the shell, with the number of the place and the script
 // that does the rest through the API (static/js/app). It is the same thing that the page of the server does, made by
 // the code that the intranet is to use too (docs/integration.md). It needs the same account and the same rights:
-// the place has to be seen, and edited if `needsEdit`. `plain` is the page of the server that does the same, for
-// whoever has no script.
-func (h *Handler) appPage(title, script, plain string, needsEdit bool) http.HandlerFunc {
+// the place has to be seen, and edited if `needsEdit`.
+func (h *Handler) appPage(spec appPageSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := h.signedIn(w, r); !ok {
 			return
@@ -744,13 +756,17 @@ func (h *Handler) appPage(title, script, plain string, needsEdit bool) http.Hand
 		if !ok {
 			return
 		}
-		if needsEdit && !h.canEdit(p, r) {
-			h.message(w, r, http.StatusForbidden, title, "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
+		if spec.needsEdit && !h.canEdit(p, r) {
+			h.message(w, r, http.StatusForbidden, spec.title, "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
 			return
 		}
-		data := h.newPage(r, title+" «"+p.Name+"»", "", "")
-		data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/"+script
-		data.PlaceID, data.PlaceURL, data.PlainURL = p.ID, h.placeLink(p), h.placeLink(p)+plain
+		title := p.Name
+		if spec.title != "" {
+			title = spec.title + " «" + p.Name + "»"
+		}
+		data := h.newPage(r, title, "", "")
+		data.Canonical, data.NoIndex, data.AppMap, data.Script = "", true, spec.withMap, "/static/js/app/"+spec.script
+		data.PlaceID, data.PlaceURL, data.PlainURL = p.ID, h.placeLink(p), h.placeLink(p)+spec.plain
 		h.render(w, http.StatusOK, "app_place", data)
 	}
 }

@@ -36,12 +36,25 @@ async function api(method, path, body) {
   return answer;
 }
 
-// The address of a page of the site. `flash` is the word of the notice that the page shows (it knows them).
+// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, or one of the pages of the
+// application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
+// place shows (it knows them).
 function link(kind, place, flash) {
-  if (kind === 'place') {
-    return `/lugares/${place.id}${flash ? `?aviso=${encodeURIComponent(flash)}` : ''}`;
+  const app = (suffix) => `/app/lugares/${place.id}${suffix}`;
+  switch (kind) {
+    case 'place':
+      return `/lugares/${place.id}${flash ? `?aviso=${encodeURIComponent(flash)}` : ''}`;
+    case 'edit':
+      return app('/editar');
+    case 'history':
+      return app('/historial');
+    case 'report':
+      return app('/avisar');
+    case 'list':
+      return '/app/lugares';
+    default:
+      return '/';
   }
-  return '/';
 }
 
 function createSiteHost() {

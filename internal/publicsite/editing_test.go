@@ -444,12 +444,13 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	}
 	closed := e.place("Cueva cerrada", vis(club, club, club))
 	pages := []struct {
-		suffix, script string
-		needsEdit      bool
+		suffix, script     string
+		needsEdit, withMap bool
 	}{
-		{"/editar", "place-edit-page.js", true},
-		{"/historial", "place-history-page.js", false},
-		{"/avisar", "place-report-page.js", false},
+		{"", "place-page.js", false, true},
+		{"/editar", "place-edit-page.js", true, false},
+		{"/historial", "place-history-page.js", false, false},
+		{"/avisar", "place-report-page.js", false, false},
 	}
 	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
 	for _, pg := range pages {
@@ -472,8 +473,11 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 				t.Errorf("%s: policy %q lacks %q", pg.suffix, csp, want)
 			}
 		}
-		if strings.Contains(csp, "unsafe") || strings.Contains(csp, "http") {
+		if strings.Contains(csp, "unsafe") || (!pg.withMap && strings.Contains(csp, "http")) {
 			t.Errorf("%s: policy %q lets in what it should not", pg.suffix, csp)
+		}
+		if pg.withMap != strings.Contains(body, `src="/static/vendor/leaflet/leaflet.js"`) {
+			t.Errorf("%s: Leaflet is loaded only by the page that draws a map", pg.suffix)
 		}
 		if r := ana.get(app(closed)); r.Code != http.StatusNotFound {
 			t.Errorf("%s: a closed place: %d", pg.suffix, r.Code)
@@ -488,8 +492,9 @@ func TestThePagesOfTheApplicationAboutAPlace(t *testing.T) {
 	}
 
 	// Their scripts are served as scripts, and every one that a page loads is there.
-	for _, js := range []string{"place-edit-page.js", "place-history-page.js", "place-report-page.js", "place-editor.js", "place-form.js",
-		"history-view.js", "report-view.js", "place-history.js", "dom.js", "messages.js", "site-host.js"} {
+	for _, js := range []string{"place-page.js", "place-view.js", "place-info.js", "rich-text.js", "place-edit-page.js", "place-history-page.js",
+		"place-report-page.js", "place-editor.js", "place-form.js", "history-view.js", "report-view.js", "place-history.js", "dom.js",
+		"messages.js", "site-host.js"} {
 		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK || !strings.Contains(r.Header().Get("Content-Type"), "javascript") {
 			t.Errorf("%s: %d %q", js, r.Code, r.Header().Get("Content-Type"))
 		}

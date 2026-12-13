@@ -147,7 +147,11 @@ work with no script), as far as the place says:
   number of the place, with a policy that lets the script ask the site's own API and nobody else),
   and so is the list of the places with its map, at `/app/lugares` (`places-list.js` is the
   search, filters and order with no page in it, `places-view.js` draws the table and the map; the
-  shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages).
+  shell loads Leaflet and its policy adds the three tile providers, as the maps of the pages),
+  and the page of a place, at `/app/lugares/{slug}` (`place-info.js` says which parts there are
+  and what each says, from what the API leaves out for the person; `place-view.js` draws it with
+  the small map; the free texts go through `rich-text.js`, which has the rules of the server's
+  `richtext.go` and is tested with the same cases, and turns them into nodes, never markup).
   `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
   API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,
   `history-view.js` and `report-view.js` draw it, `dom.js` builds the page with text only, and
