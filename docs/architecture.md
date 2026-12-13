@@ -160,6 +160,8 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `text-edit.js` and `text-edit-view.js` change one long text of the place on its own (access,
+  description, sheet) with a PATCH on the revision the page has;
   `visibility.js` and `visibility-view.js` are the panel that says how open a place is, drawn only
   where the place says the person manages it).
   `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the

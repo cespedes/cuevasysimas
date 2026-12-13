@@ -15,7 +15,7 @@ import {
   pointRows,
   textSections,
 } from './place-info.js';
-import { renderRichText } from './rich-text.js';
+import { mountText } from './text-edit-view.js';
 
 // The page of a place, for a person who is signed in: it asks the API for the place and draws what the person may see of
 // it, with the small map and the ways to edit it, see its history or report it. `L` is Leaflet, which the page loads. The
@@ -85,6 +85,11 @@ async function mountPlace(root, host, L, placeId) {
   const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
   const points = pointRows(place);
   const section = (title, body) => h('section', null, h('h2', { text: title }), body);
+  // The long texts are each in a box of their own, which shows it and lets whoever may change it do so there.
+  const texts = (list) =>
+    list.map((spec) => ({ spec, box: h('section', { class: 'text-block' }) }));
+  const before = texts(textSections(place));
+  const after = texts(contentSections(place));
 
   fill(
     root,
@@ -106,7 +111,7 @@ async function mountPlace(root, host, L, placeId) {
       : null,
     mapBox,
     h('dl', { class: 'details' }, details),
-    textSections(place).map((s) => section(s.title, renderRichText(s.text))),
+    before.map((t) => t.box),
     points.length
       ? section(
           'Otros puntos',
@@ -148,7 +153,7 @@ async function mountPlace(root, host, L, placeId) {
           ),
         )
       : null,
-    contentSections(place).map((s) => section(s.title, renderRichText(s.text))),
+    after.map((t) => t.box),
     filesBox,
     visibilityBox,
     h(
@@ -167,6 +172,7 @@ async function mountPlace(root, host, L, placeId) {
       text: 'La información es orientativa y puede haber cambiado. Visitar cuevas, simas y cañones tiene riesgos: hágalo con la preparación y el material adecuados, y respete los permisos de acceso y la conservación del lugar.',
     }),
   );
+  for (const t of [...before, ...after]) mountText(t.box, host, place, t.spec);
   if (map && mapBox) drawMap(L, mapBox, map);
   if (filesBox) await mountFiles(filesBox, host, place);
   if (visibilityBox) mountVisibility(visibilityBox, host, place);

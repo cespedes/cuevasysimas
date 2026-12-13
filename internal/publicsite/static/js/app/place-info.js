@@ -69,23 +69,29 @@ function pointRows(place) {
   }));
 }
 
-// The texts of the place that the person may read, in the order of the page: { title, text }.
+const mayEdit = (place, part) => (place.editable || []).includes(part);
+
+// One of the long texts of the place: what it is called in the API, its title, what it says ('' if nothing) and whether
+// the person may change it. A text that is empty is there only for whoever may write it.
+function section(place, field, title, part) {
+  const text = present(place[field]) ? place[field] : '';
+  const editable = mayEdit(place, part);
+  return text || editable ? [{ field, title, text, editable }] : [];
+}
+
+// The texts of the place that the person may read, in the order of the page: how to get there, which is for whoever
+// may see where it is, and then the description and the technical sheet, which are for whoever may see the content.
 function textSections(place) {
-  const out = [];
-  if (!withheld(place, 'coordinates') && present(place.access)) {
-    out.push({ title: 'Cómo llegar', text: place.access });
-  }
-  return out;
+  if (withheld(place, 'coordinates')) return [];
+  return section(place, 'access', 'Cómo llegar', 'access');
 }
 
 function contentSections(place) {
-  const out = [];
-  if (withheld(place, 'sheet')) return out;
-  if (present(place.description)) out.push({ title: 'Descripción', text: place.description });
-  if (present(place.technical_sheet)) {
-    out.push({ title: 'Ficha técnica', text: place.technical_sheet });
-  }
-  return out;
+  if (withheld(place, 'sheet')) return [];
+  return [
+    ...section(place, 'description', 'Descripción', 'sheet'),
+    ...section(place, 'technical_sheet', 'Ficha técnica', 'sheet'),
+  ];
 }
 
 // What the small map needs: where the place is and its other points, or null if the person may not see where it is.

@@ -49,7 +49,7 @@ test('what is not there, or is withheld, gives no line', () => {
 
 test('the other points, the access and the map are for who may see where it is', () => {
   assert.deepEqual(f.pointRows(place), [{ kind: 'Aparcamiento', name: 'Junto a la ermita', coordinates: '40.86000, -3.65000', href: 'https://www.openstreetmap.org/?mlat=40.86000&mlon=-3.65000#map=16/40.86000/-3.65000' }]);
-  assert.deepEqual(f.textSections(place), [{ title: 'Cómo llegar', text: 'Por la pista' }]);
+  assert.deepEqual(f.textSections(place), [{ field: 'access', title: 'Cómo llegar', text: 'Por la pista', editable: false }]);
   assert.equal(f.mapOf(place).points.length, 1);
   const closed = { ...place, withheld: ['coordinates'] };
   assert.deepEqual(f.pointRows(closed), []);
@@ -61,6 +61,19 @@ test('the description and the sheet are for who may see the content', () => {
   assert.deepEqual(f.contentSections(place).map((s) => s.title), ['Descripción', 'Ficha técnica']);
   assert.deepEqual(f.contentSections({ ...place, withheld: ['sheet'] }), []);
   assert.deepEqual(f.contentSections({ ...place, technical_sheet: '' }).map((s) => s.title), ['Descripción']);
+});
+
+test('a text that is empty is there only for who may write it', () => {
+  const empty = { ...place, access: '', description: null, technical_sheet: undefined, editable: ['access', 'sheet'] };
+  assert.deepEqual(f.textSections(empty).map((s) => [s.field, s.text, s.editable]), [['access', '', true]]);
+  assert.deepEqual(f.contentSections(empty).map((s) => s.field), ['description', 'technical_sheet']);
+  const reader = { ...empty, editable: [] };
+  assert.deepEqual(f.textSections(reader), []);
+  assert.deepEqual(f.contentSections(reader), []);
+  // Only the part of the text may be changed: the sheet does not open the access.
+  const sheetOnly = { ...empty, editable: ['sheet'] };
+  assert.deepEqual(f.textSections(sheetOnly), []);
+  assert.deepEqual(f.contentSections(sheetOnly).map((s) => s.editable), [true, true]);
 });
 
 test('the lead, and what the person may do', () => {

@@ -135,6 +135,30 @@ of refusal and its piece in the application:
 The ones that stay for clients (references, the mirror, links to OpenStreetMap, the grants) never
 reach the application of the site.
 
+### 3b. The application grows until it does what the intranet does with the places
+
+The intranet is not adopted piece by piece yet. Before that, the catalogue's own application
+takes on what the intranet has for the places and the application does not, so that the day the
+intranet uses it nothing is lost. The blocks, in the order they are done:
+
+| Block | What it is | Permissions |
+|---|---|---|
+| A. Texts | Access, description and sheet edited one at a time | already in the API |
+| D. List and map | Distance from here, sort by column, filters by type and state | none |
+| E. Compass | Bearing and distance to a place | none (in the browser) |
+| B. Systems | List, page of a system, its cavities and files | a decision (clients only today) |
+| F. Reference data | Types, subtypes, geologies and zones, for admins | a decision |
+| C. OpenStreetMap | Link a place to an element, layer of candidates | a decision |
+| G. Activities | Outings of the club that went to a place | belong to the intranet |
+| H. Offline use | Service worker, local copy, queue of changes | none; the largest |
+
+The quick edit of the intranet («Corregir datos») only exists for a page loaded in part with no
+connection, so it belongs to block H. Whatever is built from A on must be able to queue its
+changes later: each one is a change on a `base_revision`, which is what a queue needs.
+
+Done: **A**, in the page of a place (each long text has its own button and form, and changes
+only that text).
+
 ### 4. The intranet uses the application
 
 The only step that touches the other repository, and so it is done by its owner or with their
