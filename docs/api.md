@@ -557,7 +557,93 @@ them is for admin alone.
     `area_merge_parents` (they are not below the same zone), `duplicate_area` (a zone below this one
     has the name of one below the other)
 
+## Moderation
+
+What the pages of the moderators of the site do, as routes. Only moderators (`me.moderator`: the
+people of a trusted issuer who hold its role of `admin` or `board`, the moderators of the site
+among them) call them, with a bearer assertion or the cookie of the site; anybody else, even in a
+group, gets `403 forbidden`. Whoever acts is named in the notice that goes to Telegram, as in the
+pages. The lists give at most 100 items.
+
+- **GET** `/moderation/reports` — *Moderator*. The reports that people sent about a place: the open
+  ones, oldest first (the order to answer them in), or, with `?state=closed`, the closed ones,
+  latest first.
+  - returns: 200 `[ModerationReport]`
+  - errors: 400 `invalid_state`
+- **POST** `/moderation/reports/{id}/close` — *Moderator*. Closes an open report, with an optional
+  note.
+  - body: `note` (500 characters at most)
+  - returns: 204
+  - errors: 400 `invalid_id`, `invalid_resolution`; 404 `not_found` (there is none, or it was
+    closed already)
+- **GET** `/moderation/changes` — *Moderator*. The latest changes to any place, newest first, or
+  those of one account with `?account=`.
+  - returns: 200 `[ModerationChange]`
+  - errors: 400 `invalid_id`
+- **GET** `/moderation/people/{id}` — *Moderator*. An account (`id` is the one that changes and
+  reports give as `author_id` and `reporter_id`).
+  - returns: 200 `ModerationPerson`
+  - errors: 400 `invalid_id`; 404 `not_found`
+- **POST** `/moderation/people/{id}/suspend` — *Moderator*. Stops a person of the site from signing
+  in: their sessions and links are closed, what they made stays. The reason is kept for the
+  moderators.
+  - body: `reason*` (3 to 500 characters)
+  - returns: 204
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_reason`; 404 `not_found`; 409
+    `is_moderator` (take the role away first), `not_a_site_person` (a person that a client
+    vouches for: their organization decides)
+- **POST** `/moderation/people/{id}/reinstate` — *Moderator*. Lets a suspended person sign in again.
+  - returns: 204
+  - errors: 400 `invalid_id`; 404 `not_found`
+- **POST** `/moderation/people/{id}/undo` — *Moderator*. Undoes what a person changed in the last
+  `hours`: each place that they changed goes back to how it was before them, as a revision that
+  says it was moderation, and the files they attached in that period are removed. A place that
+  somebody else changed afterwards, or that they made, is left and reported.
+  - body: `hours*` (1, 24 or 168)
+  - returns: 200 `ModerationUndone`
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_hours`; 404 `not_found`
+
 ## Objects
+
+### `ModerationReport`
+
+| Field | Type |
+|---|---|
+| `id`, `place_id`, `reporter_id` | number |
+| `place_name`, `reporter`, `reason` | text |
+| `created_at` | datetime |
+| `open` | boolean |
+| `other_open` | number: the other open reports of the same place |
+| `resolved_at`, `resolved_by`, `resolution` | datetime and texts; only when it is closed (the note, if any) |
+
+### `ModerationChange`
+
+| Field | Type |
+|---|---|
+| `place_id`, `number`, `author_id` | number (`number` is the revision) |
+| `place_name`, `author`, `summary` | text (`summary` absent without a note) |
+| `created_at` | datetime |
+| `kind` | `create`, `edit` or `revert` |
+
+### `ModerationPerson`
+
+| Field | Type |
+|---|---|
+| `id` | number |
+| `name` | text |
+| `site` | boolean: a person who registered in the site (the others are vouched for by a client) |
+| `moderator`, `suspended` | boolean |
+| `suspended_at`, `suspended_by`, `reason` | datetime and texts; only when suspended |
+| `created_at` | datetime: when they registered |
+
+### `ModerationUndone`
+
+| Field | Type |
+|---|---|
+| `restored` | `[{place_id, place_name}]`: the places that went back |
+| `skipped` | `[{place_id, place_name, reason}]`: left as they were; `reason` is `changed_since`, `created` or `failed` |
+| `unchanged` | number: places that were already as before the person |
+| `files_removed` | number |
 
 ### `Error`
 

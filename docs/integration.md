@@ -100,10 +100,12 @@ How it is built:
 
 ### 2. Moderation through the API
 
-Today moderation is pages of the server. Move it to routes (`/api/v1/moderation/…`): the queue
-of reports and closing one, the latest changes, undoing what a person did across places,
-suspending an account. Only moderators (`me.moderator`) may call them. Then the moderation page
-becomes one more piece of the application. It is the last server-written interactive page.
+Moderation was pages of the server. **The routes are made** (`/api/v1/moderation/…`, see
+`api.md`): the queue of reports and closing one, the latest changes, undoing what a person did
+across places, suspending and reinstating an account. Only moderators (`me.moderator`) may call
+them. What is left is the moderation page as one more piece of the application (it needs a
+`me` in the host, to show it only to moderators), and then to delete the pages of the server.
+It is the last server-written interactive page.
 
 ### 3. Systems, zones and the rest, for the people of the site
 

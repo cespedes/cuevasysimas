@@ -186,6 +186,12 @@ them. They do three things:
   only moderators read: they cannot sign in, their sessions and links are closed, what they made
   stays with their name, and it can be taken back. A moderator cannot be suspended.
 
+All three are also routes of the API, `/api/v1/moderation/…` (`internal/moderation`), which only
+moderators call (`me.moderator`: with the bearer assertion or the cookie, and also the admins of a
+trusted client) and which tell Telegram what the pages tell; they are there only where the site has
+accounts. The pages of the server and the routes do the same things, so that the moderation page can
+become a piece of the application (`integration.md`).
+
 A moderator is not shown anybody's email or phone: they need none of it to look after the places,
 and the account page of each person is the only place that has them. Moderating the people that a
 client vouches for (the club's members) is that organization's, so they are not suspended here;

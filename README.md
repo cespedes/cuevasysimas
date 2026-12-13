@@ -30,7 +30,8 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   place is granted to people, groups and organizations (`docs/contract.md`, "Who may do what").
 - **Moderation**: the people made moderators with the command `moderator` read and close the
   reports, see what people changed lately, undo what somebody did across many places and suspend
-  an account (`docs/architecture.md`, "Moderation").
+  an account (`docs/architecture.md`, "Moderation"), in pages and as routes of the API
+  (`/api/v1/moderation`).
 - **A public API** (`/api/v1/public`), read-only, that says only what a visitor may know.
 - **An API for its clients** (`/api/v1/places`, `/systems`, `/areas`, `/osm`…), where a client
   proves who is acting with an assertion it signs (Ed25519), so that nothing is shared with it but a

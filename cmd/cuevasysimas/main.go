@@ -22,6 +22,7 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/config"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
 	"github.com/cespedes/cuevasysimas/internal/mailer"
+	"github.com/cespedes/cuevasysimas/internal/moderation"
 	"github.com/cespedes/cuevasysimas/internal/osmmirror"
 	"github.com/cespedes/cuevasysimas/internal/people"
 	"github.com/cespedes/cuevasysimas/internal/places"
@@ -190,6 +191,8 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 	}
 
 	var workers []func(ctx context.Context)
+	// The moderation routes need the people of the site, so they are there only where the site has accounts.
+	var moderationAPI httpapi.ResourceHandler
 	if cfg.AccountsOn() {
 		// The people of the site: registering through the bot and the email, and signing in with a link.
 		mail, err := mailer.New(mailer.Config{
@@ -225,6 +228,7 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 		// Anybody who is signed in may add and correct places, with the history kept and every change told.
 		publicSite.WithEditing(placesService, areasService, notifier)
 		publicSite.WithModeration(placesService, peopleService)
+		moderationAPI = moderation.NewHandler(placesService, peopleService, authenticator, notifier)
 		workers = append(workers, registrationbot.New(bot, peopleService, cfg.PublicSiteURL).Run)
 	}
 
@@ -232,6 +236,7 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 		Health:       httpapi.NewHealthHandler(health),
 		Places:       places.NewHandler(placesService, authenticator, notifier),
 		Areas:        areas.NewHandler(areasService, authenticator, notifier),
+		Moderation:   moderationAPI,
 		OSM:          osmmirror.NewHandler(osmmirror.NewService(osmmirror.NewRepository(repoPool)), authenticator),
 		PublicPlaces: publicplaces.NewHandler(placesService, authenticator, cfg.PublicRateLimit, cfg.PublicRateWindow),
 		PublicSite:   publicSite,

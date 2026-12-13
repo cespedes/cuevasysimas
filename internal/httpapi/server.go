@@ -11,10 +11,12 @@ type ResourceHandler interface {
 // Routes are the groups of routes of the server: the one for its clients (the API that people the clients vouch
 // for use to read and change the catalogue), the public ones, and the pages of the public site.
 type Routes struct {
-	Health       ResourceHandler
-	Places       ResourceHandler
-	Areas        ResourceHandler
-	OSM          ResourceHandler
+	Health ResourceHandler
+	Places ResourceHandler
+	Areas  ResourceHandler
+	OSM    ResourceHandler
+	// Moderation may be nil: it needs the accounts of the site.
+	Moderation   ResourceHandler
 	PublicPlaces ResourceHandler
 	PublicSite   ResourceHandler
 }
@@ -26,6 +28,9 @@ func NewRouter(routes Routes) http.Handler {
 	routes.Places.RegisterRoutes(mux)
 	routes.Areas.RegisterRoutes(mux)
 	routes.OSM.RegisterRoutes(mux)
+	if routes.Moderation != nil { // only where the site has accounts
+		routes.Moderation.RegisterRoutes(mux)
+	}
 	routes.PublicPlaces.RegisterRoutes(mux)
 	routes.PublicSite.RegisterRoutes(mux)
 

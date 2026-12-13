@@ -1520,6 +1520,215 @@ paths:
           description: not_found — it does not exist, or the viewer may not know it does.
         '429':
           description: rate_limited.
+  /moderation/reports:
+    get:
+      summary: The reports of the places
+      description: Moderator. The open ones, oldest first, or the closed ones (`state=closed`), latest first;
+        at most 100.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+      responses:
+        '200':
+          description: The reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModerationReport'
+        '400':
+          description: invalid_state.
+        '403':
+          description: forbidden (not a moderator).
+  /moderation/reports/{id}/close:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Close a report
+      description: Moderator. With an optional `note` of 500 characters at most.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+      responses:
+        '204':
+          description: Closed
+        '400':
+          description: invalid_id or invalid_resolution.
+        '403':
+          description: forbidden (not a moderator).
+        '404':
+          description: not_found (there is none, or it was closed already).
+  /moderation/changes:
+    get:
+      summary: The latest changes to the places
+      description: Moderator. Newest first, at most 100; those of one account with `account`.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: account
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: The changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModerationChange'
+        '400':
+          description: invalid_id.
+        '403':
+          description: forbidden (not a moderator).
+  /moderation/people/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      summary: An account
+      description: Moderator.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationPerson'
+        '403':
+          description: forbidden (not a moderator).
+        '404':
+          description: not_found.
+  /moderation/people/{id}/suspend:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Suspend a person of the site
+      description: Moderator. They cannot sign in; what they made stays.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  description: 3 to 500 characters.
+      responses:
+        '204':
+          description: Suspended
+        '400':
+          description: invalid_id, invalid_body or invalid_reason.
+        '403':
+          description: forbidden (not a moderator).
+        '404':
+          description: not_found.
+        '409':
+          description: is_moderator, or not_a_site_person.
+  /moderation/people/{id}/reinstate:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Let a suspended person sign in again
+      description: Moderator.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Reinstated
+        '403':
+          description: forbidden (not a moderator).
+        '404':
+          description: not_found.
+  /moderation/people/{id}/undo:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Undo what a person changed lately
+      description: Moderator. Each place that they changed goes back to how it was before them, if theirs are the
+        latest changes; the files they attached in the period are removed.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - hours
+              properties:
+                hours:
+                  type: integer
+                  enum:
+                  - 1
+                  - 24
+                  - 168
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationUndone'
+        '400':
+          description: invalid_id, invalid_body or invalid_hours.
+        '403':
+          description: forbidden (not a moderator).
+        '404':
+          description: not_found.
   /osm/elements:
     get:
       summary: Elements of the OpenStreetMap mirror inside a box
@@ -3016,6 +3225,112 @@ components:
           type: boolean
           description: Whether the person who asks may remove it (they attached it, or they manage what it is
             attached to).
+    ModerationReport:
+      type: object
+      properties:
+        id:
+          type: integer
+        place_id:
+          type: integer
+        place_name:
+          type: string
+        reporter_id:
+          type: integer
+        reporter:
+          type: string
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        open:
+          type: boolean
+        other_open:
+          type: integer
+          description: The other open reports of the same place.
+        resolved_at:
+          type: string
+          format: date-time
+        resolved_by:
+          type: string
+        resolution:
+          type: string
+    ModerationChange:
+      type: object
+      properties:
+        place_id:
+          type: integer
+        place_name:
+          type: string
+        number:
+          type: integer
+          description: The revision.
+        author_id:
+          type: integer
+        author:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+          - create
+          - edit
+          - revert
+        summary:
+          type: string
+    ModerationPerson:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        site:
+          type: boolean
+        moderator:
+          type: boolean
+        suspended:
+          type: boolean
+        suspended_at:
+          type: string
+          format: date-time
+        suspended_by:
+          type: string
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ModerationUndone:
+      type: object
+      properties:
+        restored:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationSkipped'
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModerationSkipped'
+        unchanged:
+          type: integer
+        files_removed:
+          type: integer
+    ModerationSkipped:
+      type: object
+      properties:
+        place_id:
+          type: integer
+        place_name:
+          type: string
+        reason:
+          type: string
+          enum:
+          - changed_since
+          - created
+          - failed
     PlaceRef:
       type: object
       description: 'A place as a client names it: enough to show it and link to it.'
