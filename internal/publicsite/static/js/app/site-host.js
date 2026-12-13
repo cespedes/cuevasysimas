@@ -41,7 +41,7 @@ async function api(method, path, body) {
 // The address that gives the bytes of a file of a place (an image is shown with it, a document is opened with it).
 const fileUrl = (placeId, fileId) => `/api/v1/places/${placeId}/files/${fileId}/file`;
 
-// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, or one of the pages of the
+// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `moderation`, or one of the pages of the
 // application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
 // place shows (it knows them).
 function link(kind, place, flash) {
@@ -57,6 +57,15 @@ function link(kind, place, flash) {
       return app('/avisar');
     case 'list':
       return '/app/lugares';
+    case 'moderation': {
+      // `place` is here what the page is about: { person: id } or { tab: 'cerrados' | 'cambios' }, nothing for the open reports.
+      const query = place?.person
+        ? `?persona=${place.person}`
+        : place?.tab
+          ? `?ver=${place.tab}`
+          : '';
+      return `/app/moderacion${query}`;
+    }
     default:
       return '/';
   }

@@ -55,6 +55,7 @@ func (h *Handler) registerModerationRoutes(mux *http.ServeMux, host string) {
 		mux.Handle("POST "+host+path, h.route(h.edits.Limit(h.sameOrigin(h.moderatorOnly(fn))).ServeHTTP, false))
 	}
 	get("/moderacion", h.moderationPage)
+	mux.Handle("GET "+host+"/app/moderacion", h.routeWith(h.moderatorOnly(h.appModeration), appPolicy))
 	post("/moderacion/avisos/{id}/cerrar", h.closeReport)
 	get("/moderacion/personas/{id}", h.personPage)
 	post("/moderacion/personas/{id}/suspender", h.suspendPerson)
@@ -77,6 +78,15 @@ func (h *Handler) moderatorOnly(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// appModeration is the moderation page of the application: only the shell, whose script (static/js/app) does the rest
+// through the API, which lets in only moderators, as this page does.
+func (h *Handler) appModeration(w http.ResponseWriter, r *http.Request) {
+	data := h.newPage(r, "Moderación", "", "")
+	data.Canonical, data.NoIndex, data.Script = "", true, "/static/js/app/moderation-page.js"
+	data.PlaceURL, data.PlainURL = "/", "/moderacion"
+	h.render(w, http.StatusOK, "app_place", data)
 }
 
 // ---- views

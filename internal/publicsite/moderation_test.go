@@ -251,3 +251,38 @@ func TestUndoingAndSuspendingAPerson(t *testing.T) {
 		}
 	}
 }
+
+// The moderation page of the application is the shell that the pages of the server are: only for moderators, with the
+// policy of the application and no map.
+func TestTheModerationPageOfTheApplicationIsForModerators(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	mod := s.as(s.signUp("Mod", "mod@example.com", "600000002", 12))
+	s.makeModerator("mod@example.com")
+	if rec := s.as("").get("/app/moderacion"); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
+		t.Errorf("signed out: %d %q", rec.Code, redirectedTo(rec))
+	}
+	if rec := ana.get("/app/moderacion"); rec.Code != http.StatusNotFound {
+		t.Errorf("a person who is not a moderator: %d", rec.Code)
+	}
+	rec := mod.get("/app/moderacion")
+	body := rec.Body.String()
+	for _, want := range []string{`src="/static/js/app/moderation-page.js"`, `<meta name="robots" content="noindex">`, `href="/moderacion"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the shell lacks %q: %d %s", want, rec.Code, body)
+		}
+	}
+	if strings.Contains(body, "leaflet") {
+		t.Errorf("the moderation draws no map: %s", body)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe") {
+		t.Errorf("policy %q", csp)
+	}
+	for _, js := range []string{"moderation-page.js", "moderation-view.js", "moderation.js"} {
+		if r := mod.get("/static/js/app/" + js); r.Code != http.StatusOK {
+			t.Errorf("%s: %d", js, r.Code)
+		}
+	}
+}

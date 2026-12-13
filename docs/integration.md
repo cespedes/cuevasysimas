@@ -56,6 +56,7 @@ stays until the application is as good:
 | The list with its map | `/app/lugares` | the home page (a document, which stays) |
 | The page of a place, with its photos and files | `/app/lugares/{slug}` | `/lugares/{slug}` (a document, which stays) |
 | Adding a place (the editor with no place, and the zone picked by a search) | `/app/lugares/nuevo` | `/lugares/nuevo` |
+| Moderation (reports, latest changes, one person) | `/app/moderacion` | `/moderacion` |
 
 With the zones open to read for the people of the site, the editor also changes the zone of a
 place, so the slices above are the whole of step 1: what is left before the plain
@@ -103,9 +104,11 @@ How it is built:
 Moderation was pages of the server. **The routes are made** (`/api/v1/moderation/…`, see
 `api.md`): the queue of reports and closing one, the latest changes, undoing what a person did
 across places, suspending and reinstating an account. Only moderators (`me.moderator`) may call
-them. What is left is the moderation page as one more piece of the application (it needs a
-`me` in the host, to show it only to moderators), and then to delete the pages of the server.
-It is the last server-written interactive page.
+them. **The page is made too**, as one more piece of the application (`/app/moderacion`, whose shell
+is only for moderators, as the page of the server is), next to the pages of the server, which stay
+until it is compared with them; the host gives it the address of its views with
+`link('moderation', {tab | person})`. What is left is to delete the pages of the server and
+their routes. It is the last server-written interactive page.
 
 ### 3. Systems, zones and the rest, for the people of the site
 

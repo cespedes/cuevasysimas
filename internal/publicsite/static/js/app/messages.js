@@ -13,6 +13,12 @@ const MESSAGES = {
   file_title_too_long: 'El pie es demasiado largo: como mucho 200 caracteres.',
   file_type_not_allowed: 'Solo se pueden añadir imágenes (JPEG, PNG, GIF o WebP) y PDF.',
   place_file_not_yours: 'Solo puede quitar un fichero quien lo añadió o quien gestiona el lugar.',
+  invalid_resolution: 'La nota es demasiado larga: como mucho 500 caracteres.',
+  invalid_reason: 'Cuenta el motivo en unas pocas frases (entre 3 y 500 caracteres).',
+  is_moderator: 'Un moderador no se puede suspender.',
+  not_a_site_person:
+    'Esta persona no se registró en el sitio: si pertenece a otra organización, es esa organización quien decide.',
+  invalid_hours: 'Elige hasta cuándo deshacer los cambios.',
   invalid_report: 'Cuéntanos qué pasa en unas pocas frases (entre 3 y 1000 caracteres).',
 };
 

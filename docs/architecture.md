@@ -189,8 +189,10 @@ them. They do three things:
 All three are also routes of the API, `/api/v1/moderation/…` (`internal/moderation`), which only
 moderators call (`me.moderator`: with the bearer assertion or the cookie, and also the admins of a
 trusted client) and which tell Telegram what the pages tell; they are there only where the site has
-accounts. The pages of the server and the routes do the same things, so that the moderation page can
-become a piece of the application (`integration.md`).
+accounts. The pages of the server and the routes do the same things, and the moderation page also
+exists as a piece of the application, at `/app/moderacion` (`moderation.js` is the logic with no
+page in it, `moderation-view.js` draws the reports, the changes and one person over those routes;
+its shell answers 404 to whoever is not a moderator, as the pages do; `integration.md`).
 
 A moderator is not shown anybody's email or phone: they need none of it to look after the places,
 and the account page of each person is the only place that has them. Moderating the people that a

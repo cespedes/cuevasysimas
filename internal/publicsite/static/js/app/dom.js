@@ -9,7 +9,7 @@ function h(tag, attrs, ...children) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c.nodeType ? c : document.createTextNode(c));
   }
@@ -19,7 +19,7 @@ function h(tag, attrs, ...children) {
 // Replaces what is in a node with the children, which may be nodes, lists of them or nothing (null is not text).
 function fill(node, ...children) {
   node.replaceChildren(
-    ...children.flat().filter((c) => c !== null && c !== undefined && c !== false),
+    ...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false),
   );
 }
 
