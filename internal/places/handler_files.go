@@ -122,7 +122,15 @@ func (h *Handler) addFile(owner ownerMaker) http.HandlerFunc {
 			return
 		}
 		o := owner(id)
-		f, err := h.service.AddFile(r.Context(), o, actorAccount(r.Context()), title, name, content)
+		var f File
+		var err error
+		if isRegistered(r.Context()) {
+			// The people who registered in the site attach what a browser shows safely, a limited number a day; a
+			// client answers for its people. (Only the routes of the places are open to them.)
+			f, err = h.service.AttachPlaceFile(r.Context(), id, actorAccount(r.Context()), title, name, content)
+		} else {
+			f, err = h.service.AddFile(r.Context(), o, actorAccount(r.Context()), title, name, content)
+		}
 		if err != nil {
 			writeError(w, err, "could not attach the file")
 			return

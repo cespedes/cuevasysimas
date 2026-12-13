@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cespedes/cuevasysimas/internal/accounts"
+	"github.com/cespedes/cuevasysimas/internal/auth"
 	"github.com/cespedes/cuevasysimas/internal/places"
 )
 
@@ -86,7 +87,11 @@ func TestPatchDoesNotOverwriteAConcurrentEdit(t *testing.T) {
 	e.notifier.wait(t)
 	service := places.NewService(places.NewRepository(e.tx), e.storage, accounts.NewService(accounts.NewRepository(e.tx)))
 	calls := 0
-	got, err := service.PatchPlace(context.Background(), p.ID, e.accountOf(e.member), func(in places.Input) (places.Input, error) {
+	user, err := e.resolver.Authenticate(context.Background(), e.member.token, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.Patch(context.Background(), p.ID, e.accountOf(e.member), auth.ViewerOf(user), nil, "", func(in places.Input) (places.Input, error) {
 		calls++
 		if calls == 1 {
 			// Another person saves the name while this edit is being worked out.

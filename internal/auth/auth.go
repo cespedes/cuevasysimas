@@ -1,13 +1,17 @@
 // Package auth is who is asking, for the API that the clients of the catalogue use. A client (the
 // intranet of the club is the first) proves who is acting with an assertion that it signs
 // (internal/assertion): the issuer, the person, their name, the groups they belong to and the roles they
-// have there. The catalogue never calls a client to check a person, and never keeps a session.
+// have there. The catalogue never calls a client to check a person, and keeps no session of theirs.
+//
+// The people who registered in the site are the one exception: their browser holds a session cookie, and
+// the same API, called from the site itself, knows them by it (WithSite).
 package auth
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -36,6 +40,10 @@ type AuthenticatedUser struct {
 	Roles  []string
 	// Trusted says that the issuer is one of those that look after the catalogue.
 	Trusted bool
+	// Site says that the person registered in the site itself and is known by their session cookie, not by an
+	// assertion. They belong to no group: they are a registered person (access.KindRegistered), whom the
+	// places that are open to the registered let in.
+	Site bool
 	// ExpiresAt is when the assertion stops being true.
 	ExpiresAt time.Time
 }
@@ -62,13 +70,87 @@ type SessionResolver interface {
 	Authenticate(ctx context.Context, rawToken, ip, userAgent string) (AuthenticatedUser, error)
 }
 
+// SiteResolver turns the session cookie of the site into the person it belongs to (a registered person of the
+// site, with Site set), or says it is not a session that holds.
+type SiteResolver interface {
+	AuthenticateSession(ctx context.Context, token string) (AuthenticatedUser, error)
+}
+
+// SiteOptions say how the site's sessions are told: the name of the cookie, and the origin of the site
+// (https://cuevasysimas.es), which is the only one that may send a request that changes something with it.
+type SiteOptions struct {
+	Cookie string
+	Origin string
+}
+
 type Authenticator struct {
 	resolver SessionResolver
+	site     SiteResolver
+	siteOpts SiteOptions
 }
 
 func NewAuthenticator(resolver SessionResolver) *Authenticator {
 	return &Authenticator{resolver: resolver}
 }
+
+// WithSite lets the people of the site use the API from their browser, as the site itself does: with no
+// assertion, a request that carries the session cookie is about the person who owns the session. A request
+// that changes something has to say, by its Origin (or its Referer), that it comes from the site: a page of
+// another site that makes the browser send the cookie is not the person asking.
+func (a *Authenticator) WithSite(resolver SiteResolver, opts SiteOptions) *Authenticator {
+	a.site, a.siteOpts = resolver, opts
+	return a
+}
+
+// sameOrigin says whether a request that changes something comes from the site.
+func (a *Authenticator) sameOrigin(r *http.Request) bool {
+	if origin := r.Header.Get("Origin"); origin != "" {
+		return origin == a.siteOpts.Origin
+	}
+	if referer := r.Header.Get("Referer"); referer != "" {
+		u, err := url.Parse(referer)
+		return err == nil && u.Scheme+"://"+u.Host == a.siteOpts.Origin
+	}
+	return false
+}
+
+// sessionUser is the person of the session cookie of the request, if it has one and the site is set up: ok is
+// whether there is a cookie to look at, and the error says that it does not hold (or that a request that changes
+// something does not come from the site).
+func (a *Authenticator) sessionUser(r *http.Request) (user AuthenticatedUser, ok bool, err error) {
+	if a.site == nil {
+		return AuthenticatedUser{}, false, nil
+	}
+	c, cookieErr := r.Cookie(a.siteOpts.Cookie)
+	if cookieErr != nil || c.Value == "" {
+		return AuthenticatedUser{}, false, nil
+	}
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	default:
+		if !a.sameOrigin(r) {
+			return AuthenticatedUser{}, true, ErrCrossOrigin
+		}
+	}
+	user, err = a.site.AuthenticateSession(r.Context(), c.Value)
+	if err != nil {
+		return AuthenticatedUser{}, true, ErrInvalidToken
+	}
+	httpapi.SetRequestSubject(r.Context(), user.Issuer+":"+user.Subject)
+	return user, true, nil
+}
+
+// varyOnCookie says that what is answered depends on the cookie, where the cookie of the site may be used, so that
+// nothing that is kept by the way gives one person what is of another.
+func (a *Authenticator) varyOnCookie(w http.ResponseWriter) {
+	if a.site != nil {
+		w.Header().Add("Vary", "Cookie")
+	}
+}
+
+// ErrCrossOrigin is a request that changes something with the session cookie of the site and does not come from
+// the site.
+var ErrCrossOrigin = errors.New("a request that changes something must come from the site")
 
 func bearerToken(r *http.Request) string {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -84,12 +166,24 @@ func (a *Authenticator) authenticate(r *http.Request, token string) (Authenticat
 	return user, nil
 }
 
-// RequireAuth rejects the request unless it carries an assertion that holds.
+// RequireAuth rejects the request unless it carries an assertion that holds, or the session of a person of the
+// site.
 func (a *Authenticator) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.varyOnCookie(w)
 		token := bearerToken(r)
 		if token == "" {
-			httpapi.WriteError(w, http.StatusUnauthorized, "unauthorized", "missing bearer token")
+			user, has, err := a.sessionUser(r)
+			switch {
+			case errors.Is(err, ErrCrossOrigin):
+				httpapi.WriteError(w, http.StatusForbidden, "forbidden", err.Error())
+			case err != nil:
+				httpapi.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired session")
+			case !has:
+				httpapi.WriteError(w, http.StatusUnauthorized, "unauthorized", "missing bearer token")
+			default:
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey, user)))
+			}
 			return
 		}
 		user, err := a.authenticate(r, token)
@@ -109,8 +203,14 @@ func (a *Authenticator) RequireAuth(next http.Handler) http.Handler {
 // (access.Rules.Allows), and it must, since nothing here refuses anybody.
 func (a *Authenticator) WithViewer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.varyOnCookie(w)
 		token := bearerToken(r)
 		if token == "" {
+			// A session that does not hold (it has ended) is an anonymous request: the person is told by the
+			// page, not by a refusal of what anybody may read.
+			if user, has, err := a.sessionUser(r); has && err == nil {
+				r = r.WithContext(context.WithValue(r.Context(), userContextKey, user))
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -179,6 +279,31 @@ func (a *Authenticator) Protect(next http.HandlerFunc, roles ...string) http.Han
 	return a.RequireAuth(requireGroup(handler))
 }
 
+// ProtectPeople is Protect for what is open to the people who registered in the site as well as to the
+// members of the clients: whoever is known by their session, and whoever an issuer vouches for with a group.
+// What each of them may do with a place is for the place to say (guard), as it is for everybody; the routes that
+// are not about a place and have no rules of their own (the reference data, the zones that exist) stay for the
+// clients.
+func (a *Authenticator) ProtectPeople(next http.HandlerFunc, roles ...string) http.Handler {
+	var handler http.Handler = next
+	if len(roles) > 0 {
+		handler = RequireRole(roles...)(handler)
+	}
+	return a.RequireAuth(requirePerson(handler))
+}
+
+// requirePerson rejects the request unless the user is a person of the site or belongs to a group.
+func requirePerson(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := UserFromContext(r.Context())
+		if !ok || (!user.Site && len(user.Groups) == 0) {
+			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ProtectTrusted is Protect for what only the people of the trusted issuers may do: the parts of the clients'
 // API that have no rules of their own per place (the reference data), which are therefore not for just any
 // organization. The roles, if given, are also asked.
@@ -195,6 +320,16 @@ func ViewerOf(user AuthenticatedUser) access.Viewer {
 	return access.Viewer{
 		Issuer: user.Issuer, Subject: user.Subject, Name: user.Name, Groups: user.Groups, Roles: user.Roles,
 		Trusted: user.Trusted, ExpiresAt: user.ExpiresAt,
+	}
+}
+
+// SiteUser is the authenticated user that a person of the site is, known by their session: for whoever resolves
+// the cookie. Nothing else sets Site, and an assertion never makes a user a person of the site, whatever issuer
+// it names.
+func SiteUser(viewer access.Viewer) AuthenticatedUser {
+	return AuthenticatedUser{
+		Issuer: viewer.Issuer, Subject: viewer.Subject, Name: viewer.Name, Groups: viewer.Groups, Roles: viewer.Roles,
+		Trusted: viewer.Trusted, Site: true, ExpiresAt: viewer.ExpiresAt,
 	}
 }
 

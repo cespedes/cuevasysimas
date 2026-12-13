@@ -108,7 +108,7 @@ func TestEveryChangeLeavesARevision(t *testing.T) {
 	if _, err := r.service.AddPoint(ctx, r.place.ID, r.club, places.PointInput{Kind: "parking", Name: str("El aparcamiento"), Lat: &lat, Lon: &lon}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.service.PatchPlace(ctx, r.place.ID, r.club, func(in places.Input) (places.Input, error) {
+	if _, err := r.service.Patch(ctx, r.place.ID, r.club, clubViewer, nil, "", func(in places.Input) (places.Input, error) {
 		in.Name = "Cueva del Agua Fría"
 		return in, nil
 	}); err != nil {

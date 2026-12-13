@@ -113,26 +113,30 @@ func guardedPlace(ctx context.Context) (Place, bool) {
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
 	edit, see := access.ActionWrite, access.ActionSee
-	mux.Handle("GET /api/v1/places/types", a.Protect(h.gate("GET", h.listTypes)))
+	mux.Handle("GET /api/v1/me", a.ProtectPeople(h.me))
+	mux.Handle("GET /api/v1/places/types", a.ProtectPeople(h.gate("GET", h.listTypes)))
 	mux.Handle("POST /api/v1/places/types", a.ProtectTrusted(h.gate("POST", h.createType), "admin"))
 	mux.Handle("PUT /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("PUT", h.renameType), "admin"))
 	mux.Handle("DELETE /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteType), "admin"))
 
-	mux.Handle("GET /api/v1/places/geologies", a.Protect(h.gate("GET", h.listGeologies)))
+	mux.Handle("GET /api/v1/places/geologies", a.ProtectPeople(h.gate("GET", h.listGeologies)))
 	mux.Handle("POST /api/v1/places/geologies", a.ProtectTrusted(h.gate("POST", h.createGeology), "admin"))
 	mux.Handle("PUT /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("PUT", h.renameGeology), "admin"))
 	mux.Handle("DELETE /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteGeology), "admin"))
 
-	mux.Handle("GET /api/v1/places/subtypes", a.Protect(h.gate("GET", h.listSubtypes)))
+	mux.Handle("GET /api/v1/places/subtypes", a.ProtectPeople(h.gate("GET", h.listSubtypes)))
 	mux.Handle("POST /api/v1/places/subtypes", a.ProtectTrusted(h.gate("POST", h.createSubtype), "admin"))
 	mux.Handle("PUT /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("PUT", h.renameSubtype), "admin"))
 	mux.Handle("DELETE /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteSubtype), "admin"))
 
-	mux.Handle("GET /api/v1/places", a.Protect(h.gate("GET", h.list)))
-	mux.Handle("POST /api/v1/places", a.Protect(h.gate("POST", h.create)))
-	mux.Handle("GET /api/v1/places/{id}", a.Protect(h.gate("GET", h.get)))
-	mux.Handle("PUT /api/v1/places/{id}", a.Protect(h.guard(edit, access.PartPlace, h.gate("PUT", h.update))))
-	mux.Handle("PATCH /api/v1/places/{id}", a.Protect(h.guard(edit, access.PartPlace, h.gate("PATCH", h.patch))))
+	mux.Handle("GET /api/v1/places", a.ProtectPeople(h.gate("GET", h.list)))
+	mux.Handle("POST /api/v1/places", a.ProtectPeople(h.gate("POST", h.limited(true, h.create))))
+	mux.Handle("GET /api/v1/places/{id}", a.ProtectPeople(h.gate("GET", h.get)))
+	mux.Handle("PUT /api/v1/places/{id}", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("PUT", h.limited(false, h.update)))))
+	mux.Handle("PATCH /api/v1/places/{id}", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("PATCH", h.limited(false, h.patch)))))
+	mux.Handle("GET /api/v1/places/{id}/history", a.ProtectPeople(h.guard(see, access.PartPlace, h.gate("GET", h.history))))
+	mux.Handle("POST /api/v1/places/{id}/revert", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.revert)))))
+	mux.Handle("POST /api/v1/places/{id}/reports", a.ProtectPeople(h.guard(see, access.PartPlace, h.gate("POST", h.report))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
 	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
@@ -146,14 +150,14 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/places/{id}/references/{key}", a.Protect(h.addReference))
 	mux.Handle("DELETE /api/v1/places/{id}/references/{key}", a.Protect(h.removeReference))
 
-	mux.Handle("POST /api/v1/places/{id}/points", a.Protect(h.guard(edit, access.PartPoints, h.gate("POST", h.addPoint))))
-	mux.Handle("PUT /api/v1/places/{id}/points/{pointId}", a.Protect(h.guard(edit, access.PartPoints, h.gate("PUT", h.updatePoint))))
-	mux.Handle("DELETE /api/v1/places/{id}/points/{pointId}", a.Protect(h.guard(edit, access.PartPoints, h.gate("DELETE", h.deletePoint))))
+	mux.Handle("POST /api/v1/places/{id}/points", a.ProtectPeople(h.guard(edit, access.PartPoints, h.gate("POST", h.limited(false, h.addPoint)))))
+	mux.Handle("PUT /api/v1/places/{id}/points/{pointId}", a.ProtectPeople(h.guard(edit, access.PartPoints, h.gate("PUT", h.limited(false, h.updatePoint)))))
+	mux.Handle("DELETE /api/v1/places/{id}/points/{pointId}", a.ProtectPeople(h.guard(edit, access.PartPoints, h.gate("DELETE", h.limited(false, h.deletePoint)))))
 
-	mux.Handle("GET /api/v1/places/{id}/files", a.Protect(h.guard(see, access.PartFiles, h.gate("GET", h.listFiles(placeOwner)))))
-	mux.Handle("POST /api/v1/places/{id}/files", a.Protect(h.guard(edit, access.PartFiles, h.gate("POST", h.addFile(placeOwner)))))
-	mux.Handle("GET /api/v1/places/{id}/files/{fileId}/file", a.Protect(h.guard(see, access.PartFiles, h.gate("GET", h.file(placeOwner)))))
-	mux.Handle("DELETE /api/v1/places/{id}/files/{fileId}", a.Protect(h.guard(edit, access.PartFiles, h.gate("DELETE", h.deleteFile(placeOwner)))))
+	mux.Handle("GET /api/v1/places/{id}/files", a.ProtectPeople(h.guard(see, access.PartFiles, h.gate("GET", h.listFiles(placeOwner)))))
+	mux.Handle("POST /api/v1/places/{id}/files", a.ProtectPeople(h.guard(edit, access.PartFiles, h.gate("POST", h.addFile(placeOwner)))))
+	mux.Handle("GET /api/v1/places/{id}/files/{fileId}/file", a.ProtectPeople(h.guard(see, access.PartFiles, h.gate("GET", h.file(placeOwner)))))
+	mux.Handle("DELETE /api/v1/places/{id}/files/{fileId}", a.ProtectPeople(h.guard(edit, access.PartFiles, h.gate("DELETE", h.deleteFile(placeOwner)))))
 
 	// Systems link caves of any place: each viewer sees the cavities they may see, and changes a system only
 	// if they may edit every one of its cavities (guardSystem).
@@ -196,7 +200,17 @@ func writeError(w http.ResponseWriter, err error, fallback string) {
 	}
 	for _, m := range []mapping{
 		{ErrNotFound, http.StatusNotFound, "not_found"},
-		{ErrConcurrentUpdate, http.StatusConflict, "concurrent_update"},
+		{ErrEditConflict, http.StatusConflict, "edit_conflict"},
+		{ErrNotEditable, http.StatusForbidden, "forbidden"},
+		{ErrTextTooLong, http.StatusBadRequest, "text_too_long"},
+		{ErrTooManyPoints, http.StatusBadRequest, "too_many_points"},
+		{ErrRevisionNotFound, http.StatusNotFound, "not_found"},
+		{ErrTooManyEdits, http.StatusTooManyRequests, "too_many_changes"},
+		{ErrTooManyCreations, http.StatusTooManyRequests, "too_many_changes"},
+		{ErrFileTypeNotAllowed, http.StatusBadRequest, "file_type_not_allowed"},
+		{ErrTooManyUploads, http.StatusTooManyRequests, "too_many_uploads"},
+		{ErrInvalidReport, http.StatusBadRequest, "invalid_report"},
+		{ErrTooManyReports, http.StatusTooManyRequests, "too_many_reports"},
 		{ErrPointNotFound, http.StatusNotFound, "not_found"},
 		{ErrFileNotFound, http.StatusNotFound, "not_found"},
 		{ErrEmptyFile, http.StatusBadRequest, "file_required"},
@@ -678,8 +692,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	in := body.input()
 	// A place that a client makes is private, granted to the groups of whoever makes it (who edit it) and to
-	// the admins and the board of their issuer (who manage it).
+	// the admins and the board of their issuer (who manage it). One that a person of the site makes starts as
+	// it does in the site: open, as far as the site opens it, and granted to nobody.
 	in.Grants = CreatorGrants(auth.ViewerFromContext(r.Context()))
+	if isRegistered(r.Context()) {
+		if err := CheckSize(in, nil); err != nil {
+			writeError(w, err, "could not create the place")
+			return
+		}
+		in.Visibility, in.Grants = &OpenVisibility, nil
+	}
 	in.SystemID = h.systemChoice(r.Context(), nil, in.SystemID)
 	p, err := h.service.CreatePlace(r.Context(), actorAccount(r.Context()), in)
 	if err != nil {
@@ -691,28 +713,27 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	h.writePlace(w, r, http.StatusCreated, p)
 }
 
-func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
+// updateBody is what editing a place takes: the place as it should be, and, if the person says them, the
+// revision they saw and a note on the change.
+type updateBody struct {
+	placeBody
+	// BaseRevision is the revision of the place that the person saw (Place.Revision): if the place has
+	// changed since, nothing is written and the answer is 409 `edit_conflict`. Without it the edit is made on
+	// the place as it is.
+	BaseRevision *int `json:"base_revision"`
+	// Summary is a note on the change, kept in the history.
+	Summary string `json:"summary"`
+	// Points, if it is there, are all the other points of the place, which replace its own in the same
+	// revision. Without it the points are left as they are (they have their own routes).
+	Points *[]pointBody `json:"points"`
+}
+
+// editedPlace answers a request that edited a place: with the place, and, if the edit changed nothing, with
+// the place as it was (an edit that is already done is not a failure).
+func (h *Handler) editedPlace(w http.ResponseWriter, r *http.Request, id int64, before Place, beforeErr error, p Place, err error) {
+	if errors.Is(err, ErrNothingChanged) {
+		p, err = h.service.GetPlace(r.Context(), id)
 	}
-	var body placeBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
-		return
-	}
-	before, beforeErr := h.service.GetPlace(r.Context(), id)
-	in := body.input()
-	in.OsmType, in.OsmID = nil, nil // The element a place is does not change with an edit.
-	// Only the parts of the place that the viewer may change are changed; the rest stays as it is, whatever
-	// the body says. The system is one they may edit.
-	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
-	if beforeErr == nil {
-		sentSystem := in.SystemID
-		in = restrictInput(inputOf(before), in, editableParts(before.ListItem, viewer, now))
-		in.SystemID = h.systemChoice(r.Context(), before.SystemID, sentSystem)
-	}
-	p, err := h.service.UpdatePlace(r.Context(), id, actorAccount(r.Context()), in)
 	if err != nil {
 		writeError(w, err, "could not edit the place")
 		return
@@ -724,6 +745,40 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.writePlace(w, r, http.StatusOK, p)
+}
+
+// update (PUT /places/{id}) is the one way of editing a place, for everybody: only the parts of the place
+// that the viewer may change are changed (the rest stays as it is, whatever the body says), and the change is a
+// revision of the history, with its note, made on the revision that the person says they saw.
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body updateBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	before, beforeErr := h.service.GetPlace(r.Context(), id)
+	in := body.placeBody.input()
+	in.OsmType, in.OsmID = nil, nil // The element a place is does not change with an edit.
+	if beforeErr == nil {
+		// The system is one of the parts they may edit.
+		in.SystemID = h.systemChoice(r.Context(), before.SystemID, in.SystemID)
+	}
+	e := Edit{Summary: body.Summary, Input: in, SetSystem: true, KeepPoints: body.Points == nil, Unconditional: body.BaseRevision == nil}
+	if body.BaseRevision != nil {
+		e.Base = *body.BaseRevision
+	}
+	if body.Points != nil {
+		e.Points = make([]PointInput, len(*body.Points))
+		for i, pt := range *body.Points {
+			e.Points[i] = pt.input()
+		}
+	}
+	p, err := h.service.Edit(r.Context(), id, actorAccount(r.Context()), auth.ViewerFromContext(r.Context()), e)
+	h.editedPlace(w, r, id, before, beforeErr, p, err)
 }
 
 // patchFields are the fields of a place that a partial edit may name: those of an edit, but not the
@@ -737,7 +792,8 @@ var patchFields = map[string]bool{
 
 // patch (PATCH /places/{id}) changes only the fields the body names and leaves the rest of the place as
 // it is: a field that is not there is not touched, and one that is there as null is cleared. The result
-// has to be a valid place, exactly as for a whole edit.
+// has to be a valid place, exactly as for a whole edit, and the change is a revision like any other. The body
+// may also say `base_revision` and `summary`, as a whole edit does.
 func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
@@ -749,6 +805,23 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
+	var base *int
+	var summary string
+	if v, has := named["base_revision"]; has {
+		base = new(int)
+		if json.Unmarshal(v, base) != nil {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "base_revision must be a number")
+			return
+		}
+		delete(named, "base_revision")
+	}
+	if v, has := named["summary"]; has {
+		if json.Unmarshal(v, &summary) != nil {
+			httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "summary must be a text")
+			return
+		}
+		delete(named, "summary")
+	}
 	if len(named) == 0 {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "no field to change")
 		return
@@ -759,40 +832,28 @@ func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	fields, _ := json.Marshal(named)
 	before, beforeErr := h.service.GetPlace(r.Context(), id)
-	viewer, now := auth.ViewerFromContext(r.Context()), time.Now()
-	p, err := h.service.PatchPlace(r.Context(), id, actorAccount(r.Context()), func(current Input) (Input, error) {
-		// Decoding into a body that already has the place's values changes only what the JSON names.
-		// (a copy: decoding writes through the pointers that it finds, which are those of `current` too)
-		body := placeBody(cloneInput(current))
-		if err := json.Unmarshal(raw, &body); err != nil {
-			return Input{}, errInvalidBody
-		}
-		sent := body.input()
-		if beforeErr != nil {
-			return sent, nil
-		}
-		// Only the parts of the place that the viewer may change are changed (and the system, if it is one they
-		// may edit).
-		merged := restrictInput(current, sent, editableParts(before.ListItem, viewer, now))
-		merged.SystemID = h.systemChoice(r.Context(), before.SystemID, sent.SystemID)
-		return merged, nil
-	})
+	p, err := h.service.Patch(r.Context(), id, actorAccount(r.Context()), auth.ViewerFromContext(r.Context()), base, summary,
+		func(current Input) (Input, error) {
+			// Decoding into a body that already has the place's values changes only what the JSON names.
+			// (a copy: decoding writes through the pointers that it finds, which are those of `current` too)
+			body := placeBody(cloneInput(current))
+			if err := json.Unmarshal(fields, &body); err != nil {
+				return Input{}, errInvalidBody
+			}
+			merged := body.input()
+			if beforeErr == nil {
+				// The system is one of the parts they may edit; the rest is restricted by the edit.
+				merged.SystemID = h.systemChoice(r.Context(), before.SystemID, merged.SystemID)
+			}
+			return merged, nil
+		})
 	if errors.Is(err, errInvalidBody) {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "a field has the wrong type")
 		return
 	}
-	if err != nil {
-		writeError(w, err, "could not edit the place")
-		return
-	}
-	if beforeErr == nil {
-		if diff := httpapi.DiffFields(before, p, placeAuditFields...); len(diff) > 0 {
-			httpapi.NotifyAsync(h.notifier, fmt.Sprintf("✏️ %s ha editado el lugar «%s»%s:\n%s",
-				h.actorLogin(r.Context()), before.Name, inWhere(before.Where), strings.Join(diff, "\n")))
-		}
-	}
-	h.writePlace(w, r, http.StatusOK, p)
+	h.editedPlace(w, r, id, before, beforeErr, p, err)
 }
 
 // cloneInput is a copy of the input that shares no pointer with it.
@@ -932,6 +993,24 @@ func pointLabel(p Point) string {
 	return string(p.Kind)
 }
 
+// pointFits says whether a point may be saved by whoever asks: the people who registered in the site have the
+// size of a place limited (the number of its points and the length of their texts), as in a whole edit. It answers
+// the error itself if it does not.
+func (h *Handler) pointFits(w http.ResponseWriter, r *http.Request, adding bool, in PointInput) bool {
+	if !isRegistered(r.Context()) {
+		return true
+	}
+	err := CheckSize(Input{}, []PointInput{in})
+	if p, ok := guardedPlace(r.Context()); err == nil && ok && adding && len(p.Points) >= MaxPoints {
+		err = ErrTooManyPoints
+	}
+	if err != nil {
+		writeError(w, err, "could not save the point")
+		return false
+	}
+	return true
+}
+
 func (h *Handler) addPoint(w http.ResponseWriter, r *http.Request) {
 	placeID, ok := pathID(w, r, "id")
 	if !ok {
@@ -940,6 +1019,9 @@ func (h *Handler) addPoint(w http.ResponseWriter, r *http.Request) {
 	var body pointBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	if !h.pointFits(w, r, true, body.input()) {
 		return
 	}
 	pt, err := h.service.AddPoint(r.Context(), placeID, actorAccount(r.Context()), body.input())
@@ -966,6 +1048,9 @@ func (h *Handler) updatePoint(w http.ResponseWriter, r *http.Request) {
 	var body pointBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
+		return
+	}
+	if !h.pointFits(w, r, false, body.input()) {
 		return
 	}
 	pt, err := h.service.UpdatePoint(r.Context(), placeID, id, actorAccount(r.Context()), body.input())

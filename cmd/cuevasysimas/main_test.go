@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -18,6 +20,7 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/accounts"
 	"github.com/cespedes/cuevasysimas/internal/assertion"
 	"github.com/cespedes/cuevasysimas/internal/config"
+	"github.com/cespedes/cuevasysimas/internal/publicsite"
 	"github.com/cespedes/cuevasysimas/internal/testutil"
 )
 
@@ -362,5 +365,98 @@ func TestAnotherOrganizationIsAnotherClient(t *testing.T) {
 	}
 	if rec := c.do("DELETE", api, path, north("marta", "board"), nil); rec.Code != http.StatusNoContent {
 		t.Errorf("their board deleting it: %d, want 204", rec.Code)
+	}
+}
+
+// A person who registered in the site uses the API from their browser, with the cookie of their session: the
+// composition knows them by it, as a registered person (they are in no group), from the site's own origin and
+// from nowhere else.
+func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
+	tx := testutil.NewTx(t)
+	ctx := context.Background()
+	cfg := config.Config{
+		PlaceFilesRoot: t.TempDir(), NominatimURL: "off", PublicSiteURL: "https://cuevasysimas.es",
+		RegistrationBotToken: "123:abc", RegistrationBotUsername: "cuevasysimas_bot", RegistrationOpen: true, PhoneDefaultCountry: "34",
+	}
+	a, err := buildApp(cfg, tx, healthy{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var account int64
+	var subject string
+	if err := tx.QueryRow(ctx, `INSERT INTO catalogue.accounts (kind, display_name) VALUES ('person', 'Ana') RETURNING id`).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO catalogue.people (account_id, email, phone, telegram_user_id)
+		VALUES ($1, 'ana@example.com', '600000001', 11) RETURNING subject::text`, account).Scan(&subject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO catalogue.account_identities (issuer, subject, account_id) VALUES ($1, $2, $3)`, access.SiteIssuer, subject, account); err != nil {
+		t.Fatal(err)
+	}
+	const session = "a-session-of-the-site"
+	sum := sha256.Sum256([]byte(session))
+	if _, err := tx.Exec(ctx, `INSERT INTO catalogue.sessions (token_hash, account_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, sum[:], account); err != nil {
+		t.Fatal(err)
+	}
+
+	do := func(method, path, cookie, origin string, body any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			_ = json.NewEncoder(&buf).Encode(body)
+		}
+		req := httptest.NewRequest(method, "https://cuevasysimas.es"+path, &buf)
+		req.RemoteAddr = "192.0.2.1:1"
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: publicsite.SessionCookie, Value: cookie})
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := do(http.MethodGet, "/api/v1/me", session, "", nil)
+	var me struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != http.StatusOK || me.Kind != "registered" || me.Name != "Ana" {
+		t.Fatalf("who the session is: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Vary"), "Cookie") {
+		t.Errorf("the answer depends on the cookie: Vary %q", rec.Header().Get("Vary"))
+	}
+	if rec := do(http.MethodGet, "/api/v1/me", "another-session", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a session that does not exist: %d", rec.Code)
+	}
+
+	var typeID, subtypeID, areaID int64
+	for sql, to := range map[string]*int64{
+		`SELECT id FROM catalogue.place_types WHERE name = 'Cavidad'`:      &typeID,
+		`SELECT id FROM catalogue.place_subtypes WHERE name = 'Cueva'`:     &subtypeID,
+		`SELECT id FROM catalogue.areas WHERE name = 'Valdemanco' LIMIT 1`: &areaID,
+	} {
+		if err := tx.QueryRow(ctx, sql).Scan(to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	place := map[string]any{"type_id": typeID, "subtype_id": subtypeID, "area_id": areaID, "name": "Cueva de Ana", "lat": 40.5, "lon": -3.7}
+	if rec := do(http.MethodPost, "/api/v1/places", session, "", place); rec.Code != http.StatusForbidden {
+		t.Errorf("a change with no origin: %d", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/api/v1/places", session, "https://evil.example", place); rec.Code != http.StatusForbidden {
+		t.Errorf("a change from another site: %d", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/api/v1/places", session, "https://cuevasysimas.es", place); rec.Code != http.StatusCreated {
+		t.Errorf("a change from the site: %d %s", rec.Code, rec.Body.String())
+	}
+	// The clients' parts are not for them.
+	if rec := do(http.MethodGet, "/api/v1/systems", session, "", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("the systems are for the clients: %d", rec.Code)
 	}
 }

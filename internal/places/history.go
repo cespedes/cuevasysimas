@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/cespedes/cuevasysimas/internal/access"
 )
 
 // Change is one thing that a revision changed in a place, with what it was and what it is, as text for a
@@ -14,10 +17,11 @@ import (
 type Change struct {
 	// Field is the part that changed: name, alt_names, type, subtype, state, zone, coordinates, altitude,
 	// depth, length, geology, access, description, sheet, points, visibility, grants, system or osm.
-	Field    string
-	Old, New string
+	Field string `json:"field"`
+	Old   string `json:"old"`
+	New   string `json:"new"`
 	// Long is set for the texts, which the page shows apart.
-	Long bool
+	Long bool `json:"long,omitempty"`
 }
 
 // HistoryEntry is a revision with what it changed with respect to the one before it.
@@ -230,4 +234,64 @@ func (s *Service) names(ctx context.Context, areaIDs []int64) (Names, error) {
 		n.Areas[id] = name
 	}
 	return n, rows.Err()
+}
+
+// changeParts is the part of a place that each kind of change is about. A change of how open a place is and of
+// who it is granted to is about none of them: it is for whoever manages the place.
+var changeParts = map[string]access.Part{
+	"name": access.PartPlace, "alt_names": access.PartPlace, "type": access.PartPlace, "subtype": access.PartPlace,
+	"state": access.PartPlace, "zone": access.PartPlace, "system": access.PartPlace,
+	"coordinates": access.PartCoordinates, "altitude": access.PartCoordinates, "osm": access.PartCoordinates,
+	"depth": access.PartMeasures, "length": access.PartMeasures, "geology": access.PartMeasures,
+	"points": access.PartPoints, "access": access.PartAccess,
+	"description": access.PartSheet, "sheet": access.PartSheet,
+}
+
+// previewLength is how much of a long text a history says.
+const previewLength = 160
+
+// HistoryItem is a revision as a viewer may read it.
+type HistoryItem struct {
+	Number    int       `json:"number"`
+	Kind      string    `json:"kind"`
+	Summary   string    `json:"summary,omitempty"`
+	Reverts   int       `json:"reverts,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	// Author is how the viewer is told who made it (Author.Label), and nothing if the place does not show them
+	// its authors.
+	Author  string   `json:"author"`
+	Changes []Change `json:"changes"`
+}
+
+// HistoryFor is the history of a place as the viewer may read it: what a revision changed in a part of the place
+// that they may not see is left out (the values would say what the place does not), how open the place is and
+// who it is granted to are for whoever manages it, and a long text is only its start.
+func (p ListItem) HistoryFor(entries []HistoryEntry, viewer access.Viewer, now time.Time) []HistoryItem {
+	withheld, _ := p.withheld(viewer, now)
+	manages := p.CanManage(viewer, now)
+	items := make([]HistoryItem, 0, len(entries))
+	for _, e := range entries {
+		item := HistoryItem{
+			Number: e.Number, Kind: e.Kind, Summary: e.Summary, Reverts: e.Reverts, CreatedAt: e.CreatedAt,
+			Changes: []Change{},
+		}
+		if !hides(withheld, access.PartAuthors) {
+			item.Author = e.Author.Label(viewer, now)
+		}
+		for _, c := range e.Changes {
+			if c.Field == "visibility" || c.Field == "grants" {
+				if !manages {
+					continue
+				}
+			} else if part, known := changeParts[c.Field]; !known || hides(withheld, part) {
+				continue
+			}
+			if c.Long {
+				c.Old, c.New = Preview(c.Old, previewLength), Preview(c.New, previewLength)
+			}
+			item.Changes = append(item.Changes, c)
+		}
+		items = append(items, item)
+	}
+	return items
 }

@@ -30,6 +30,20 @@ Contents:
   `group:<issuer>/<group>` and `role:<issuer>/<role>` (two organizations that call a group the same
   do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
   of visibility (`PlaceVisibility`).
+- **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
+  and of the reference data (`GET` only) with the cookie of their session instead of an assertion.
+  A request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
+  say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
+  forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
+  over the cookie. They are *registered* (in no group): they see and edit what a place leaves open
+  to the registered, and the rest of the API (systems, zones, the mirror of OpenStreetMap,
+  references, settings, deleting) is `403 forbidden` to them. Their changes are limited (`/me` says
+  the numbers):
+  `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`;
+  texts and points are limited (`400 text_too_long`, `too_many_points`) and they attach only images
+  and PDFs (`400 file_type_not_allowed`). The members of a client are not limited, and the places
+  they make start private as always; those that a person of the site makes start open to the
+  registered, to see and to edit, and granted to nobody.
 - **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
   admins manage the reference data, and their admins and board members (the roles `admin` and
   `board`) *moderate*: they see, change and manage every place. The same roles of an issuer that is
@@ -175,20 +189,56 @@ metres above sea level.
 - **PUT** `/places/{id}` — *Any person in a group*. Replaces every field of the place (what is left
   out is cleared), its type included, which may be any: the fields have to fit the kind of the new
   one. Its other points are not touched.
-  - body: the same as creating
-  - returns: 200 `Place`
-  - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
+  - body: the same as creating, and `base_revision` (the `revision` of the place that the person
+    saw: if the place is at another one the edit is refused and nothing is written; left out, the
+    edit is made on the place as it is), `summary` (a note for the history, 300 characters at most)
+    and `points` (the other points, all of them, as in `POST /places/{id}/points`: left out, they
+    are left as they are, and an empty list takes them away; they are one revision with the rest)
+  - returns: 200 `Place` (the same, with no new revision, if the edit changes nothing)
+  - errors: as creating, plus 400 `invalid_id`, `invalid_point_kind`; 403 `forbidden`; 404
+    `not_found`; 409 `edit_conflict`
 - **PATCH** `/places/{id}` — *Any person in a group*. Changes only the fields the body names and
   leaves the rest as it is: a field that is left out is not touched, and one given as `null` is
   cleared (if it may be empty). The place that results has to be valid, with the same checks as a
   whole edit (so taking the subtype off a cavity is refused, and so is a new type whose kind does
   not fit the fields that stay). It is made on the place as it is when it is saved: if somebody
-  saves the place between the read and the write, it starts again on the new one, up to three times.
+  saves the place between the read and the write, it starts again on the new one, up to three
+  times, unless the body says the `base_revision` it was made on (then it is `409 edit_conflict`).
   No `osm_type` or `osm_id` (the element is changed with its own routes).
-  - body: any of the fields of creating, at least one
+  - body: any of the fields of creating, at least one, and `base_revision` and `summary` as in
+    `PUT`
   - returns: 200 `Place`
   - errors: as creating, plus 400 `invalid_id`, `invalid_body` (malformed, no field, an unknown
-    field or one of the wrong type); 404 `not_found`; 409 `concurrent_update`
+    field or one of the wrong type); 403 `forbidden`; 404 `not_found`; 409 `edit_conflict`
+- **GET** `/places/{id}/history` — *Any person in a group, or of the site*. What each revision of
+  the place changed, newest first, as much as the person may see of the place: what was changed in a
+  part they may not see is left out, how open the place was made and who it was granted to are told
+  only to whoever manages it, and the author of a revision is left out where the authors are
+  withheld. Long texts are cut.
+  - query: `limit` (1 to 200, 50 by default)
+  - returns: 200 `{"latest": n, "revisions": [{"number", "kind" (`create`, `edit` or `revert`),
+    "summary", "reverts" (the revision it restored), "created_at", "author", "changes": [{"field",
+    "old", "new", "long"}]}]}`
+  - errors: 400 `invalid_id`, `invalid_limit`; 404 `not_found`
+- **POST** `/places/{id}/revert` — *Whoever may edit the place*. Makes the place as it was in a
+  revision, as a new revision that says what it restored.
+  - body: `revision*` (the one to restore), `base_revision*` (the one that the person saw as the
+    latest), `summary`
+  - returns: 200 `Place` (the same if it already is as that revision)
+  - errors: 400 `invalid_id`, `invalid_body`; 403 `forbidden`; 404 `not_found` (also a revision
+    that is not there); 409 `edit_conflict`; 429 `too_many_changes`
+- **POST** `/places/{id}/reports` — *Any person in a group, or of the site*. Tells the people who
+  look after the catalogue that something is wrong in a place that the person may see (announced).
+  - body: `reason*` (a few words to 1000 characters)
+  - returns: 204
+  - errors: 400 `invalid_id`, `invalid_body`, `invalid_report`; 404 `not_found`; 429
+    `too_many_reports`
+- **GET** `/me` — *Any person in a group, or of the site*. Who is asking and what they may do, so
+  that an application shows only what works: `name`, `issuer`, `kind` (`member` or `registered`),
+  `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `moderate`) and,
+  for a person of the site, `limits` (`changes_per_hour`, `places_per_day`, `reports_per_day`,
+  `files_per_day`, `points_per_place`).
+  - returns: 200 `Me`
 - **DELETE** `/places/{id}` — *Whoever manages the place*. Deletes a place with its points, its
   history and its files, unless a client uses it (see "Clients: references and names").
   - returns: 204
@@ -264,8 +314,9 @@ metres above sea level.
   añadido: <name>» and no change of state.
   - body: multipart form, `file*` (10 MiB at most) and `title` (a caption, 200 characters at most)
   - returns: 201 `PlaceFile`
-  - errors: 400 `invalid_id`, `invalid_body`, `file_required`, `file_title_too_long`; 404
-    `not_found`; 413 `file_too_large`
+  - errors: 400 `invalid_id`, `invalid_body`, `file_required`, `file_title_too_long`,
+    `file_type_not_allowed` (a person of the site: only images and PDFs); 404 `not_found`; 413
+    `file_too_large`; 429 `too_many_uploads` (a person of the site)
 - **GET** `/places/{id}/files/{fileId}/file` — *Any person in a group*. The bytes. A PDF or an image
   (decided from its bytes) is shown by the browser, anything else is downloaded and sandboxed;
   `?download=1` forces a download.
@@ -631,6 +682,18 @@ Gives a principal a level of access to a place:
 | `principal` | text: `person:<issuer>:<subject>`, `org:<issuer>` (everybody that issuer vouches for), `group:<issuer>/<group>` or `role:<issuer>/<role>`; at most 300 characters |
 | `level` | `see` (every part of the place), `edit` (also changes it) or `manage` (also changes how open it is, who it is granted to, and deletes it); each includes the one before |
 
+### `Me`
+
+| Field | Type |
+|---|---|
+| `name` | text |
+| `issuer` | text: the client that vouches for the person, or `cuevasysimas` for a person of the site |
+| `kind` | `member` (in a group) or `registered` (a person of the site) |
+| `groups`, `roles` | `[text]`, as the assertion says them |
+| `moderator` | boolean |
+| `can` | `{create_places, manage_reference_data, moderate}`, booleans |
+| `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place}`; only for a person of the site |
+
 ### `Place`
 
 Everything of a `PlaceListItem`, and:
@@ -650,6 +713,7 @@ Everything of a `PlaceListItem`, and:
 | `updated_at` | datetime |
 | `points` | `[PlacePoint]` |
 | `file_count` | number |
+| `revision` | number: the latest revision of the place, which an edit names as its `base_revision` |
 | `grants` | `[Grant]`, who the place is granted to; only for whoever manages it (left out for anybody else) |
 
 `area_id` is the most specific zone it is in; `area_ids` are that zone and the ones it is in, the

@@ -64,12 +64,9 @@ const (
 )
 
 var (
-	ErrNotFound = errors.New("place not found")
-	// ErrConcurrentUpdate is a partial edit that kept finding the place changed by somebody else
-	// between reading it and writing it.
-	ErrConcurrentUpdate = errors.New("the place was changed by somebody else meanwhile, try again")
-	ErrPointNotFound    = errors.New("point not found")
-	ErrTypeNotFound     = errors.New("type of place not found")
+	ErrNotFound      = errors.New("place not found")
+	ErrPointNotFound = errors.New("point not found")
+	ErrTypeNotFound  = errors.New("type of place not found")
 	// ErrUnknownOsmElement is a place given an OpenStreetMap element that is not in the mirror, or only
 	// the type or only the id of one.
 	ErrUnknownOsmElement = errors.New("there is no such OpenStreetMap element in the mirror: osm_type (node, way or relation) and osm_id go together")
@@ -226,6 +223,9 @@ type Place struct {
 	Points    []Point   `json:"points"`
 	// FileCount is how many files are attached to it (GET /places/{id}/files lists them).
 	FileCount int `json:"file_count"`
+	// Revision is the number of the last revision of the place (every change makes one): the one that an edit
+	// says it was made on (`base_revision`), so that two people editing at once do not overwrite each other.
+	Revision int `json:"revision"`
 	// Grants are who the place is granted to; only whoever may manage the place is given them.
 	Grants []Grant `json:"grants,omitempty"`
 }

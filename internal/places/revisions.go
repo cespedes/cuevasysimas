@@ -200,11 +200,11 @@ func (r *Repository) RecentChanges(ctx context.Context, account int64, since tim
 
 // ApplyEdit changes a place and its points in one transaction against the revision the person saw: if the
 // place has changed since (its last revision is not `base`) nothing is written and the answer is
-// ErrEditConflict. The points are replaced only if they are not the same, and an edit that changes nothing
+// ErrEditConflict, unless the edit is unconditional (the person did not say which revision they saw). The points are replaced only if they are not the same, and an edit that changes nothing
 // is ErrNothingChanged. The revision that the database records takes the note, the kind and what it restored
 // from settings of this transaction.
 func (r *Repository) ApplyEdit(ctx context.Context, id int64, by int64, t Type, in Input, points []PointInput,
-	base int, kind, summary string, reverts int) (Place, error) {
+	base int, unconditional bool, kind, summary string, reverts int) (Place, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return Place{}, err
@@ -217,7 +217,7 @@ func (r *Repository) ApplyEdit(ctx context.Context, id int64, by int64, t Type, 
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(number), 0) FROM catalogue.place_revisions WHERE place_id = $1`, id).Scan(&latest); err != nil {
 		return Place{}, err
 	}
-	if latest != base {
+	if !unconditional && latest != base {
 		return Place{}, ErrEditConflict
 	}
 	var before []byte
@@ -251,10 +251,10 @@ func (r *Repository) ApplyEdit(ctx context.Context, id int64, by int64, t Type, 
 		UPDATE catalogue.places SET type_id = $2, kind = $3, has_state = $4, name = $5, alt_names = $6,
 			state = NULLIF($7, ''), subtype_id = $8, area_id = $9, lat = $10, lon = $11,
 			altitude_m = $12, access = $13, description = $14, depth_m = $15, horizontal_length_m = $16,
-			geology_id = $17, technical_sheet = $18, updated_by = $19, updated_at = clock_timestamp()
+			geology_id = $17, technical_sheet = $18, system_id = $20, updated_by = $19, updated_at = clock_timestamp()
 		WHERE id = $1`, id, in.TypeID, t.Kind, t.HasState, in.Name, in.AltNames, in.State, in.SubtypeID,
 		in.AreaID, *in.Lat, *in.Lon, in.AltitudeM, in.Access, in.Description, in.DepthM,
-		in.HorizontalLengthM, in.GeologyID, in.TechnicalSheet, by); err != nil {
+		in.HorizontalLengthM, in.GeologyID, in.TechnicalSheet, by, in.SystemID); err != nil {
 		if isForeignKeyViolation(err) {
 			return Place{}, ErrUnknownType
 		}
@@ -321,6 +321,15 @@ type Edit struct {
 	Summary string
 	Input   Input
 	Points  []PointInput
+	// Unconditional is an edit of somebody who did not say which revision they saw (a client of the API that
+	// sends no base): it is made on the place as it is, and Base is not looked at.
+	Unconditional bool
+	// KeepPoints leaves the other points of the place as they are, whatever Points says: for an edit that
+	// is not about them.
+	KeepPoints bool
+	// SetSystem takes the system from Input.SystemID, if the viewer may edit the place. The pages of the site
+	// never change it: it is for the clients, whose places belong to systems.
+	SetSystem bool
 }
 
 // editableParts are the parts of the place that the viewer may change.
@@ -372,6 +381,23 @@ func overlay(current Place, sent Input, sentPoints []PointInput, parts map[acces
 
 func tooLong(s *string) bool { return s != nil && utf8.RuneCountInString(*s) > MaxTextLength }
 
+// CheckSize says ErrTextTooLong or ErrTooManyPoints for a place, with its other points, that is bigger than a
+// person who registered in the site may make it (the members of a club are not limited, and do not ask).
+func CheckSize(in Input, points []PointInput) error {
+	if utf8.RuneCountInString(strings.TrimSpace(in.Name)) > MaxNameLength || tooLong(in.Access) || tooLong(in.Description) || tooLong(in.TechnicalSheet) {
+		return ErrTextTooLong
+	}
+	if len(points) > MaxPoints {
+		return ErrTooManyPoints
+	}
+	for _, p := range points {
+		if utf8.RuneCountInString(derefText(p.Note)) > MaxTextLength || utf8.RuneCountInString(derefText(p.Name)) > MaxNameLength {
+			return ErrTextTooLong
+		}
+	}
+	return nil
+}
+
 // Edit changes a place as a person sends it, if they may: what they may not change is left as it is. It
 // answers ErrEditConflict if the place was changed since they opened it, and ErrNothingChanged if what they sent
 // is what the place already says.
@@ -384,7 +410,8 @@ func (s *Service) apply(ctx context.Context, id, by int64, viewer access.Viewer,
 	if err != nil {
 		return Place{}, err
 	}
-	parts := editableParts(current.ListItem, viewer, time.Now())
+	now := time.Now()
+	parts := editableParts(current.ListItem, viewer, now)
 	if !parts[access.PartPlace] {
 		return Place{}, ErrNotEditable
 	}
@@ -392,11 +419,20 @@ func (s *Service) apply(ctx context.Context, id, by int64, viewer access.Viewer,
 	if utf8.RuneCountInString(summary) > MaxSummaryLength {
 		return Place{}, ErrTextTooLong
 	}
+	if e.KeepPoints {
+		parts[access.PartPoints] = false
+	}
 	in, points := overlay(current, e.Input, e.Points, parts)
-	if utf8.RuneCountInString(strings.TrimSpace(in.Name)) > MaxNameLength || tooLong(in.Access) || tooLong(in.Description) || tooLong(in.TechnicalSheet) {
+	if e.SetSystem {
+		in.SystemID = e.Input.SystemID
+	}
+	// The size of a place is limited for the people who registered in the site, who may edit any place that is
+	// open to them; the members of a club, who are vouched for by it, are not.
+	limited := viewer.KindAt(now) == access.KindRegistered
+	if limited && (utf8.RuneCountInString(strings.TrimSpace(in.Name)) > MaxNameLength || tooLong(in.Access) || tooLong(in.Description) || tooLong(in.TechnicalSheet)) {
 		return Place{}, ErrTextTooLong
 	}
-	if len(points) > MaxPoints {
+	if limited && len(points) > MaxPoints {
 		return Place{}, ErrTooManyPoints
 	}
 	if in, err = clean(in); err != nil {
@@ -407,7 +443,7 @@ func (s *Service) apply(ctx context.Context, id, by int64, viewer access.Viewer,
 		if cleaned[i], err = cleanPoint(p); err != nil {
 			return Place{}, err
 		}
-		if utf8.RuneCountInString(derefText(cleaned[i].Note)) > MaxTextLength || utf8.RuneCountInString(derefText(cleaned[i].Name)) > MaxNameLength {
+		if limited && (utf8.RuneCountInString(derefText(cleaned[i].Note)) > MaxTextLength || utf8.RuneCountInString(derefText(cleaned[i].Name)) > MaxNameLength) {
 			return Place{}, ErrTextTooLong
 		}
 	}
@@ -415,7 +451,7 @@ func (s *Service) apply(ctx context.Context, id, by int64, viewer access.Viewer,
 	if err != nil {
 		return Place{}, err
 	}
-	return s.repo.ApplyEdit(ctx, id, by, t, in, cleaned, e.Base, kind, summary, reverts)
+	return s.repo.ApplyEdit(ctx, id, by, t, in, cleaned, e.Base, e.Unconditional, kind, summary, reverts)
 }
 
 func derefText(s *string) string {

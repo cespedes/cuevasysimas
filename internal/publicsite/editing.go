@@ -807,27 +807,17 @@ func (h *Handler) historyPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := h.canEdit(p, r)
-	viewer, now := viewerOf(r), h.now()
-	manages := p.CanManage(viewer, now)
+	// What a person is told of the history is what the catalogue lets them read, as for the API.
 	var rows []revisionView
-	for i, e := range entries {
+	for i, item := range p.ListItem.HistoryFor(entries, viewerOf(r), h.now()) {
 		row := revisionView{
-			Number: e.Number, Author: e.Author.Label(viewer, now), When: e.CreatedAt.Local().Format("02/01/2006 15:04"),
-			Kind: e.Kind, Summary: e.Summary, Reverts: e.Reverts, CanRestore: canEdit && i > 0,
+			Number: item.Number, Author: item.Author, When: item.CreatedAt.Local().Format("02/01/2006 15:04"),
+			Kind: item.Kind, Summary: item.Summary, Reverts: item.Reverts, CanRestore: canEdit && i > 0,
 		}
-		for _, c := range e.Changes {
-			label := fieldLabels[c.Field]
-			if label == "" {
-				continue
+		for _, c := range item.Changes {
+			if label := fieldLabels[c.Field]; label != "" {
+				row.Changes = append(row.Changes, changeView{Label: label, Old: c.Old, New: c.New, Long: c.Long})
 			}
-			if (c.Field == "visibility" || c.Field == "grants") && !manages {
-				continue // How open a place is, and who it is granted to, are for whoever manages it to see.
-			}
-			cv := changeView{Label: label, Old: c.Old, New: c.New, Long: c.Long}
-			if c.Long {
-				cv.Old, cv.New = places.Preview(c.Old, 160), places.Preview(c.New, 160)
-			}
-			row.Changes = append(row.Changes, cv)
 		}
 		rows = append(rows, row)
 	}

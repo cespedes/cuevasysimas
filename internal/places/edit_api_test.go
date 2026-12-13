@@ -1,0 +1,451 @@
+package places_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/cespedes/cuevasysimas/internal/places"
+	"github.com/cespedes/cuevasysimas/internal/testutil"
+)
+
+// putPlace edits a place as the member, with what the body adds to the place as it is.
+func (e *env) putPlace(p places.Place, extra map[string]any) *httptest.ResponseRecorder {
+	return e.json("PUT", placePath(p, ""), e.member.token, body(e.cavidad, p.Name, extra))
+}
+
+// asSite is a request that a browser of the site makes with the session cookie: as the site makes it, from its
+// own origin, unless the test says another.
+func (e *env) asSite(method, path, session string, payload any, headers ...string) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if payload != nil {
+		if err := json.NewEncoder(&buf).Encode(payload); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	if session != "" {
+		req.AddCookie(&http.Cookie{Name: testutil.SiteCookie, Value: session})
+	}
+	if method != http.MethodGet {
+		req.Header.Set("Origin", testutil.SiteOrigin)
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i+1] == "" {
+			req.Header.Del(headers[i])
+		} else {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+	}
+	rec := httptest.NewRecorder()
+	e.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// uploadAsSite attaches a file to a place as a person of the site, from its own origin.
+func (e *env) uploadAsSite(p places.Place, session, name string, content []byte) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile("file", name)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	_, _ = part.Write(content)
+	_ = mw.Close()
+	req := httptest.NewRequest("POST", placePath(p, "/files"), &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(&http.Cookie{Name: testutil.SiteCookie, Value: session})
+	req.Header.Set("Origin", testutil.SiteOrigin)
+	rec := httptest.NewRecorder()
+	e.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// openForTheRegistered makes a place of the club as open as a place made in the site is: any registered person
+// sees it and may edit it.
+func (e *env) openForTheRegistered(p places.Place) {
+	e.t.Helper()
+	status(e.t, e.json("PUT", placePath(p, "/settings/visibility"), e.board.token,
+		map[string]any{"place": "public", "location": "registered", "content": "public", "edit": "registered"}), http.StatusOK)
+}
+
+type historyAnswer struct {
+	Latest    int `json:"latest"`
+	Revisions []struct {
+		Number  int    `json:"number"`
+		Kind    string `json:"kind"`
+		Summary string `json:"summary"`
+		Reverts int    `json:"reverts"`
+		Author  string `json:"author"`
+		Changes []struct {
+			Field string `json:"field"`
+			Old   string `json:"old"`
+			New   string `json:"new"`
+			Long  bool   `json:"long"`
+		} `json:"changes"`
+	} `json:"revisions"`
+}
+
+// An edit is made on the revision that the person saw: the place says which it is, an edit that says another is
+// refused (409 edit_conflict) and writes nothing, and one that says none is made on the place as it is, as
+// clients that never knew of revisions make them.
+func TestAnEditSaysTheRevisionItWasMadeOn(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	if p.Revision != 1 {
+		t.Fatalf("a new place is at its first revision: %d", p.Revision)
+	}
+	if got := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil)); got.Revision != 1 {
+		t.Errorf("the place says its revision: %d", got.Revision)
+	}
+
+	// On the revision it is at: done, and the place moves to the next.
+	rec := e.putPlace(p, map[string]any{"base_revision": 1, "altitude_m": 1200, "summary": "Pongo la altitud"})
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.Revision != 2 || got.AltitudeM == nil || *got.AltitudeM != 1200 {
+		t.Fatalf("the edit: %+v", got)
+	}
+	// On the one it was, it is a conflict, and nothing is written.
+	errorCode(t, e.putPlace(p, map[string]any{"base_revision": 1, "altitude_m": 1300}), http.StatusConflict, "edit_conflict")
+	if got := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil)); *got.AltitudeM != 1200 || got.Revision != 2 {
+		t.Errorf("a refused edit changes nothing: %+v", got)
+	}
+	// With none, it is made on the place as it is.
+	rec = e.putPlace(p, map[string]any{"altitude_m": 1300})
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.Revision != 3 || *got.AltitudeM != 1300 {
+		t.Errorf("an edit with no base: %+v", got)
+	}
+	// An edit that changes nothing is not a failure, and makes no revision.
+	rec = e.putPlace(p, map[string]any{"altitude_m": 1300})
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.Revision != 3 {
+		t.Errorf("an edit that changes nothing makes no revision: %d", got.Revision)
+	}
+	// The note is in the history.
+	h := decode[historyAnswer](t, e.json("GET", placePath(p, "/history"), e.member.token, nil))
+	if h.Latest != 3 || len(h.Revisions) != 3 || h.Revisions[2].Kind != "create" || h.Revisions[1].Summary != "Pongo la altitud" {
+		t.Errorf("history: %+v", h)
+	}
+	if c := h.Revisions[1].Changes; len(c) != 1 || c[0].Field != "altitude" {
+		t.Errorf("what the revision changed: %+v", c)
+	}
+}
+
+// A partial edit is an edit like any other: it makes a revision with its note, and may say the revision it was
+// made on.
+func TestAPartialEditIsAnEditToo(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	status(t, e.json("PATCH", placePath(p, ""), e.member.token, map[string]any{"name": "Cueva del Agua Fría", "summary": "Era otro nombre"}), http.StatusOK)
+	errorCode(t, e.json("PATCH", placePath(p, ""), e.member.token, map[string]any{"altitude_m": 900, "base_revision": 1}), http.StatusConflict, "edit_conflict")
+	errorCode(t, e.json("PATCH", placePath(p, ""), e.member.token, map[string]any{"summary": "nothing else"}), http.StatusBadRequest, "invalid_body")
+	errorCode(t, e.json("PATCH", placePath(p, ""), e.member.token, map[string]any{"base_revision": "x", "name": "n"}), http.StatusBadRequest, "invalid_body")
+	status(t, e.json("PATCH", placePath(p, ""), e.member.token, map[string]any{"altitude_m": 900, "base_revision": 2}), http.StatusOK)
+	h := decode[historyAnswer](t, e.json("GET", placePath(p, "/history"), e.member.token, nil))
+	if h.Latest != 3 || h.Revisions[1].Summary != "Era otro nombre" || h.Revisions[1].Kind != "edit" {
+		t.Errorf("history: %+v", h)
+	}
+}
+
+// The other points of a place are edited with it, in the same revision, if the edit says them; if it does not,
+// they are left as they are.
+func TestAnEditMayReplaceThePoints(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	status(t, e.json("POST", placePath(p, "/points"), e.member.token, map[string]any{"kind": "parking", "lat": 40.6, "lon": -3.6}), http.StatusCreated)
+	// Not said: left as they are.
+	rec := e.putPlace(p, map[string]any{"altitude_m": 1000})
+	if got := decode[places.Place](t, rec); len(got.Points) != 1 {
+		t.Fatalf("the points are left alone: %+v", got.Points)
+	}
+	// Said: they are those, and it is one revision.
+	before := decode[places.Place](t, e.json("GET", placePath(p, ""), e.member.token, nil)).Revision
+	rec = e.putPlace(p, map[string]any{"points": []map[string]any{
+		{"kind": "access", "name": "La verja", "lat": 40.7, "lon": -3.5},
+		{"kind": "waypoint", "lat": 40.71, "lon": -3.51},
+	}})
+	status(t, rec, http.StatusOK)
+	got := decode[places.Place](t, rec)
+	if len(got.Points) != 2 || got.Points[0].Kind != "access" || got.Revision != before+1 {
+		t.Errorf("the points of the edit: %d points, revision %d (was %d)", len(got.Points), got.Revision, before)
+	}
+	// An empty list takes them all away.
+	got = decode[places.Place](t, e.putPlace(p, map[string]any{"points": []map[string]any{}}))
+	if len(got.Points) != 0 {
+		t.Errorf("an empty list: %+v", got.Points)
+	}
+	errorCode(t, e.putPlace(p, map[string]any{"points": []map[string]any{{"kind": "nothing", "lat": 1, "lon": 1}}}), http.StatusBadRequest, "invalid_point_kind")
+}
+
+// The size of a place is limited for the people who registered in the site and not for the members of a club,
+// who have long texts of their own that a limit would not let them edit.
+func TestTheSizeOfAPlaceIsLimitedForTheRegisteredOnly(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	long := strings.Repeat("x", places.MaxTextLength+1)
+	status(t, e.putPlace(p, map[string]any{"description": long}), http.StatusOK)
+
+	e.openForTheRegistered(p)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	errorCode(t, e.asSite("PUT", placePath(p, ""), ana, body(e.cavidad, p.Name, map[string]any{"description": long})), http.StatusBadRequest, "text_too_long")
+	errorCode(t, e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Otra", map[string]any{"description": long})), http.StatusBadRequest, "text_too_long")
+	errorCode(t, e.asSite("PUT", placePath(p, ""), ana, body(e.cavidad, p.Name, map[string]any{"summary": strings.Repeat("s", places.MaxSummaryLength+1)})), http.StatusBadRequest, "text_too_long")
+	points := make([]map[string]any, places.MaxPoints+1)
+	for i := range points {
+		points[i] = map[string]any{"kind": "other", "lat": 40.5, "lon": -3.5}
+	}
+	errorCode(t, e.asSite("PUT", placePath(p, ""), ana, body(e.cavidad, p.Name, map[string]any{"points": points})), http.StatusBadRequest, "too_many_points")
+	status(t, e.putPlace(p, map[string]any{"points": points}), http.StatusOK) // a member has no such limit
+}
+
+// The history gives what each revision changed, and to each person only what they may see of the place: where the
+// location is closed to them what changed in it is not said, and how open the place is is for who manages it.
+func TestTheHistoryIsWhatThePersonMaySee(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	e.openForTheRegistered(p)
+	status(t, e.putPlace(p, map[string]any{"lat": 40.9, "lon": -3.9, "description": "Una cueva"}), http.StatusOK)
+	// Closing the location to the registered: they see the place and what is said of it, not where it is.
+	status(t, e.json("PUT", placePath(p, "/settings/visibility"), e.board.token,
+		map[string]any{"place": "public", "location": "private", "content": "public", "edit": "private"}), http.StatusOK)
+
+	fields := func(rec *httptest.ResponseRecorder) map[string]bool {
+		t.Helper()
+		status(t, rec, http.StatusOK)
+		seen := map[string]bool{}
+		for _, r := range decode[historyAnswer](t, rec).Revisions {
+			for _, c := range r.Changes {
+				seen[c.Field] = true
+			}
+		}
+		return seen
+	}
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	got := fields(e.asSite("GET", placePath(p, "/history"), ana, nil))
+	if got["coordinates"] || got["visibility"] || got["grants"] || !got["description"] {
+		t.Errorf("the registered, with the location closed: %v", got)
+	}
+	got = fields(e.json("GET", placePath(p, "/history"), e.member.token, nil))
+	if !got["coordinates"] || !got["description"] {
+		t.Errorf("a member sees what changed: %v", got)
+	}
+	got = fields(e.json("GET", placePath(p, "/history"), e.board.token, nil))
+	if !got["visibility"] {
+		t.Errorf("who manages the place sees how open it was made: %v", got)
+	}
+	errorCode(t, e.json("GET", placePath(p, "/history?limit=0"), e.member.token, nil), http.StatusBadRequest, "invalid_limit")
+	errorCode(t, e.json("GET", "/api/v1/places/987654/history", e.member.token, nil), http.StatusNotFound, "not_found")
+}
+
+// Restoring a revision (the API) is an edit: it asks the revision that the person saw, makes a new revision that says what
+// it restored, and leaves the rest as it is.
+func TestRestoringARevisionThroughTheAPI(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	status(t, e.putPlace(p, map[string]any{"altitude_m": 1200}), http.StatusOK)
+	status(t, e.putPlace(p, map[string]any{"altitude_m": 5000, "summary": "Vandalismo"}), http.StatusOK)
+	path := placePath(p, "/revert")
+
+	errorCode(t, e.json("POST", path, e.member.token, map[string]any{"revision": 2}), http.StatusBadRequest, "invalid_body")
+	errorCode(t, e.json("POST", path, e.member.token, map[string]any{"revision": 2, "base_revision": 2}), http.StatusConflict, "edit_conflict")
+	errorCode(t, e.json("POST", path, e.member.token, map[string]any{"revision": 99, "base_revision": 3}), http.StatusNotFound, "not_found")
+	rec := e.json("POST", path, e.member.token, map[string]any{"revision": 2, "base_revision": 3, "summary": "Deshago el vandalismo"})
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.Revision != 4 || *got.AltitudeM != 1200 {
+		t.Errorf("restored: %+v", got)
+	}
+	h := decode[historyAnswer](t, e.json("GET", placePath(p, "/history"), e.member.token, nil))
+	if h.Revisions[0].Kind != "revert" || h.Revisions[0].Reverts != 2 || h.Revisions[0].Summary != "Deshago el vandalismo" {
+		t.Errorf("the restoring is in the history: %+v", h.Revisions[0])
+	}
+	// Restoring what the place already says is not a failure.
+	status(t, e.json("POST", path, e.member.token, map[string]any{"revision": 2, "base_revision": 4}), http.StatusOK)
+}
+
+// A report tells the people who look after the catalogue that something is wrong in a place.
+func TestReportingAPlace(t *testing.T) {
+	e := newEnv(t)
+	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	e.notifier.wait(t)
+	path := placePath(p, "/reports")
+	errorCode(t, e.json("POST", path, e.member.token, map[string]any{"reason": "no"}), http.StatusBadRequest, "invalid_report")
+	errorCode(t, e.json("POST", path, e.member.token, "text"), http.StatusBadRequest, "invalid_body")
+	rec := e.json("POST", path, e.member.token, map[string]any{"reason": "  El texto es publicidad  "})
+	status(t, rec, http.StatusNoContent)
+	if note := e.notifier.wait(t); !strings.Contains(note, "Cueva del Agua") || !strings.Contains(note, "El texto es publicidad") {
+		t.Errorf("the notice: %q", note)
+	}
+	for range places.MaxReportsPerDay - 1 {
+		status(t, e.json("POST", path, e.member.token, map[string]any{"reason": "Otra vez"}), http.StatusNoContent)
+	}
+	errorCode(t, e.json("POST", path, e.member.token, map[string]any{"reason": "Demasiadas"}), http.StatusTooManyRequests, "too_many_reports")
+	// A place that the person may not see is not there to report.
+	closed := e.newPlace(e.cavidad, "Cueva cerrada", nil)
+	errorCode(t, e.asSite("POST", placePath(closed, "/reports"), e.site.Session(t, e.tx, "Ana", false), map[string]any{"reason": "Algo"}), http.StatusNotFound, "not_found")
+}
+
+// The people who registered in the site use the same API from their browser, with the cookie of their session:
+// what they may do with each place is what the place says, as in the pages of the site, and the number of
+// changes they may make is limited.
+func TestThePeopleOfTheSiteUseTheAPI(t *testing.T) {
+	e := newEnv(t)
+	club := e.newPlace(e.cavidad, "Cueva del club", nil)
+	e.openForTheRegistered(club)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+
+	// They read what they may see, with their own rules: the place that is open to them, and not the closed ones.
+	closed := e.newPlace(e.cavidad, "Cueva cerrada", nil)
+	rec := e.asSite("GET", "/api/v1/places", ana, nil)
+	status(t, rec, http.StatusOK)
+	var list []places.ListItem
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, it := range list {
+		names = append(names, it.Name)
+	}
+	if len(names) != 1 || names[0] != "Cueva del club" {
+		t.Errorf("what Ana sees: %v", names)
+	}
+	errorCode(t, e.asSite("GET", placePath(closed, ""), ana, nil), http.StatusNotFound, "not_found")
+	status(t, e.asSite("GET", "/api/v1/places/types", ana, nil), http.StatusOK)
+
+	// They edit the place that is open to editing, with a note, and the author is them.
+	rec = e.asSite("PUT", placePath(club, ""), ana, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 700, "summary": "Altitud", "base_revision": 2}))
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.Revision != 3 || got.UpdatedBy != "" {
+		t.Errorf("Ana edited, and the registered are not told who edits: %d %q", got.Revision, got.UpdatedBy)
+	}
+	if h := decode[historyAnswer](t, e.json("GET", placePath(club, "/history"), e.member.token, nil)); h.Revisions[0].Author != "Ana" || h.Revisions[0].Summary != "Altitud" {
+		t.Errorf("the author is Ana: %+v", h.Revisions[0])
+	}
+	errorCode(t, e.asSite("PUT", placePath(closed, ""), ana, body(e.cavidad, "Cueva cerrada", nil)), http.StatusNotFound, "not_found")
+	// A place open for them to see but not to edit is read, not changed.
+	status(t, e.json("PUT", placePath(club, "/settings/visibility"), e.board.token,
+		map[string]any{"place": "public", "location": "registered", "content": "public", "edit": "private"}), http.StatusOK)
+	errorCode(t, e.asSite("PUT", placePath(club, ""), ana, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 800})), http.StatusForbidden, "forbidden")
+
+	// A place that they make starts as it does in the site: open to the registered, granted to nobody.
+	rec = e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", nil))
+	status(t, rec, http.StatusCreated)
+	made := decode[places.Place](t, rec)
+	if made.Visibility != places.OpenVisibility || len(made.Grants) != 0 {
+		t.Errorf("a place of the site: %+v %v", made.Visibility, made.Grants)
+	}
+	// Somebody else of the site edits it, since it is open to editing.
+	bea := e.site.Session(t, e.tx, "Bea", false)
+	status(t, e.asSite("PATCH", placePath(made, ""), bea, map[string]any{"altitude_m": 100, "base_revision": 1}), http.StatusOK)
+}
+
+// What the people of the site may not use, they cannot: the parts of the API for clients answer them as a person
+// in no group, whatever they are in the site; the club's assertions about somebody with no group are not
+// people of the site, and a request with the cookie that comes from another site is not theirs.
+func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
+	e := newEnv(t)
+	club := e.newPlace(e.cavidad, "Cueva del club", nil)
+	e.openForTheRegistered(club)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	moderator := e.site.Session(t, e.tx, "Moni", true)
+
+	for _, session := range []string{ana, moderator} {
+		for _, r := range []struct{ method, path string }{
+			{"GET", "/api/v1/systems"}, {"POST", "/api/v1/systems"}, {"GET", "/api/v1/osm/elements"},
+			{"GET", "/api/v1/places/refs?ids=1"}, {"PUT", placePath(club, "/links/osm")},
+			{"PUT", placePath(club, "/settings/visibility")}, {"DELETE", placePath(club, "")},
+			{"POST", "/api/v1/places/types"}, {"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
+		} {
+			if rec := e.asSite(r.method, r.path, session, map[string]any{}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s with a session of the site: %d, want it refused", r.method, r.path, rec.Code)
+			}
+		}
+	}
+
+	// An assertion about somebody with no group is nobody, even if it names the issuer of the site: only the cookie
+	// makes a person of the site.
+	forged := testutil.TokenForOrganization(e.resolver, e.member.user.ID, "cuevasysimas", nil)
+	errorCode(t, e.json("GET", "/api/v1/places", forged, nil), http.StatusForbidden, "forbidden")
+
+	// No session, or one that does not hold, is not signed in.
+	errorCode(t, e.asSite("GET", "/api/v1/places", "", nil), http.StatusUnauthorized, "unauthorized")
+	errorCode(t, e.asSite("GET", "/api/v1/places", "nothing", nil), http.StatusUnauthorized, "unauthorized")
+	// With the cookie, a request that changes something has to come from the site: another origin, or none, is
+	// not the person.
+	put := func(headers ...string) *httptest.ResponseRecorder {
+		return e.asSite("PUT", placePath(club, ""), ana, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 123}), headers...)
+	}
+	errorCode(t, put("Origin", "https://evil.example"), http.StatusForbidden, "forbidden")
+	errorCode(t, put("Origin", ""), http.StatusForbidden, "forbidden")
+	errorCode(t, put("Origin", "", "Referer", "https://evil.example/page"), http.StatusForbidden, "forbidden")
+	status(t, put("Origin", "", "Referer", testutil.SiteOrigin+"/lugares/1"), http.StatusOK)
+	status(t, put("Origin", testutil.SiteOrigin, "Cookie", ""), http.StatusUnauthorized)
+	// An assertion is not asked for an origin: it is not carried by the browser by itself.
+	status(t, e.json("PUT", placePath(club, ""), e.member.token, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 124})), http.StatusOK)
+}
+
+// Who asks, and what they may do: what an application shows is from here.
+func TestWhoAmI(t *testing.T) {
+	e := newEnv(t)
+	type me struct {
+		Name      string          `json:"name"`
+		Kind      string          `json:"kind"`
+		Groups    []string        `json:"groups"`
+		Moderator bool            `json:"moderator"`
+		Can       map[string]bool `json:"can"`
+		Limits    map[string]int  `json:"limits"`
+	}
+	got := decode[me](t, e.json("GET", "/api/v1/me", e.member.token, nil))
+	if got.Kind != "member" || got.Name != e.member.user.Login || len(got.Groups) != 1 || got.Limits != nil || got.Can["manage_reference_data"] || !got.Can["create_places"] {
+		t.Errorf("a member: %+v", got)
+	}
+	if got := decode[me](t, e.json("GET", "/api/v1/me", e.admin.token, nil)); !got.Can["manage_reference_data"] || !got.Moderator {
+		t.Errorf("an admin of a trusted issuer: %+v", got)
+	}
+	got = decode[me](t, e.asSite("GET", "/api/v1/me", e.site.Session(t, e.tx, "Ana", false), nil))
+	if got.Kind != "registered" || got.Name != "Ana" || got.Moderator || got.Can["manage_reference_data"] || got.Limits["changes_per_hour"] != places.MaxEditsPerHour ||
+		got.Limits["places_per_day"] != places.MaxCreationsPerDay {
+		t.Errorf("a person of the site: %+v", got)
+	}
+	if got := decode[me](t, e.asSite("GET", "/api/v1/me", e.site.Session(t, e.tx, "Moni", true), nil)); !got.Moderator || got.Can["manage_reference_data"] || !got.Can["moderate"] {
+		t.Errorf("a moderator of the site: %+v", got)
+	}
+	errorCode(t, e.json("GET", "/api/v1/me", "", nil), http.StatusUnauthorized, "unauthorized")
+	errorCode(t, e.json("GET", "/api/v1/me", e.outsider, nil), http.StatusForbidden, "forbidden")
+}
+
+// The people of the site change a limited number of times: after that the API says to try later, as the pages
+// of the site do, and the members of a club are not asked to wait.
+func TestThePeopleOfTheSiteHaveALimitOfChanges(t *testing.T) {
+	e := newEnv(t)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	for i := range places.MaxCreationsPerDay {
+		status(t, e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, fmt.Sprintf("Cueva %d", i), nil)), http.StatusCreated)
+	}
+	errorCode(t, e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Una más", nil)), http.StatusTooManyRequests, "too_many_changes")
+	for range 10 {
+		status(t, e.json("POST", "/api/v1/places", e.member.token, body(e.cavidad, "Del club", nil)), http.StatusCreated)
+	}
+}
+
+// What the people of the site attach to a place is what a browser shows safely, as in the pages of the site, and
+// not too many a day; a client answers for its own people.
+func TestThePeopleOfTheSiteAttachOnlyWhatIsSafe(t *testing.T) {
+	e := newEnv(t)
+	club := e.newPlace(e.cavidad, "Cueva del club", nil)
+	e.openForTheRegistered(club)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	errorCode(t, e.uploadAsSite(club, ana, "notes.txt", []byte("hello")), http.StatusBadRequest, "file_type_not_allowed")
+	status(t, e.uploadAsSite(club, ana, "photo.png", png), http.StatusCreated)
+	status(t, e.upload(club, e.member.token, "notes.txt", "", []byte("hello")), http.StatusCreated)
+	for range places.MaxUploadsPerDay - 1 {
+		status(t, e.uploadAsSite(club, ana, "photo.png", png), http.StatusCreated)
+	}
+	errorCode(t, e.uploadAsSite(club, ana, "photo.png", png), http.StatusTooManyRequests, "too_many_uploads")
+}

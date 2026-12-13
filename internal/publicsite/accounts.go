@@ -60,6 +60,10 @@ func (h *Handler) WithAccounts(p People, opts AccountsOptions) (*Handler, error)
 
 const sessionCookie = "cuevasysimas_session"
 
+// SessionCookie is the name of the cookie that holds the session of a person of the site: the API knows them by
+// it too (auth.Authenticator.WithSite).
+const SessionCookie = sessionCookie
+
 type personKey struct{}
 
 // withPerson finds who is signed in by the cookie of the session and keeps it for the request.

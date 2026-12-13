@@ -122,3 +122,51 @@ func CatalogueAccount(t *testing.T, tx pgx.Tx, who Identified) int64 {
 	}
 	return account.ID
 }
+
+// What the sessions of the people of the site look like in the tests: the name of the cookie and the origin of
+// the site.
+const (
+	SiteCookie = "cuevasysimas_session"
+	SiteOrigin = "https://cuevasysimas.es"
+)
+
+// FakeSite is an in-memory auth.SiteResolver: the sessions of the people who registered in the site, so that
+// the tests of the handlers can act as one without the site's accounts (internal/people has its own tests).
+type FakeSite map[string]auth.AuthenticatedUser
+
+func (f FakeSite) AuthenticateSession(_ context.Context, token string) (auth.AuthenticatedUser, error) {
+	user, ok := f[token]
+	if !ok {
+		return auth.AuthenticatedUser{}, auth.ErrInvalidToken
+	}
+	return user, nil
+}
+
+// NewTestSite lets the authenticator know the people of the site, by a FakeSite.
+func NewTestSite(authenticator *auth.Authenticator) FakeSite {
+	site := FakeSite{}
+	authenticator.WithSite(site, auth.SiteOptions{Cookie: SiteCookie, Origin: SiteOrigin})
+	return site
+}
+
+// Session makes a person of the site, with their account and their identity in the catalogue, and a session for
+// them: the value of the cookie. A moderator is one of the catalogue's own admins, as in the site.
+func (f FakeSite) Session(t *testing.T, tx pgx.Tx, name string, moderator bool) string {
+	t.Helper()
+	ctx := context.Background()
+	subject := "site-" + name
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO catalogue.accounts (kind, display_name) VALUES ('person', $1) RETURNING id`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO catalogue.account_identities (issuer, subject, account_id) VALUES ($1, $2, $3)`, access.SiteIssuer, subject, id); err != nil {
+		t.Fatal(err)
+	}
+	viewer := access.Viewer{Issuer: access.SiteIssuer, Subject: subject, Name: name}
+	if moderator {
+		viewer.Trusted, viewer.Roles = true, []string{access.RoleAdmin}
+	}
+	token := "site-session-" + name
+	f[token] = auth.SiteUser(viewer)
+	return token
+}

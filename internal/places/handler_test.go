@@ -78,6 +78,8 @@ type env struct {
 	service  *places.Service
 	// authenticator is the one of the mux, for a second mux built with other rules.
 	authenticator *auth.Authenticator
+	// site holds the sessions of the people who registered in the site (the cookie of the site).
+	site testutil.FakeSite
 	// who: two plain members, board and an admin.
 	member, other, board, admin person
 	// outsider is a session about somebody who belongs to no group.
@@ -93,6 +95,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	tx := testutil.NewTx(t)
 	authenticator, resolver := testutil.NewTestAuthenticator()
+	site := testutil.NewTestSite(authenticator)
 	notifier := &fakeNotifier{}
 	mux := http.NewServeMux()
 	storage, err := places.NewStorage(t.TempDir())
@@ -101,7 +104,7 @@ func newEnv(t *testing.T) *env {
 	}
 	placesService := places.NewService(places.NewRepository(tx), storage, accounts.NewService(accounts.NewRepository(tx)))
 	places.NewHandler(placesService, authenticator, notifier).RegisterRoutes(mux)
-	e := &env{t: t, tx: tx, mux: mux, notifier: notifier, resolver: resolver, storage: storage, service: placesService, authenticator: authenticator}
+	e := &env{t: t, tx: tx, mux: mux, notifier: notifier, resolver: resolver, storage: storage, service: placesService, authenticator: authenticator, site: site}
 	e.member = e.person("member")
 	e.other = e.person("member")
 	e.board = e.person("board")

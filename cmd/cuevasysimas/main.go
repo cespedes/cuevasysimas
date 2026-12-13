@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -148,6 +149,17 @@ func buildRouter(cfg config.Config, repoPool db.PGX, health pinger, notifier htt
 	return a.router, nil
 }
 
+// siteSessions tells the API who a session cookie of the site belongs to.
+type siteSessions struct{ people *people.Service }
+
+func (s siteSessions) AuthenticateSession(ctx context.Context, token string) (auth.AuthenticatedUser, error) {
+	person, err := s.people.Authenticate(ctx, token)
+	if err != nil {
+		return auth.AuthenticatedUser{}, err
+	}
+	return auth.SiteUser(person.Viewer()), nil
+}
+
 // buildApp wires every package's repository, service and handler together into the top-level HTTP handler
 // this process serves, so that a test can build the same composition root against a real database.
 func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpapi.MutationNotifier) (*app, error) {
@@ -201,6 +213,15 @@ func buildApp(cfg config.Config, repoPool db.PGX, health pinger, notifier httpap
 			slog.Error("set up the accounts of the site", "error", err)
 			return nil, err
 		}
+		// The same people use the API of the places from the site, with the cookie of their session.
+		site, err := url.Parse(cfg.PublicSiteURL)
+		if err != nil {
+			slog.Error("the address of the public site", "error", err, "url", cfg.PublicSiteURL)
+			return nil, err
+		}
+		authenticator.WithSite(siteSessions{peopleService}, auth.SiteOptions{
+			Cookie: publicsite.SessionCookie, Origin: site.Scheme + "://" + site.Host,
+		})
 		// Anybody who is signed in may add and correct places, with the history kept and every change told.
 		publicSite.WithEditing(placesService, areasService, notifier)
 		publicSite.WithModeration(placesService, peopleService)

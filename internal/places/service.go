@@ -3,6 +3,7 @@ package places
 import (
 	"context"
 	"errors"
+	"github.com/cespedes/cuevasysimas/internal/access"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -202,19 +203,6 @@ func (s *Service) CreatePlace(ctx context.Context, by int64, in Input) (Place, e
 	return p, err
 }
 
-func (s *Service) UpdatePlace(ctx context.Context, id int64, by int64, in Input) (Place, error) {
-	in, err := clean(in)
-	if err != nil {
-		return Place{}, err
-	}
-	t, in, err := s.typeOf(ctx, in)
-	if err != nil {
-		return Place{}, err
-	}
-	p, err := s.repo.UpdatePlace(ctx, id, by, t, in)
-	return p, err
-}
-
 // SetVisibility changes how open a place is. Who may is for the handler to say (admin and board).
 func (s *Service) SetVisibility(ctx context.Context, id int64, by int64, v Visibility) (Place, error) {
 	v = v.normalized()
@@ -243,11 +231,14 @@ func (s *Service) SetGrants(ctx context.Context, id int64, by int64, grants []Gr
 // its read and its write.
 const patchAttempts = 3
 
-// PatchPlace changes some fields of a place and leaves the rest as they are: it reads the place,
-// gives its fields as an Input to `apply`, which changes what the edit says, and saves the result
-// with the same checks as a whole edit. It writes only if the place is as it was read (when it
-// is not, it starts again with the new one), so what somebody saved meanwhile is never overwritten.
-func (s *Service) PatchPlace(ctx context.Context, id int64, by int64, apply func(Input) (Input, error)) (Place, error) {
+// Patch changes some fields of a place and leaves the rest as they are, as an edit like any other (a revision,
+// and only the parts that the viewer may change): it reads the place, gives its fields as an Input to `apply`,
+// which changes what the edit says, and saves the result with the same checks as a whole edit. If the person
+// said which revision they saw (`base`) the edit is made on that one and a place that has changed since is
+// ErrEditConflict; if they did not, it is made on the one that was read, and if somebody saves between the read
+// and the write it starts again with the new one, so what somebody saved meanwhile is never overwritten.
+func (s *Service) Patch(ctx context.Context, id, by int64, viewer access.Viewer, base *int, summary string,
+	apply func(Input) (Input, error)) (Place, error) {
 	for range patchAttempts {
 		current, err := s.repo.GetPlace(ctx, id)
 		if err != nil {
@@ -257,21 +248,17 @@ func (s *Service) PatchPlace(ctx context.Context, id int64, by int64, apply func
 		if err != nil {
 			return Place{}, err
 		}
-		in, err = clean(in)
-		if err != nil {
-			return Place{}, err
+		e := Edit{Base: current.Revision, Summary: summary, Input: in, KeepPoints: true, SetSystem: true}
+		if base != nil {
+			e.Base = *base
 		}
-		t, in, err := s.typeOf(ctx, in)
-		if err != nil {
-			return Place{}, err
-		}
-		p, err := s.repo.UpdatePlaceIfUnchanged(ctx, id, by, t, in, current.UpdatedAt)
-		if errors.Is(err, ErrConcurrentUpdate) {
+		p, err := s.apply(ctx, id, by, viewer, e, "edit", 0)
+		if errors.Is(err, ErrEditConflict) && base == nil {
 			continue
 		}
 		return p, err
 	}
-	return Place{}, ErrConcurrentUpdate
+	return Place{}, ErrEditConflict
 }
 
 // inputOf is the Input that a place is as it stands: what an edit that changes nothing would send.

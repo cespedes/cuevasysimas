@@ -81,6 +81,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The types
@@ -176,6 +177,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The subtypes
@@ -268,6 +270,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The geologies
@@ -359,6 +362,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The places
@@ -373,6 +377,7 @@ paths:
       description: Any person in a group. Blank text counts as no value.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -406,6 +411,7 @@ paths:
       summary: One place, with its points
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The place
@@ -420,17 +426,29 @@ paths:
     put:
       summary: Edit a place
       description: 'Any person in a group. Replaces every field (what is left out is cleared), the type
-        included, which may be any one whose kind fits the fields. The other points are not touched.
+        included, which may be any one whose kind fits the fields. The other points are left as they are
+        unless the body gives `points`. With `base_revision` it is refused (409 edit_conflict) if the place
+        is at another revision; an edit that changes nothing answers the place and makes no revision.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PlaceInput'
+              allOf:
+              - $ref: '#/components/schemas/PlaceInput'
+              - $ref: '#/components/schemas/EditNote'
+              - type: object
+                properties:
+                  points:
+                    type: array
+                    description: All the other points of the place, replacing those it has. Left out, they stay.
+                    items:
+                      $ref: '#/components/schemas/PlacePointInput'
       responses:
         '200':
           description: The place as edited
@@ -440,25 +458,32 @@ paths:
                 $ref: '#/components/schemas/Place'
         '400':
           description: invalid_id and everything creating can answer.
+        '403':
+          description: forbidden — may see the place but not edit it.
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: edit_conflict.
     patch:
       summary: Edit some fields of a place
       description: 'Any person in a group. Changes only the fields the body names and leaves the rest
         as it is (null clears a field that may be empty); the result has to be a valid place, with the
         same checks as a whole edit. It is made on the place as it is when it is saved: if somebody saves
-        it in between it starts again on the new one (409 concurrent_update after three tries). Nothing
-        changes if no field differs.
+        it in between it starts again on the new one, up to three times, unless the body says the `base_revision` it was
+        made on (then 409 edit_conflict). Nothing changes if no field differs.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PlacePatch'
+              allOf:
+              - $ref: '#/components/schemas/PlacePatch'
+              - $ref: '#/components/schemas/EditNote'
       responses:
         '200':
           description: The place as edited
@@ -471,8 +496,10 @@ paths:
             type) and everything creating can answer.
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          description: forbidden.
         '409':
-          description: concurrent_update.
+          description: edit_conflict.
     delete:
       summary: Delete a place
       description: Whoever manages the place (see `PlaceVisibility` and the grants), or a moderator. With its
@@ -488,6 +515,139 @@ paths:
           description: forbidden — may see the place but not manage it.
         '404':
           $ref: '#/components/responses/NotFound'
+  /places/{id}/history:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      summary: What each revision of a place changed
+      description: Newest first, as much as the person may see of the place (what changed in a part they may
+        not see is left out; how open the place was made is only for whoever manages it). Long texts are cut.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      responses:
+        '200':
+          description: The revisions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  latest:
+                    type: integer
+                  revisions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HistoryItem'
+        '400':
+          description: invalid_id or invalid_limit.
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /places/{id}/revert:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Make a place as it was in a revision
+      description: Whoever may edit the place. It is a new revision that says what it restored.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - revision
+              - base_revision
+              properties:
+                revision:
+                  type: integer
+                base_revision:
+                  type: integer
+                summary:
+                  type: string
+      responses:
+        '200':
+          description: The place as restored (as it was, if it already was as that revision)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Place'
+        '400':
+          description: invalid_id or invalid_body.
+        '403':
+          description: forbidden.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: edit_conflict.
+        '429':
+          description: too_many_changes (a person of the site).
+  /places/{id}/reports:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      summary: Tell that something is wrong in a place
+      description: Any person who may see the place. The people who look after the catalogue are told.
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '204':
+          description: Done.
+        '400':
+          description: invalid_id, invalid_body or invalid_report.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: too_many_reports.
+  /me:
+    get:
+      summary: Who is asking and what they may do
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: The person
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
   /places/{id}/settings/visibility:
     parameters:
     - name: id
@@ -698,6 +858,7 @@ paths:
       description: Any person in a group. It counts as a change of the place.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -732,6 +893,7 @@ paths:
       description: Any person in a group. Replaces every field.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -754,6 +916,7 @@ paths:
       description: Any person in a group.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Removed
@@ -773,6 +936,7 @@ paths:
       description: Any person in a group. Photos, topographies, permits, documents; oldest first.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The files
@@ -796,6 +960,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -833,6 +998,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: id
         in: path
@@ -864,6 +1030,7 @@ paths:
       description: Whoever attached it, or whoever manages the place. It counts as a change of the place.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: id
         in: path
@@ -1884,10 +2051,109 @@ components:
         see docs/contract.md. The catalogue checks it with the public key of its issuer; it keeps no session.
 
         '
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: cuevasysimas_session
+      description: 'The session of a person who registered in the site. Only the routes of the places, `/me`
+        and the reading of the reference data accept it, and a request that changes something has to come
+        from the site (`Origin`).
+
+        '
   responses:
     NotFound:
       description: Resource not found
   schemas:
+    EditNote:
+      type: object
+      properties:
+        base_revision:
+          type: integer
+          description: The revision of the place that the person saw; another one is 409 edit_conflict.
+        summary:
+          type: string
+          maxLength: 300
+          description: A note for the history.
+    HistoryItem:
+      type: object
+      properties:
+        number:
+          type: integer
+        kind:
+          type: string
+          enum:
+          - create
+          - edit
+          - revert
+        summary:
+          type: string
+        reverts:
+          type: integer
+          description: The revision it restored.
+        created_at:
+          type: string
+          format: date-time
+        author:
+          type: string
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              old:
+                type: string
+              new:
+                type: string
+              long:
+                type: boolean
+                description: The texts are cut.
+    Me:
+      type: object
+      properties:
+        name:
+          type: string
+        issuer:
+          type: string
+        kind:
+          type: string
+          enum:
+          - member
+          - registered
+        groups:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            type: string
+        moderator:
+          type: boolean
+        can:
+          type: object
+          properties:
+            create_places:
+              type: boolean
+            manage_reference_data:
+              type: boolean
+            moderate:
+              type: boolean
+        limits:
+          type: object
+          description: Only for a person of the site.
+          properties:
+            changes_per_hour:
+              type: integer
+            places_per_day:
+              type: integer
+            reports_per_day:
+              type: integer
+            files_per_day:
+              type: integer
+            points_per_place:
+              type: integer
     AreaRef:
       type: object
       properties:
@@ -2554,6 +2820,9 @@ components:
           file_count:
             type: integer
             description: How many files are attached (GET /places/{id}/files).
+          revision:
+            type: integer
+            description: The latest revision, which an edit names as its base_revision.
           grants:
             type: array
             description: Who the place is granted to. Only whoever manages the place, or a moderator, is given

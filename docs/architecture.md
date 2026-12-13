@@ -131,6 +131,16 @@ work with no script), as far as the place says:
   the history, and restoring a version does not bring a file back. Undoing what a person did
   (see "Moderation") removes the files they attached in that period. The files are served from the
   site with the cookie, as images or PDFs only, never as pages.
+- **One way of editing**: the API of the places edits the same way as the forms
+  (`places.Service.Edit` and `Patch`), for the clients and for the people of the site, so that an application over the API
+  works for both. Every edit may carry the revision it was made on (`base_revision`) and a note, and
+  the history, the restore, the reports and `GET /me` are routes too. The people of the site reach
+  those routes with the cookie of their session (`auth.Authenticator.WithSite`, wired in
+  `cmd/cuevasysimas` over `people.Service.Authenticate`), checked to come from the site on anything
+  that changes something and limited as above; an assertion is never taken for a person of the site,
+  and the routes of the clients (systems, zones, the mirror, references, settings, deleting) stay
+  for people in a group (`auth.Authenticator.ProtectPeople` is on the routes of the places only).
+  An edit that changes nothing writes no revision.
 - **Not yet**: systems and the visibility from the site (`roadmap.md`).
 
 ## Moderation

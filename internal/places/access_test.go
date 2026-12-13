@@ -112,11 +112,24 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 	about := regexp.MustCompile(`/api/v1/places/\{id\}`)
 	for _, line := range routes {
 		trimmed := strings.TrimSpace(line)
-		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") {
+		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectPeople(") {
 			t.Errorf("a route that does not ask who is signed in: %s", trimmed)
 		}
-		if !strings.Contains(line, "h.gate(") && !isForClients(line) {
+		if !strings.Contains(line, "h.gate(") && !isForClients(line) && !strings.Contains(line, `"GET /api/v1/me"`) {
 			t.Errorf("a route without the gate: %s", trimmed)
+		}
+		// What is open to the people who registered in the site is the places and their points and files, each
+		// by what the place says, and who is asking: never the systems, the mirror, the zones that exist, the
+		// reference data that is changed, what a client keeps of a place, or how open a place is.
+		if strings.Contains(line, "a.ProtectPeople(") {
+			path := regexp.MustCompile(`"[A-Z]+ ([^"]+)"`).FindStringSubmatch(line)[1]
+			clientOnly := strings.Contains(path, "/links/") || strings.Contains(path, "/references") || strings.Contains(path, "/settings") ||
+				strings.Contains(path, "/refs") || strings.Contains(path, "/systems")
+			reference := regexp.MustCompile(`^/api/v1/places/(types|subtypes|geologies)`).MatchString(path)
+			if clientOnly || (reference && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)) ||
+				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me") {
+				t.Errorf("a route that is open to the people of the site and should not be: %s", trimmed)
+			}
 		}
 		if strings.Contains(line, "/api/v1/systems/{id}") && !strings.Contains(line, `"GET /api/v1/systems/{id}"`) && !strings.Contains(line, "h.guardSystem(") {
 			t.Errorf("a route about a system that does not ask the system: %s", trimmed)
@@ -173,7 +186,9 @@ func TestAuthorsAreCatalogueAccounts(t *testing.T) {
 	if accounts != 1 {
 		t.Errorf("one person, one account: %d", accounts)
 	}
-	changed := e.json("PUT", placePath(p, ""), e.board.token, body(e.cavidad, "Cueva de la cuenta", nil))
+	// An edit that changes nothing makes no revision, so it does not make its author the last one to have changed
+	// the place: this one changes the name.
+	changed := e.json("PUT", placePath(p, ""), e.board.token, body(e.cavidad, "Cueva de la cuenta, renombrada", nil))
 	status(t, changed, http.StatusOK)
 	if got := decode[places.Place](t, changed); got.CreatedBy != e.member.user.Login || got.UpdatedBy != e.board.user.Login {
 		t.Errorf("created by the member, changed by the board member: %q %q", got.CreatedBy, got.UpdatedBy)

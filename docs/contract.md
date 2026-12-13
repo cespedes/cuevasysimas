@@ -46,6 +46,11 @@ the issuer, and both are base64url with no padding.
 | `roles` | what they are in them. Only `admin` and `board` mean anything to the catalogue, and only for a trusted issuer (moderators) and for the places that the client's people made |
 | `iat`, `exp` | when it was made and when it stops holding, in seconds of Unix time. At most ten minutes apart; the clocks may differ by thirty seconds |
 
+A person who registered in the site has no assertion: their browser carries the cookie of their
+session, which the routes of the places, of `/me` and the reading of the reference data accept (and
+nothing else; see `api.md`). An assertion that says it comes from the catalogue's own issuer is
+refused, and an assertion about somebody in no group is never taken for a person of the site.
+
 An assertion that is malformed, signed with another key, expired, or about nobody (no `iss`, `sub`
 or `name`) is `401 unauthorized`. One about a person in no group is `403 forbidden` on the routes
 for clients: the catalogue's API has nothing to say to them.

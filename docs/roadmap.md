@@ -25,9 +25,15 @@ Decided:
 - **The members of the Katiuskas keep editing from the intranet.** The site is another way in, for
   everybody, and the intranet does not stop being a client.
 - **Maps**: the tiles of OpenStreetMap, the IGN and Esri, as in the intranet, chosen on the map.
-- The site is built as it is: pages made on the server (what search engines read and what works
-  with no script), a script that adds the map and, later, editing; Go, PostgreSQL, HTML, CSS and
-  JS, no build step and no dependency but the ones that cannot be left out (Leaflet, copied).
+- The site is built in two halves. **Documents**, the pages that anybody reads (the home page, a
+  place, the legal pages, signing up and in), are made on the server: they are what search engines
+  and the previews of a link read, and they work with no script. **The application**, what a
+  person does once they are in (editing, systems, files, zones), is HTML, CSS and JS over the
+  API, and it is meant to be the same code that the clients use, so that a place is edited the
+  same way from the site as from the intranet, and so that it can be a PWA. No interactive page
+  is added as a server template any more; the forms that exist go away as the application equals
+  them. Go, PostgreSQL, HTML, CSS and JS, no build step and no dependency but the ones that
+  cannot be left out (Leaflet, copied).
 
 ## The way there
 
