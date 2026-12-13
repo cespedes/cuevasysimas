@@ -151,7 +151,7 @@ func TestMakingAPlace(t *testing.T) {
 	if !strings.Contains(form.Body.String(), `href="/conversor"`) || strings.Contains(form.Body.String(), "UTM") {
 		t.Error("the form takes degrees and links to the converter, without naming the format")
 	}
-	if !strings.Contains(ana.get("/").Body.String(), `href="/lugares/nuevo"`) {
+	if !strings.Contains(ana.get("/").Body.String(), `href="/app/lugares/nuevo"`) {
 		t.Error("the home page offers to add a place")
 	}
 
@@ -373,6 +373,10 @@ func TestWhatTheRegisteredMayDo(t *testing.T) {
 		t.Errorf("posting to it: %d", rec.Code)
 	}
 	page := ana.get(path).Body.String()
+	// The links of a person who is signed in go to the application, whose own page sends to the plain one if there is no script.
+	if !strings.Contains(page, `href="/app`+path+`/historial"`) || !strings.Contains(page, `href="/app`+path+`/avisar"`) {
+		t.Errorf("the links go to the application: %s", page)
+	}
 	if strings.Contains(page, "/editar") || !strings.Contains(page, "/historial") || !strings.Contains(page, "/avisar") {
 		t.Errorf("the page offers the history and the report, not editing: %s", page)
 	}

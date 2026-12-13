@@ -60,9 +60,12 @@ stays until the application is as good:
 
 With the zones open to read for the people of the site, the editor also changes the zone of a
 place, so the slices above are the whole of step 1: what is left before the plain
-forms can go is to compare them, link the application from the other pages and delete them.
-Nothing links to the pages of the application yet: they are reached by their address. The list
-is for people who are signed in and reads `GET /api/v1/places`.
+forms can go is to delete them. The pages of the site now link to the application for whoever is
+signed in (the buttons of a place, «Añadir un lugar» and «Moderación»); the page of the
+application sends to the plain one if the browser has no script, so the plain pages and their
+routes stay until that fallback is no longer wanted. The list (`/app/lugares`) is for people who
+are signed in and reads `GET /api/v1/places`; nothing links to it yet, since the home page has its
+own list for everybody.
 
 The host that the pieces take is `{api, link, fileUrl, go}`; `me` and `pieces` are added to it
 when a slice needs them.

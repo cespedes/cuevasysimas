@@ -33,7 +33,7 @@
     {{if .AccountsOn}}
     <nav class="who" aria-label="Cuenta">
       {{if .Person}}
-      {{if .Moderator}}<a href="/moderacion">Moderación{{if .OpenReports}} ({{.OpenReports}}){{end}}</a>{{end}}
+      {{if .Moderator}}<a href="/app/moderacion">Moderación{{if .OpenReports}} ({{.OpenReports}}){{end}}</a>{{end}}
       <a href="/cuenta">{{.Person.DisplayName}}</a>
       <form method="post" action="/salir"><button type="submit" class="link">Salir</button></form>
       {{else}}

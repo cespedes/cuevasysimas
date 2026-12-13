@@ -100,6 +100,9 @@ func TestReadingAndClosingReports(t *testing.T) {
 	p := openPlace(t, e, "Cueva abierta")
 	path := "/lugares/" + slugAndID(p)
 
+	if body := mod.get("/").Body.String(); !strings.Contains(body, `href="/app/moderacion"`) {
+		t.Error("the header of a moderator links to the moderation of the application")
+	}
 	if body := mod.get("/moderacion").Body.String(); !strings.Contains(body, "No hay avisos pendientes") || strings.Contains(body, "Moderación (") {
 		t.Errorf("no reports: %s", body)
 	}

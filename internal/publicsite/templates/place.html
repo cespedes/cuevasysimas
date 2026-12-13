@@ -86,9 +86,9 @@
 {{if $.EditingOn}}
 <p class="actions place-actions">
   {{if $.Person}}
-    {{if $.CanEdit}}<a class="button" href="{{$.PlaceLink}}/editar">Editar</a>{{end}}
-    <a class="button secondary" href="{{$.PlaceLink}}/historial">Historial</a>
-    <a class="button secondary" href="{{$.PlaceLink}}/avisar">Avisar de un problema</a>
+    {{if $.CanEdit}}<a class="button" href="/app{{$.PlaceLink}}/editar">Editar</a>{{end}}
+    <a class="button secondary" href="/app{{$.PlaceLink}}/historial">Historial</a>
+    <a class="button secondary" href="/app{{$.PlaceLink}}/avisar">Avisar de un problema</a>
   {{else}}
     <a href="/entrar">Entra</a> para editar este lugar o avisar de un problema.
   {{end}}
