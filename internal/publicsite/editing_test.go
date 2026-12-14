@@ -208,6 +208,9 @@ func TestMakingAPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(p.Grants) != 1 || p.Grants[0].Level != places.GrantManage || !strings.HasPrefix(p.Grants[0].Principal, "person:cuevasysimas:") {
+		t.Errorf("the person who made it manages it: %v", p.Grants)
+	}
 	if p.Visibility != places.OpenVisibility || p.CreatedBy != "Ana" || p.Lat != 40.85 || p.Lon != -3.65 || len(p.Points) != 1 || p.Points[0].Lat != 40.86 {
 		t.Errorf("the place: %+v", p)
 	}
@@ -215,7 +218,7 @@ func TestMakingAPlace(t *testing.T) {
 	if len(history) != 2 || history[1].Kind != "create" || history[0].Summary != "Puntos del lugar" {
 		t.Errorf("history: %+v", history)
 	}
-	if got := ana.get(redirectedTo(created)).Body.String(); !strings.Contains(got, "El lugar se ha añadido") || !strings.Contains(got, "Editar") || !strings.Contains(got, `id="place-map"`) || !strings.Contains(got, "40.85000, -3.65000") {
+	if got := ana.get(redirectedTo(created)).Body.String(); !strings.Contains(got, "El lugar se ha añadido") || !strings.Contains(got, "Editar") || !strings.Contains(got, "Gestionar o borrar el lugar") || !strings.Contains(got, `id="place-map"`) || !strings.Contains(got, "40.85000, -3.65000") {
 		t.Errorf("the page for her: %s", got)
 	} else if !strings.Contains(got, "<td>Aparcamiento</td>") || strings.Contains(got, "<td>parking</td>") {
 		t.Errorf("a point says what it is in words: %s", got)

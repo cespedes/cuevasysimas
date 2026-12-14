@@ -649,7 +649,8 @@ func (h *Handler) newSubmit(w http.ResponseWriter, r *http.Request) {
 		h.failedEdit(w, r, view, err)
 		return
 	}
-	s.Input.Visibility = &places.OpenVisibility
+	// Whoever makes a place manages it, as with the API.
+	s.Input.Visibility, s.Input.Grants = &places.OpenVisibility, places.OwnerGrant(person.Viewer())
 	p, err := h.editor.CreatePlace(r.Context(), person.AccountID, s.Input)
 	if err != nil {
 		h.failedEdit(w, r, view, err)

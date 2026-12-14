@@ -120,7 +120,10 @@ Managing allows:
 | Remove any file attached to it, not only their own | `DELETE /places/{id}/files/{fileId}` |
 
 `GET /places/{id}` says `manageable` when the person manages the place, which is what an
-application uses to show the panel of how open it is and the button to delete it.
+application uses to show the panel of how open it is and the button to delete it. In the site,
+whoever manages a place finds «Gestionar o borrar el lugar» on its page, which leads to the page of
+the application (`/app/lugares/{id}`) where the panel and «Borrar el lugar» are, and the button is
+also at the end of the form that edits the place.
 
 ## 4. What each kind may do with each element
 

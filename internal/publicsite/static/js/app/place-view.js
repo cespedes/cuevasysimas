@@ -18,6 +18,7 @@ import {
 } from './place-info.js';
 import { canGuide } from './position.js';
 import { mountOsm } from './osm-view.js';
+import { mountDelete } from './place-delete-view.js';
 import { mountText } from './text-edit-view.js';
 
 // The page of a place, for a person who is signed in: it asks the API for the place and draws what the person may see of
@@ -180,30 +181,6 @@ async function mountPlace(root, host, L, placeId) {
   if (filesBox) await mountFiles(filesBox, host, place);
   if (visibilityBox) mountVisibility(visibilityBox, host, place);
   if (deleteBox) mountDelete(deleteBox, host, place);
-}
-
-// «Borrar el lugar»: asks to be sure, deletes the place with its points and files, and goes to the list. A place that a client uses
-// is not deleted, and the page says so.
-function mountDelete(box, host, place) {
-  const say = h('p', { class: 'error', role: 'alert' });
-  const button = h('button', {
-    type: 'button',
-    class: 'danger',
-    text: 'Borrar el lugar',
-    onclick: async () => {
-      if (!window.confirm(`¿Borrar «${place.name}», con sus puntos y sus ficheros?`)) return;
-      button.disabled = true;
-      say.textContent = '';
-      try {
-        await host.api('DELETE', `/places/${place.id}`);
-        host.go(host.link('list'));
-      } catch (e) {
-        say.textContent = messageFor(e);
-        button.disabled = false;
-      }
-    },
-  });
-  fill(box, h('p', { class: 'actions' }, button), say);
 }
 
 export { mountPlace };

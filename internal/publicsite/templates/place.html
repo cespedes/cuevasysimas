@@ -89,6 +89,7 @@
     {{if $.CanEdit}}<a class="button" href="/app{{$.PlaceLink}}/editar">Editar</a>{{end}}
     <a class="button secondary" href="/app{{$.PlaceLink}}/historial">Historial</a>
     <a class="button secondary" href="/app{{$.PlaceLink}}/avisar">Avisar de un problema</a>
+    {{if $.CanManage}}<a class="button secondary" href="/app{{$.PlaceLink}}">Gestionar o borrar el lugar</a>{{end}}
   {{else}}
     <a href="/entrar">Entra</a> para editar este lugar o avisar de un problema.
   {{end}}

@@ -18,6 +18,7 @@ import { messageFor } from './messages.js';
 import { createZonePicker } from './zone-picker.js';
 import { copyIntoValues, defaultsFromElement } from './osm.js';
 import { mountOsm } from './osm-view.js';
+import { mountDelete } from './place-delete-view.js';
 
 // The form that edits a place. It reads the place, the types and the person from the API through the host, draws the
 // fields that the place lets the person change, and sends the edit with the revision that it was made on. If the place
@@ -135,6 +136,9 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   // What it copies from the element goes into the form, which is what the person saves.
   const osmBox = !isNew && place.lat != null ? h('section', { class: 'osm-box' }) : null;
   let osmForm = null;
+  // Whoever manages the place (who made it does) may delete it from here too; it is made once, so it keeps its state.
+  const deleteBox = !isNew && place.manageable ? h('div', { class: 'delete-box' }) : null;
+  if (deleteBox) mountDelete(deleteBox, host, place);
   function copyFromOsm(field, element) {
     if (osmForm) collect(osmForm);
     const changes = copyIntoValues(values, element, field);
@@ -686,6 +690,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
         }),
         h('a', { href: cancelUrl || '/', text: 'Cancelar' }),
       ),
+      deleteBox,
     );
     fill(root, form);
   }

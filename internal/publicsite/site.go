@@ -276,7 +276,10 @@ type page struct {
 	HistoryLink  string
 	Base         int
 	CanEdit      bool
-	CanReport    bool
+	// CanManage says that the person manages the place (who made it, the moderators…): they may open it, say who it is granted
+	// to and delete it, in the application.
+	CanManage bool
+	CanReport bool
 	// Files are the photos and documents of the place that the person may see, and CanAttach says they may
 	// add one.
 	Files     []fileView
@@ -426,6 +429,7 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 	if h.editor != nil {
 		if full, err := h.catalogue.GetPlace(r.Context(), id); err == nil {
 			data.CanEdit = h.canEdit(full, r)
+			data.CanManage = full.CanManage(viewerOf(r), h.now())
 			data.Files, data.CanAttach = h.fileViews(r, full)
 		}
 		_, data.CanReport = personOf(r)
