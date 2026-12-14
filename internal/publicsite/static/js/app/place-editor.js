@@ -12,6 +12,7 @@ import {
   zonePath,
 } from './place-form.js';
 import { fill, h } from './dom.js';
+import { parseCoordinates } from '../shared/coordinates.js';
 import { canLocate, degrees, locate } from './locate.js';
 import { messageFor } from './messages.js';
 import { copyIntoValues, defaultsFromElement } from './osm.js';
@@ -82,6 +83,12 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   let zoneOptions = null;
   let zoneProblem = '';
   let zoneNote = '';
+  // The zone that was proposed from the coordinates (its id, and what is said of it): it is replaced by the next proposal, but a zone that
+  // the person chose is never touched.
+  let proposedZone = null;
+  let zoneProposal = '';
+  let lookup = 0;
+  let lookupTimer = 0;
   let problems = [];
   let notes = osmNote ? [osmNote] : [];
   let saving = false;
@@ -328,6 +335,43 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
     render();
   }
 
+  // When the coordinates change, asks which zone they are in and puts it in the zone if that is empty or still holds an earlier
+  // proposal. It only helps: a failure says nothing, and a zone that the person chose (or is looking for) is not replaced.
+  async function proposeZone() {
+    const form = root.querySelector('form');
+    if (!form) return;
+    const found = parseCoordinates(
+      `${form.elements.namedItem('lat')?.value}, ${form.elements.namedItem('lon')?.value}`,
+    );
+    const mine = ++lookup;
+    const free = () => {
+      if (values.area_id) return values.area_id === proposedZone;
+      return !form.elements.namedItem('zone_query')?.value.trim();
+    };
+    if (!found || !free()) return;
+    try {
+      const { area } = await host.api('GET', `/areas/locate?lat=${found.lat}&lon=${found.lon}`);
+      const now = root.querySelector('form');
+      if (mine !== lookup || !now || !free()) return;
+      if (area) {
+        values.area_id = String(area.id);
+        zoneName = zonePath(area);
+        proposedZone = values.area_id;
+        zoneProposal = `Zona propuesta a partir de las coordenadas: ${zonePath(area)}. Cámbiala si no es esa.`;
+      } else if (proposedZone) {
+        values.area_id = '';
+        zoneName = '';
+        proposedZone = null;
+        zoneProposal = '';
+      } else {
+        return;
+      }
+      now.querySelector('.zone')?.replaceWith(zoneField(now));
+    } catch {
+      // The lookup is only a help.
+    }
+  }
+
   // A zone that is missing is added below the one that is chosen, and becomes the chosen one.
   async function addZone(form, nameInput, kindInput) {
     collect(form);
@@ -346,6 +390,8 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
         zoneBody(values.area_id, nameInput.value, kindInput.value),
       );
       values.area_id = String(created.id);
+      proposedZone = null;
+      zoneProposal = '';
       zoneName = `${created.name}, ${zoneName}`;
       zoneOptions = null;
       zoneNote = 'Zona añadida.';
@@ -392,6 +438,8 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       collect(form);
       values.area_id = String(area.id);
       zoneName = zonePath(area);
+      proposedZone = null;
+      zoneProposal = '';
       zoneOptions = null;
       render();
     };
@@ -431,6 +479,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       ),
       zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
       zoneNote ? h('p', { class: 'flash', role: 'status', text: zoneNote }) : null,
+      zoneProposal ? h('p', { class: 'flash', role: 'status', text: zoneProposal }) : null,
       values.area_id ? zoneAdder(form) : null,
       zoneOptions?.length
         ? h(
@@ -459,6 +508,11 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
       if (!saving) save(form);
+    });
+    form.addEventListener('input', (ev) => {
+      if (ev.target.name !== 'lat' && ev.target.name !== 'lon') return;
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(proposeZone, 700);
     });
     form.append(h('h1', { text: isNew ? 'Añadir un lugar' : `Editar «${place.name}»` }));
     if (problems.length) {
@@ -542,6 +596,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
           locateButton((p) => {
             form.elements.namedItem('lat').value = degrees(p.lat);
             form.elements.namedItem('lon').value = degrees(p.lon);
+            form.elements.namedItem('lat').dispatchEvent(new Event('input', { bubbles: true }));
           }),
         ),
       );
@@ -665,6 +720,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
     return;
   }
   render();
+  if (isNew && at && !osm) proposeZone();
   if (osmBox) mountOsm(osmBox, host, place, { into: copyFromOsm });
 }
 

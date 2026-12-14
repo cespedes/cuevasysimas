@@ -196,6 +196,11 @@ the spot: it opens `/app/lugares/nuevo?lat=40.5&lon=-3.25` with them written in.
 a new place or an existing one, has «Usar mi ubicación» (where the browser can say where the
 person is: https and permission) under the coordinates and in each extra point.
 
+When the coordinates of the editor change (typed, from a click on the map or from the device),
+it asks `GET /areas/locate` and proposes the zone they are in, as the intranet does: only if the
+zone is empty or still holds an earlier proposal, never over one the person chose or is looking
+for, and a failed lookup says nothing.
+
 **B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
 one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of
 it, its files, and, for whoever may, editing, putting cavities in and out, and deleting). Who
