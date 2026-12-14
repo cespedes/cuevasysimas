@@ -143,9 +143,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/places/{id}/revert", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.revert)))))
 	mux.Handle("POST /api/v1/places/{id}/reports", a.ProtectPeople(h.guard(see, access.PartPlace, h.gate("POST", h.report))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
-	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
-	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
-	mux.Handle("DELETE /api/v1/places/{id}", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
+	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
+	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
+	mux.Handle("DELETE /api/v1/places/{id}", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
 	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("PUT", h.limited(false, h.linkOsm)))))
 	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("DELETE", h.limited(false, h.unlinkOsm)))))
 	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.reviewOsm)))))
@@ -167,15 +167,15 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Systems link caves of any place: each viewer sees the cavities they may see, and changes a system only
 	// if they may edit every one of its cavities (guardSystem).
 	mux.Handle("GET /api/v1/systems", a.ProtectPeople(h.gate("GET", h.listSystems)))
-	mux.Handle("POST /api/v1/systems", a.ProtectMembersOrModerators(h.gate("POST", h.createSystem)))
+	mux.Handle("POST /api/v1/systems", a.ProtectPeople(h.gate("POST", h.createSystem)))
 	mux.Handle("GET /api/v1/systems/{id}", a.ProtectPeople(h.gate("GET", h.getSystem)))
-	mux.Handle("PUT /api/v1/systems/{id}", a.ProtectMembersOrModerators(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
-	mux.Handle("DELETE /api/v1/systems/{id}", a.ProtectMembersOrModerators(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteSystem)), "admin", "board"))
-	mux.Handle("PUT /api/v1/systems/{id}/places", a.ProtectMembersOrModerators(h.gate("PUT", h.guardSystem(systemEdit, h.setSystemPlaces))))
+	mux.Handle("PUT /api/v1/systems/{id}", a.ProtectPeople(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
+	mux.Handle("DELETE /api/v1/systems/{id}", a.ProtectPeople(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteSystem)), "admin", "board"))
+	mux.Handle("PUT /api/v1/systems/{id}/places", a.ProtectPeople(h.gate("PUT", h.guardSystem(systemEdit, h.setSystemPlaces))))
 	mux.Handle("GET /api/v1/systems/{id}/files", a.ProtectPeople(h.gate("GET", h.guardSystem(systemContent, h.listFiles(systemOwner)))))
-	mux.Handle("POST /api/v1/systems/{id}/files", a.ProtectMembersOrModerators(h.gate("POST", h.guardSystem(systemEdit, h.addFile(systemOwner)))))
+	mux.Handle("POST /api/v1/systems/{id}/files", a.ProtectPeople(h.gate("POST", h.guardSystem(systemEdit, h.addFile(systemOwner)))))
 	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.ProtectPeople(h.gate("GET", h.guardSystem(systemContent, h.file(systemOwner)))))
-	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.ProtectMembersOrModerators(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteFile(systemOwner)))))
+	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.ProtectPeople(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteFile(systemOwner)))))
 }
 
 // actorLogin is how a notice names who acts: the name the issuer gave of the person (for the club, their

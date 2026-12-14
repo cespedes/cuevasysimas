@@ -515,6 +515,7 @@ paths:
         points, its history and its files. 409 place_in_use when a client uses it (a reference).
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -715,6 +716,7 @@ paths:
       description: Whoever manages the place, or a moderator. The grants, sorted by principal.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The grants
@@ -740,6 +742,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1084,7 +1087,7 @@ paths:
                   $ref: '#/components/schemas/SystemListItem'
     post:
       summary: Create a system
-      description: 'Any person in a group, or a moderator of the site. A system is a group of cavities that are connected underground,
+      description: 'Any person in a group, or of the site. A system is a group of cavities that are connected underground,
         with a name (unique ignoring case), a description and files of its own. Its cavities are set with
         PUT /systems/{id}/places.
 
@@ -1135,7 +1138,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       summary: Edit a system
-      description: Any person in a group, or a moderator of the site. Replaces the name and the description (what is left out is cleared).
+      description: Any person in a group, or of the site. Replaces the name and the description (what is left out is cleared).
       security:
       - bearerAuth: []
       - cookieAuth: []
@@ -1182,7 +1185,7 @@ paths:
         type: integer
     put:
       summary: Set the cavities of a system
-      description: 'Any person in a group, or a moderator of the site. Makes the cavities exactly the given ones: the others are left
+      description: 'Any person in a group, or of the site. Makes the cavities exactly the given ones: the others are left
         in no system, and one that was in another system moves (a cavity is in at most one). A repeated
         id counts once. It counts as a change of the system.
 
@@ -1245,7 +1248,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       summary: Attach a file to a system
-      description: 'Any person in a group, or a moderator of the site. One file, at most 10 MiB, in the multipart field `file`, and
+      description: 'Any person in a group, or of the site. One file, at most 10 MiB, in the multipart field `file`, and
         an optional caption in `title` (200 characters at most). Its type is decided from its bytes: a
         PDF or an image can be shown in the browser, anything else is only downloaded. It counts as a
         change of the system.
@@ -1424,7 +1427,7 @@ paths:
   /areas/locate:
     get:
       summary: Propose the zone a point is in
-      description: 'Any person in a group. Asks a Nominatim instance (OpenStreetMap''s geocoder, configured
+      description: 'Any person in a group, or of the site. Asks a Nominatim instance (OpenStreetMap''s geocoder, configured
         with `NOMINATIM_URL`) which municipality and country contain the point, and answers with the zone
         of the seed that has that INE code (a Spanish municipality) or else that country''s ISO code,
         with its ancestors; `area` is null when none is known or when the lookup is turned off. Answers
@@ -1434,6 +1437,8 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
+      - cookieAuth: []
       parameters:
       - name: lat
         in: query
@@ -2386,7 +2391,7 @@ components:
               description: An admin of a trusted client, or a moderator of the site.
             manage_systems:
               type: boolean
-              description: A member of a group, or a moderator of the site.
+              description: True for everybody who is signed in.
             manage_osm:
               type: boolean
               description: True for everybody who is signed in.

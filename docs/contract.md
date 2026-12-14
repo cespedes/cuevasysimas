@@ -84,12 +84,10 @@ says, and each place says to whom it is open.
 - **Systems.** A system gathers cavities, so it follows them: a person sees the cavities of it that
   they may see (a system with none of them is not there for them) and changes it, its files and its
   cavities only if they may edit every one of its cavities. A cavity joins a system only if its
-  person may edit it and the system. Who may create, change and delete systems (and set their
-  cavities and files) is the members of the clients and the moderators of the site: a moderator is
-  not a member of a group, so the routes that change systems ask for either; the people of the site
-  only read them. The moderators of the site also manage the reference data and the zones, as the
-  admins of the clients do. **OpenStreetMap** is open to them: they read the mirror and link a place
-  to an element where they may edit the place, like any other change of it.
+  person may edit it and the system. Anybody may create a system; deleting one is for admin and
+  board, as for a person of a client. The moderators of the site also manage the reference data and
+  the zones, as the admins of the clients do. **OpenStreetMap** is open to them: they read the
+  mirror and link a place to an element where they may edit the place, like any other change of it.
 - **People of the site** are vouched for by the catalogue itself, as the issuer `cuevasysimas`, with
   no group: they are *registered*. Besides the places, they have three more things, each with its
   rule: **(1) Zones.** They read the tree and add a zone below another where it is missing, as a
@@ -97,11 +95,11 @@ says, and each place says to whom it is open.
   10 a day. **(2) Systems.** They read the systems (the list, and one with its files), with only the
   systems and the cavities that they may know exist, and put a cavity in a system by editing the
   cavity (its `system_id`): it takes only if they may edit the cavity and every cavity of the
-  system, which is the rule of everybody. Creating, changing and deleting systems, and the files of
-  a system, are for the members of the clients and the moderators of the site. **(3) How open a
-  place is.** Whoever manages a place changes it, with the rules of everybody; a place that a person
-  of the site makes is granted to nobody, so only the moderators manage it. The grants (who a place
-  is granted to) stay for the clients.
+  system, which is the rule of everybody. Creating and changing systems, and the files of a system,
+  are open to them as to anybody. **(3) How open a place is.** Whoever manages a place changes it,
+  with the rules of everybody; a place that a person of the site makes is granted to nobody, so only
+  the moderators manage it, unless a grant says otherwise; the grants (who a place is granted to)
+  are changed by whoever manages the place.
 
 ## What the catalogue does with a person
 

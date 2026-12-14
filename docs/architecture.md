@@ -134,9 +134,11 @@ work with no script), as far as the place says:
   too. The people of the site reach those routes with the cookie of their session
   (`auth.Authenticator.WithSite`, wired in `cmd/cuevasysimas` over `people.Service.Authenticate`),
   checked to come from the site on anything that changes something and limited as above; an
-  assertion is never taken for a person of the site, and the routes of the clients (systems, zones,
-  the mirror, references, settings, deleting) stay for people in a group
-  (`auth.Authenticator.ProtectPeople` is on the routes of the places only). An edit that changes
+  assertion is never taken for a person of the site, and what is a client's and not a person's
+  (the references) and what is for admins (the reference data, changing zones, deleting a system)
+  stay for the clients and the moderators of the site; the rest of the routes are open to a
+  person of the site as to one of a client (`auth.Authenticator.ProtectPeople`), each as the place
+  or the system allows. An edit that changes
   nothing writes no revision.
 - **The application** (`static/js/app`, `integration.md`): editing a place, its history (with
   restoring) and reporting it are also made as scripts over the API, at

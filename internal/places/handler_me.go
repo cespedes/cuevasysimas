@@ -33,7 +33,7 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 			"create_places":         true,
 			"manage_reference_data": (kind == access.KindMember && user.IsAdmin()) || viewer.Moderator(now),
 			"moderate":              viewer.Moderator(now),
-			"manage_systems":        kind == access.KindMember || viewer.Moderator(now),
+			"manage_systems":        true,
 			"manage_osm":            true,
 		},
 	}

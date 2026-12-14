@@ -383,17 +383,26 @@ func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
 	ana := e.site.Session(t, e.tx, "Ana", false)
 	moderator := e.site.Session(t, e.tx, "Moni", true)
 
+	// What is the client's and not a person's (the references it keeps, the names it asks for) is for the clients, whoever the person is.
+	// The grants and the deletion of a place are for whoever manages it: Ana does not, a moderator does.
 	for _, session := range []string{ana, moderator} {
 		for _, r := range []struct{ method, path string }{
-			{"GET", "/api/v1/places/refs?ids=1"},
-			{"GET", placePath(club, "/settings/grants")}, {"PUT", placePath(club, "/settings/grants")}, {"DELETE", placePath(club, "")},
-			{"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
+			{"GET", "/api/v1/places/refs?ids=1"}, {"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
 		} {
 			if rec := e.asSite(r.method, r.path, session, map[string]any{}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
 				t.Errorf("%s %s with a session of the site: %d, want it refused", r.method, r.path, rec.Code)
 			}
 		}
 	}
+
+	for _, r := range []struct{ method, path string }{
+		{"GET", placePath(club, "/settings/grants")}, {"PUT", placePath(club, "/settings/grants")}, {"DELETE", placePath(club, "")},
+	} {
+		if rec := e.asSite(r.method, r.path, ana, map[string]any{}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s by a person who does not manage the place: %d, want it refused", r.method, r.path, rec.Code)
+		}
+	}
+	status(t, e.asSite("GET", placePath(club, "/settings/grants"), moderator, nil), http.StatusOK)
 
 	// An assertion about somebody with no group is nobody, even if it names the issuer of the site: only the cookie
 	// makes a person of the site.
@@ -417,9 +426,10 @@ func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
 	status(t, e.json("PUT", placePath(club, ""), e.member.token, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 124})), http.StatusOK)
 }
 
-// The systems join the cavities of many people, so they are looked after by the members of the clients and by the moderators of the
-// site: a person of the site reads the ones she may know (each as she may see its cavities) and does not change them.
-func TestTheModeratorsOfTheSiteManageTheSystems(t *testing.T) {
+// The systems join the cavities of many people: a person of the site does with them what a person of a client does, each as the
+// cavities allow: she reads the ones she may know, makes one, and changes one whose every cavity she may edit; deleting one is for the
+// admins, as for anybody.
+func TestThePeopleOfTheSiteManageTheSystemsAsTheClientsDo(t *testing.T) {
 	e := newEnv(t)
 	ana := e.site.Session(t, e.tx, "Ana", false)
 	moderator := e.site.Session(t, e.tx, "Moni", true)
@@ -440,41 +450,46 @@ func TestTheModeratorsOfTheSiteManageTheSystems(t *testing.T) {
 	}
 	errorCode(t, e.asSite("GET", one(hidden.ID, ""), ana, nil), http.StatusNotFound, "not_found")
 	status(t, e.asSite("GET", one(club.ID, "/files"), ana, nil), http.StatusOK)
-	// She changes nothing of them.
-	errorCode(t, e.asSite("POST", "/api/v1/systems", ana, map[string]any{"name": "Nuevo"}), http.StatusForbidden, "forbidden")
-	errorCode(t, e.asSite("PUT", one(club.ID, ""), ana, map[string]any{"name": "Otro"}), http.StatusForbidden, "forbidden")
-	errorCode(t, e.asSite("PUT", one(club.ID, "/places"), ana, map[string]any{"place_ids": []int64{}}), http.StatusForbidden, "forbidden")
-	errorCode(t, e.asSite("DELETE", one(club.ID, ""), ana, nil), http.StatusForbidden, "forbidden")
+
+	// She changes the one whose cavity she may edit, and not the one she may not even know.
+	status(t, e.asSite("PUT", one(club.ID, ""), ana, map[string]any{"name": "Sistema del club", "description": "Con Ana"}), http.StatusOK)
+	errorCode(t, e.asSite("PUT", one(hidden.ID, ""), ana, map[string]any{"name": "Otro"}), http.StatusNotFound, "not_found")
+	errorCode(t, e.asSite("PUT", one(hidden.ID, "/places"), ana, map[string]any{"place_ids": []int64{}}), http.StatusNotFound, "not_found")
+
+	// She makes one, puts in it the cavity she may edit, and may not put one she may not.
+	rec = e.asSite("POST", "/api/v1/systems", ana, map[string]any{"name": "De Ana", "description": "Un sistema"})
+	status(t, rec, http.StatusCreated)
+	made := decode[places.System](t, rec)
+	if made.CreatedBy != "Ana" {
+		t.Errorf("who made it: %q", made.CreatedBy)
+	}
+	status(t, e.asSite("PUT", one(made.ID, "/places"), ana, map[string]any{"place_ids": []int64{open.ID}}), http.StatusOK)
+	if rec := e.asSite("PUT", one(made.ID, "/places"), ana, map[string]any{"place_ids": []int64{closed.ID}}); rec.Code != http.StatusBadRequest && rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
+		t.Errorf("a cavity she may not know: %d", rec.Code)
+	}
+	// Deleting one is for the admins and the board, which she is not, as a member who is neither is not.
+	errorCode(t, e.asSite("DELETE", one(made.ID, ""), ana, nil), http.StatusForbidden, "forbidden")
+	errorCode(t, e.json("DELETE", one(made.ID, ""), e.member.token, nil), http.StatusForbidden, "forbidden")
 
 	// A moderator makes one, changes it, puts cavities in it, and deletes it.
 	rec = e.asSite("POST", "/api/v1/systems", moderator, map[string]any{"name": "Del moderador", "description": "Un sistema"})
 	status(t, rec, http.StatusCreated)
-	made := decode[places.System](t, rec)
-	if made.CreatedBy != "Moni" {
-		t.Errorf("who made it: %q", made.CreatedBy)
-	}
-	status(t, e.asSite("PUT", one(made.ID, ""), moderator, map[string]any{"name": "Del moderador 2", "description": "Otro"}), http.StatusOK)
-	rec = e.asSite("PUT", one(made.ID, "/places"), moderator, map[string]any{"place_ids": []int64{closed.ID}})
-	status(t, rec, http.StatusOK)
-	if got := decode[places.System](t, e.asSite("GET", one(made.ID, ""), moderator, nil)); got.Name != "Del moderador 2" || len(got.Places) != 1 {
-		t.Errorf("what the moderator made: %+v", got)
-	}
+	other := decode[places.System](t, rec)
+	status(t, e.asSite("PUT", one(other.ID, "/places"), moderator, map[string]any{"place_ids": []int64{closed.ID}}), http.StatusOK)
+	status(t, e.asSite("DELETE", one(other.ID, ""), moderator, nil), http.StatusNoContent)
 	status(t, e.asSite("DELETE", one(made.ID, ""), moderator, nil), http.StatusNoContent)
-	errorCode(t, e.asSite("GET", one(made.ID, ""), moderator, nil), http.StatusNotFound, "not_found")
 
-	// The members of the clients still do, as they did, and the page tells who may.
-	status(t, e.json("PUT", one(club.ID, ""), e.member.token, map[string]any{"name": "Sistema del club"}), http.StatusOK)
 	type me struct {
 		Can map[string]bool `json:"can"`
 	}
-	if got := decode[me](t, e.asSite("GET", "/api/v1/me", ana, nil)); got.Can["manage_systems"] {
-		t.Errorf("Ana: %+v", got)
-	}
-	if got := decode[me](t, e.asSite("GET", "/api/v1/me", moderator, nil)); !got.Can["manage_systems"] {
-		t.Errorf("a moderator: %+v", got)
-	}
-	if got := decode[me](t, e.json("GET", "/api/v1/me", e.member.token, nil)); !got.Can["manage_systems"] {
-		t.Errorf("a member: %+v", got)
+	for name, got := range map[string]me{
+		"Ana":       decode[me](t, e.asSite("GET", "/api/v1/me", ana, nil)),
+		"moderator": decode[me](t, e.asSite("GET", "/api/v1/me", moderator, nil)),
+		"member":    decode[me](t, e.json("GET", "/api/v1/me", e.member.token, nil)),
+	} {
+		if !got.Can["manage_systems"] {
+			t.Errorf("%s: %+v", name, got)
+		}
 	}
 }
 

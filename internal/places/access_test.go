@@ -112,37 +112,24 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 	about := regexp.MustCompile(`/api/v1/places/\{id\}`)
 	for _, line := range routes {
 		trimmed := strings.TrimSpace(line)
-		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectTrustedOrModerators(") && !strings.Contains(line, "a.ProtectPeople(") && !strings.Contains(line, "a.ProtectMembersOrModerators(") {
+		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectTrustedOrModerators(") && !strings.Contains(line, "a.ProtectPeople(") {
 			t.Errorf("a route that does not ask who is signed in: %s", trimmed)
 		}
 		if !strings.Contains(line, "h.gate(") && !isForClients(line) && !strings.Contains(line, `"GET /api/v1/me"`) {
 			t.Errorf("a route without the gate: %s", trimmed)
 		}
-		// What is open to the people who registered in the site is the places and their points and files, each
-		// by what the place says, and who is asking: never the systems, the mirror, the zones that exist, the
-		// reference data that is changed, what a client keeps of a place, or how open a place is.
+		// What is open to the people who registered in the site is what a person of a client can do, each by what the place or the
+		// system says and who is asking: the places, their points and files, how open they are and their grants (for whoever
+		// manages them), the systems, the mirror and /me. What stays for the clients is what is the client's and not a person's:
+		// the references that a client keeps of a place and the names it asks for, and the changes of the reference data, which are for
+		// admins.
 		if strings.Contains(line, "a.ProtectPeople(") {
 			path := regexp.MustCompile(`"[A-Z]+ ([^"]+)"`).FindStringSubmatch(line)[1]
-			// The list of the systems (to say which one a cavity is in) and how open a place is (for whoever manages it, which a
-			// person of the site who made a place does not: only the moderators do) are the exceptions.
-			// The systems are read by them (each as they may see its cavities) and changed by the members and the moderators only.
-			isGet := strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)
-			clientOnly := strings.Contains(path, "/references") ||
-				(strings.Contains(path, "/settings") && !strings.HasSuffix(path, "/settings/visibility")) ||
-				strings.Contains(path, "/refs") || (strings.Contains(path, "/systems") && !isGet)
+			clientOnly := strings.Contains(path, "/references") || strings.Contains(path, "/refs")
 			reference := regexp.MustCompile(`^/api/v1/places/(types|subtypes|geologies)`).MatchString(path)
 			if clientOnly || (reference && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)) ||
 				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me" && !strings.HasPrefix(path, "/api/v1/systems")) {
 				t.Errorf("a route that is open to the people of the site and should not be: %s", trimmed)
-			}
-		}
-		// The members and the moderators are for what changes the systems: nothing else is for the moderators
-		// that is not for any person of the site.
-		if strings.Contains(line, "a.ProtectMembersOrModerators(") {
-			path := regexp.MustCompile(`"([A-Z]+) ([^"]+)"`).FindStringSubmatch(line)
-			isSystem := strings.HasPrefix(path[2], "/api/v1/systems") && path[1] != "GET"
-			if !isSystem {
-				t.Errorf("a route open to the moderators of the site and should not be: %s", trimmed)
 			}
 		}
 		// The moderators of the site also pass for the reference data (and the zones, in their own package): nothing else.

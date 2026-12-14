@@ -130,12 +130,13 @@ of refusal and its piece in the application:
   Spain, ten a day). The editor picks a zone by a search and has «¿Falta tu zona?» to add one.
 - **Systems**: they read the list (only what they may know exists) and put a cavity in a system by
   editing it, which takes only if they may edit it and the whole system. The editor has the
-  selector. Creating or changing a system stays for the clients.
+  selector. Making and changing a system is open to them too, as to anybody (block B, below).
 - **How open a place is**: whoever manages the place changes it; as what a person of the site
   makes is granted to nobody, only the moderators do, and the page of a place has the panel for
-  whoever `manageable` says. The grants stay for the clients.
+  whoever `manageable` says. The grants are changed by whoever manages the place.
 
-The ones that stay for clients (references, the grants) never reach the application of the site.
+What stays for clients (the references that each keeps of a place) never reaches the application
+of the site.
 The mirror and the links to OpenStreetMap are open to them too (block C, below).
 
 ### 3b. The application grows until it does what the intranet does with the places
@@ -149,7 +150,7 @@ intranet uses it nothing is lost. The blocks, in the order they are done:
 | A. Texts | Access, description and sheet edited one at a time | already in the API |
 | D. List and map | Distance from here, sort by column, filters by type and state | none |
 | E. Compass | Bearing and distance to a place | none (in the browser) |
-| B. Systems | List, page of a system, its cavities and files | decided: members and moderators |
+| B. Systems | List, page of a system, its cavities and files | decided: everybody signed in |
 | F. Reference data | Types, subtypes, geologies and zones, for admins | decided: admins and moderators |
 | C. OpenStreetMap | Link a place to an element, layer of points | decided: everybody signed in |
 | G. Activities | Outings of the club that went to a place | belong to the intranet |
@@ -193,9 +194,9 @@ element.
 **B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
 one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of
 it, its files, and, for whoever may, editing, putting cavities in and out, and deleting). Who
-may is in `can.manage_systems` of `/me`: the members of the clients and the moderators of the
-site, who are not members of a group, so the routes that change systems ask for either of them;
-the people of the site read, each as they may see the cavities. The page of a place links to its
+may is in `can.manage_systems` of `/me`, which is true for everybody who is signed in: a system
+follows its cavities, so what a person may change is what they may edit in every one of them, and
+deleting one is for admin and board, as for a person of a client. The page of a place links to its
 system. The same call that the intranet makes (`PUT /systems/{id}/places` with the cavities whole)
 is the one the page makes.
 

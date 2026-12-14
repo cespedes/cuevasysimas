@@ -292,30 +292,6 @@ func (a *Authenticator) ProtectPeople(next http.HandlerFunc, roles ...string) ht
 	return a.RequireAuth(requirePerson(handler))
 }
 
-// ProtectMembersOrModerators is Protect for what is for the members of the clients and for the moderators of the site, who look
-// after the catalogue: whoever belongs to a group, and the person of the site that the catalogue trusts with the role of admin.
-// It is for the parts that are not a person's own (the systems of cavities, which join the places of many people), with the
-// rules of the places they touch still asked by the route.
-func (a *Authenticator) ProtectMembersOrModerators(next http.HandlerFunc, roles ...string) http.Handler {
-	var handler http.Handler = next
-	if len(roles) > 0 {
-		handler = RequireRole(roles...)(handler)
-	}
-	return a.RequireAuth(requireMemberOrModerator(handler))
-}
-
-// requireMemberOrModerator rejects the request unless the user belongs to a group or is a moderator of the site.
-func requireMemberOrModerator(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := UserFromContext(r.Context())
-		if !ok || (len(user.Groups) == 0 && !(user.Site && user.IsAdmin())) {
-			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 // requirePerson rejects the request unless the user is a person of the site or belongs to a group.
 func requirePerson(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

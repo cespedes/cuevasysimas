@@ -455,15 +455,15 @@ func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
 	if rec := do(http.MethodPost, "/api/v1/places", session, "https://cuevasysimas.es", place); rec.Code != http.StatusCreated {
 		t.Errorf("a change from the site: %d %s", rec.Code, rec.Body.String())
 	}
-	// The clients' parts are not for them.
+	// What is a person's and not a client's is theirs too.
 	if rec := do(http.MethodGet, "/api/v1/systems", session, "", nil); rec.Code != http.StatusOK {
 		t.Errorf("the list of systems is open to them, to say which one a cavity is in: %d", rec.Code)
 	}
 	if rec := do(http.MethodGet, "/api/v1/systems/1", session, "", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("a system that is not there for them is not found: %d", rec.Code)
 	}
-	if rec := do(http.MethodPost, "/api/v1/systems", session, "https://cuevasysimas.es", map[string]any{"name": "Uno"}); rec.Code != http.StatusForbidden {
-		t.Errorf("creating a system is for the clients: %d", rec.Code)
+	if rec := do(http.MethodPost, "/api/v1/systems", session, "https://cuevasysimas.es", map[string]any{"name": "Uno"}); rec.Code != http.StatusCreated {
+		t.Errorf("making a system is open to them, as to a person of a client: %d", rec.Code)
 	}
 	if rec := do(http.MethodGet, "/api/v1/osm/search?q=honda", session, "", nil); rec.Code != http.StatusOK {
 		t.Errorf("the mirror of OpenStreetMap is open to them: %d", rec.Code)
@@ -471,7 +471,7 @@ func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
 	if rec := do(http.MethodGet, "/api/v1/areas/geocode?q=valdemanco", session, "", nil); rec.Code != http.StatusOK {
 		t.Errorf("looking for a place by name is open to them: %d", rec.Code)
 	}
-	if rec := do(http.MethodGet, "/api/v1/areas/locate?lat=40.5&lon=-3.7", session, "", nil); rec.Code != http.StatusForbidden {
-		t.Errorf("locating a point sends its coordinates out, so it is for the members of the clients: %d", rec.Code)
+	if rec := do(http.MethodGet, "/api/v1/areas/locate?lat=40.5&lon=-3.7", session, "", nil); rec.Code != http.StatusOK {
+		t.Errorf("locating a point is open to them: %d", rec.Code)
 	}
 }

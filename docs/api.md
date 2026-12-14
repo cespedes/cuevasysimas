@@ -33,22 +33,24 @@ Contents:
 - **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
   of the reference data (`GET` only), of the zones (they read the tree and add a zone where it is
   missing), of the systems (they read them), and of how open a place is (for whoever manages it)
-  with the cookie of their session instead of an assertion. The moderators of the site also change
-  the systems. They read the mirror of OpenStreetMap and link a place to an element of it where they
-  may edit the place, and look for a place by name on a map (`/areas/geocode`). A request with the cookie that changes something (anything but `GET`, `HEAD`
-  and `OPTIONS`) has to say that it comes from the site (its `Origin`, or else its `Referer`):
-  another origin is `403 forbidden`, an unknown session `401 unauthorized`, and a bearer assertion,
-  if there is one, wins over the cookie. They are *registered* (in no group): they see and edit what
-  a place leaves open to the registered, and the rest of the API (creating or changing a system,
-  changing or deleting a zone, locating, references, the grants of a place, deleting) is `403
-  forbidden` to them. How open a place is can only be changed by whoever manages it, which for them
-  is the moderators: a place that a person of the site makes is granted to nobody. Their changes are
-  limited (`/me` says the numbers): `429 too_many_changes` (changes of places and creations),
-  `too_many_uploads`, `too_many_reports`, `too_many_zones`; texts and points are limited (`400
-  text_too_long`, `too_many_points`) and they attach only images and PDFs (`400
-  file_type_not_allowed`). The members of a client are not limited, and the places they make start
-  private as always; those that a person of the site makes start open to the registered, to see and
-  to edit, and granted to nobody.
+  with the cookie of their session instead of an assertion. They also read the mirror of
+  OpenStreetMap and link a place to an element of it where they may edit the place, look a place up
+  (`/areas/geocode`, `/areas/locate`), and make and change systems, each as the places allow. A
+  request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
+  say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
+  forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
+  over the cookie. They are *registered* (in no group): they see and edit what a place leaves open
+  to the registered, and what is for admins (changing the reference data, changing, deleting or
+  merging a zone, deleting a system) or is a client's and not a person's (the references and `GET
+  /places/refs`) is `403 forbidden` to them. The moderators of the site are admins, so they do those
+  that are for admins, except merging zones. How open a place is, its grants and its deletion are
+  for whoever manages the place, which for a person of the site is the moderators: a place that a
+  person of the site makes is granted to nobody. Their changes are limited (`/me` says the numbers):
+  `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`,
+  `too_many_zones`; texts and points are limited (`400 text_too_long`, `too_many_points`) and they
+  attach only images and PDFs (`400 file_type_not_allowed`). The members of a client are not
+  limited, and the places they make start private as always; those that a person of the site makes
+  start open to the registered, to see and to edit, and granted to nobody.
 - **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
   admins manage the reference data, and their admins and board members (the roles `admin` and
   `board`) *moderate*: they see, change and manage every place. The same roles of an issuer that is
@@ -296,7 +298,7 @@ metres above sea level.
   candidate again. Doing it on a place that has none is no error.
   - returns: 200 `Place`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **POST** `/places/{id}/links/osm/review` — *Any person in a group, or a moderator of the site*.
+- **POST** `/places/{id}/links/osm/review` — *Any person in a group, or of the site*.
   Says that somebody has looked at what changed in the element of the place: what the element is now
   becomes what the place has seen of it, so `osm_changes` is empty until it changes again. Nothing
   else changes, not even `updated_at`.
@@ -403,9 +405,9 @@ identifiers.
 
 A system is a group of cavities that are connected underground: a name, a description and files of
 its own, and the cavities that form it (each is a place of its own, in at most one system, and only
-a cavity can be in one). Any person in a group, and any moderator of the site, creates and changes
-systems and sets their cavities and files, and the people of the site read them; deleting one is
-for admin and board (a moderator of the site is admin). **A system has no rules of its own: it
+a cavity can be in one). Any person in a group, or of the site, creates and changes systems and
+sets their cavities and files; deleting one is for admin and board (a moderator of the site is
+admin). **A system has no rules of its own: it
 follows its cavities.** A person sees the cavities of it that they may see, and a system none of
 whose cavities they see is not there for them (404, and not in the list); one with no cavities is
 there for any person in a group. They change a system, its files and its cavities (and delete it,
@@ -422,7 +424,7 @@ issuers to change, and for the moderators of the site.
   (`system_id` of `POST` and `PUT /places`, which puts it there only if they may edit it and
   every cavity of the system).
   - returns: 200 `[SystemListItem]`
-- **POST** `/systems` — *Any person in a group, or a moderator of the site*. Creates a system.
+- **POST** `/systems` — *Any person in a group, or of the site*. Creates a system.
   - body: `name*` (at most 200 characters, unique ignoring case), `description`
   - returns: 201 `System`
   - errors: 400 `invalid_body`, `system_name_required`, `system_name_too_long`; 409
@@ -432,7 +434,7 @@ issuers to change, and for the moderators of the site.
   `technical_sheet`, its own `files` and its other `points`).
   - returns: 200 `System`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}` — *Any person in a group, or a moderator of the site*. Replaces the name
+- **PUT** `/systems/{id}` — *Any person in a group, or of the site*. Replaces the name
   and the description.
   - body: the same as creating
   - returns: 200 `System`
@@ -441,7 +443,7 @@ issuers to change, and for the moderators of the site.
   system. Deletes a system with its files; its cavities stay, in no system.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}/places` — *Any person in a group, or a moderator of the site*. Makes the
+- **PUT** `/systems/{id}/places` — *Any person in a group, or of the site*. Makes the
   cavities of the system exactly the given ones: the others are left in no system, and one that was
   in another system moves to this. A repeated id counts once, and a refused change changes nothing.
   - body: `place_ids*`
@@ -452,7 +454,7 @@ issuers to change, and for the moderators of the site.
   of a place*: the photos and documents of the system, with the same body, limits, errors and
   permissions (the system's: whoever attached a file removes it, and the moderators remove any).
   They are `PlaceFile`s with a `system_id`. Reading them (also for the people of the site) needs the
-  content of the system, and the rest the right to edit it and to be a member or a moderator.
+  content of the system, and the rest the right to edit it.
 
 A cavity says which system it is in with `system_id` when it is created or edited (`POST` and `PUT
 /places`), and `GET /places` and `GET /places/{id}` give `system_id` and `system`.
@@ -523,10 +525,11 @@ is for admin and for the moderators of the site, and merging them for admin alon
     each with its `ancestors`. An empty text finds nothing.
   - returns: 200 `[Area]`
   - errors: 400 `invalid_id` (a `parent_id` that is not a number); 404 `not_found`
-- **GET** `/areas/locate` — *Any person in a group*. Proposes the zone a point is in, asking a
-  Nominatim instance (OpenStreetMap's geocoder): the municipality by the INE code of its `ref:ine`
-  (only in Spain) when the seed has it, else the country by its ISO code. It is a help, not a fact;
-  the answer is kept for a day, and the requests to the instance are spaced a second apart.
+- **GET** `/areas/locate` — *Any person in a group, or of the site*. Proposes the zone a point is
+  in, asking a Nominatim instance (OpenStreetMap's geocoder): the municipality by the INE code of
+  its `ref:ine` (only in Spain) when the seed has it, else the country by its ISO code. It is a
+  help, not a fact; the answer is kept for a day, and the requests to the instance are spaced a
+  second apart.
   - query: `lat*`, `lon*`
   - returns: 200 `{area}`, an `Area` with its `ancestors`, or `null` when none is known or the
     lookup is off (`NOMINATIM_URL=off`)

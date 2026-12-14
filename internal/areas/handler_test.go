@@ -974,14 +974,14 @@ func TestThePeopleOfTheSiteReadTheZonesAndNothingMore(t *testing.T) {
 		t.Errorf("the zones that match, with the zones they are in: %v %s", err, rec.Body.String())
 	}
 	status(t, do("GET", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), nil), http.StatusOK)
-	// Looking for a place by name sends only the text they typed, so it is open to them (locating a point is not).
+	// Looking a place up, by name or by its coordinates, is open to them as to a person of a client.
 	status(t, do("GET", "/api/v1/areas/geocode?q=madrid", nil), http.StatusOK)
+	status(t, do("GET", "/api/v1/areas/locate?lat=40.5&lon=-3.7", nil), http.StatusOK)
 
 	for _, r := range []struct {
 		method, path string
 		body         any
 	}{
-		{"GET", "/api/v1/areas/locate?lat=40.5&lon=-3.7", nil},
 		{"PUT", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), map[string]any{"name": "Otro"}},
 		{"DELETE", fmt.Sprintf("/api/v1/areas/%d", e.valdemanco), nil},
 		{"POST", fmt.Sprintf("/api/v1/areas/%d/merge", e.valdemanco), map[string]any{"into_id": e.madrid}},
@@ -1034,7 +1034,7 @@ func decodeArea(t *testing.T, rec *httptest.ResponseRecorder) areas.Area {
 	return a
 }
 
-// Only reading the zones, adding one and looking a place up by name is open to the people of the site: the routes that are, are
+// Only reading the zones, adding one and looking a place up is open to the people of the site: the routes that are, are
 // those and no other.
 func TestOnlyReadingAndAddingZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
 	src, err := os.ReadFile("handler.go")
@@ -1047,11 +1047,11 @@ func TestOnlyReadingAndAddingZonesIsOpenToThePeopleOfTheSite(t *testing.T) {
 			continue
 		}
 		open++
-		if !strings.Contains(line, `"GET /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/{id}"`) && !strings.Contains(line, `"POST /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/geocode"`) {
+		if !strings.Contains(line, `"GET /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/{id}"`) && !strings.Contains(line, `"POST /api/v1/areas"`) && !strings.Contains(line, `"GET /api/v1/areas/geocode"`) && !strings.Contains(line, `"GET /api/v1/areas/locate"`) {
 			t.Errorf("a route open to the people of the site that should not be: %s", strings.TrimSpace(line))
 		}
 	}
-	if open != 4 {
-		t.Errorf("%d routes of the zones are open to the people of the site, want the two that read, the one that adds and the geocoder", open)
+	if open != 5 {
+		t.Errorf("%d routes of the zones are open to the people of the site, want the two that read, the one that adds and the two that look a place up", open)
 	}
 }
