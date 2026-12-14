@@ -122,11 +122,14 @@ function leadOf(place) {
   return [place.type_name, place.subtype, place.where].filter(Boolean).join(' · ');
 }
 
-// What the person may do with the place: edit it (if they may change any part of it), see its history and report it.
+// What the person may do with the place: edit it (if they may change any part of it), see its history, report it and, if they manage
+// it, set its permissions.
 function actionsOf(place) {
   const actions = [];
   if ((place.editable || []).includes('place')) actions.push('edit');
   actions.push('history', 'report');
+  // Whoever manages the place also sets who sees it and who it is granted to.
+  if (place.manageable) actions.push('permissions');
   return actions;
 }
 

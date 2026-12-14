@@ -690,7 +690,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
         }),
         h('a', { href: cancelUrl || '/', text: 'Cancelar' }),
       ),
-      deleteBox,
+      ...(deleteBox ? [deleteBox] : []),
     );
     fill(root, form);
   }

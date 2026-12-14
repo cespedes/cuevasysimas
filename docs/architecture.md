@@ -177,7 +177,8 @@ work with no script), as far as the place says:
   distance from there using `shared/bearing.js`; `text-edit.js` and `text-edit-view.js` change one
   long text of the place on its own (access, description, sheet) with a PATCH on the revision the
   page has; `visibility.js` and `visibility-view.js` are the panel that says how open a place is,
-  drawn only where the place says the person manages it). `place-form.js` and `place-history.js` are
+  and `grants.js` and `grants-view.js` the one that says who it is granted to, both in the page of
+  the permissions (`permissions-view.js`, only for whoever manages the place). `place-form.js` and `place-history.js` are
   the logic with no page in it (values, the body of the API, the merge of an edit made on a place
   that changed, what a revision says), `place-editor.js`, `history-view.js` and `report-view.js`
   draw it, `dom.js` builds the page with text only, and `site-host.js` is what the pieces ask of the

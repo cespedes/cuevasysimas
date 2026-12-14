@@ -218,7 +218,7 @@ func TestMakingAPlace(t *testing.T) {
 	if len(history) != 2 || history[1].Kind != "create" || history[0].Summary != "Puntos del lugar" {
 		t.Errorf("history: %+v", history)
 	}
-	if got := ana.get(redirectedTo(created)).Body.String(); !strings.Contains(got, "El lugar se ha añadido") || !strings.Contains(got, "Editar") || !strings.Contains(got, "Gestionar o borrar el lugar") || !strings.Contains(got, `id="place-map"`) || !strings.Contains(got, "40.85000, -3.65000") {
+	if got := ana.get(redirectedTo(created)).Body.String(); !strings.Contains(got, "El lugar se ha añadido") || !strings.Contains(got, "Editar") || !strings.Contains(got, ">Borrar el lugar</a>") || !strings.Contains(got, `id="place-map"`) || !strings.Contains(got, "40.85000, -3.65000") {
 		t.Errorf("the page for her: %s", got)
 	} else if !strings.Contains(got, "<td>Aparcamiento</td>") || strings.Contains(got, "<td>parking</td>") {
 		t.Errorf("a point says what it is in words: %s", got)
@@ -244,6 +244,72 @@ func TestMakingAPlace(t *testing.T) {
 		if wantCoordinates != strings.Contains(cache, "private") {
 			t.Errorf("cache of lugares.json (signed in: %v): %q", session != "", cache)
 		}
+	}
+}
+
+// Whoever made a place deletes it from the page of the site, with a confirmation that is a page of its own; another person does not.
+func TestDeletingAPlaceFromThePageOfTheSite(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	bea := s.as(s.signUp("Bea", "bea@example.com", "600000002", 12))
+
+	ok := newPlaceForm("Cueva del Agua", e.area)
+	ok.Set("zone_choice", strconv.FormatInt(e.area, 10))
+	created := ana.post("/lugares/nuevo", ok)
+	path := strings.TrimSuffix(redirectedTo(created), "?aviso=creado")
+
+	if got := ana.get(path).Body.String(); !strings.Contains(got, `href="`+path+`/borrar"`) {
+		t.Errorf("the page of the place offers its maker to delete it: %s", got)
+	}
+	if got := bea.get(path).Body.String(); strings.Contains(got, "/borrar") {
+		t.Errorf("and does not offer it to another person: %s", got)
+	}
+	confirm := ana.get(path + "/borrar")
+	if confirm.Code != http.StatusOK || !strings.Contains(confirm.Body.String(), "Cueva del Agua") || !strings.Contains(confirm.Body.String(), `action="`+path+`/borrar"`) {
+		t.Errorf("the confirmation: %d %s", confirm.Code, confirm.Body.String())
+	}
+	if rec := bea.get(path + "/borrar"); rec.Code != http.StatusForbidden {
+		t.Errorf("another person: %d", rec.Code)
+	}
+	if rec := bea.post(path+"/borrar", url.Values{}); rec.Code != http.StatusForbidden {
+		t.Errorf("another person deleting: %d", rec.Code)
+	}
+	if rec := ana.do(http.MethodPost, path+"/borrar", url.Values{}, "https://evil.example"); rec.Code != http.StatusForbidden {
+		t.Errorf("from another site: %d", rec.Code)
+	}
+	if rec := ana.post(path+"/borrar", url.Values{}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "se ha borrado") {
+		t.Errorf("deleting: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := ana.get(path); rec.Code != http.StatusNotFound {
+		t.Errorf("the place is gone: %d", rec.Code)
+	}
+}
+
+// Whoever manages a place gets to its permissions from its page; another person is told they cannot.
+func TestThePermissionsOfAPlaceAreAPageOfTheApplication(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	bea := s.as(s.signUp("Bea", "bea@example.com", "600000002", 12))
+	ok := newPlaceForm("Cueva del Agua", e.area)
+	ok.Set("zone_choice", strconv.FormatInt(e.area, 10))
+	path := strings.TrimSuffix(redirectedTo(ana.post("/lugares/nuevo", ok)), "?aviso=creado")
+
+	if got := ana.get(path).Body.String(); !strings.Contains(got, `href="/app`+path+`/permisos"`) {
+		t.Errorf("the page offers its maker the permissions: %s", got)
+	}
+	if got := bea.get(path).Body.String(); strings.Contains(got, "/permisos") {
+		t.Errorf("and does not offer them to another person")
+	}
+	page := ana.get("/app" + path + "/permisos")
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "place-permissions-page.js") {
+		t.Errorf("the page: %d %s", page.Code, page.Body.String())
+	}
+	if rec := bea.get("/app" + path + "/permisos"); rec.Code != http.StatusForbidden {
+		t.Errorf("another person: %d", rec.Code)
 	}
 }
 

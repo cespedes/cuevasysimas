@@ -43,7 +43,7 @@ const fileUrl = (ownerId, fileId, kind = 'places') =>
   `/api/v1/${kind}/${ownerId}/files/${fileId}/file`;
 
 // The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `new` (a new place, from an element of OpenStreetMap or not), `catalogue` (the reference data) and `zones`, `systems`, `system` (`place` is then { id }), `moderation`, `compass` (the point to go to), or one of the pages of the
-// application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
+// application about a place: `edit`, `history`, `report` and `permissions`. `flash` is the word of the notice that the page of a
 // place shows (it knows them).
 function link(kind, place, flash) {
   const app = (suffix) => `/app/lugares/${place.id}${suffix}`;
@@ -56,6 +56,8 @@ function link(kind, place, flash) {
       return app('/historial');
     case 'report':
       return app('/avisar');
+    case 'permissions':
+      return app('/permisos');
     case 'list':
       return '/app/lugares';
     case 'new': {

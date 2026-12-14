@@ -14,6 +14,7 @@ import (
 	"github.com/cespedes/cuevasysimas/internal/access"
 	"github.com/cespedes/cuevasysimas/internal/areas"
 	"github.com/cespedes/cuevasysimas/internal/httpapi"
+	"github.com/cespedes/cuevasysimas/internal/people"
 	"github.com/cespedes/cuevasysimas/internal/places"
 	"github.com/cespedes/cuevasysimas/internal/publicplaces"
 )
@@ -28,6 +29,7 @@ type Editor interface {
 	LatestRevision(ctx context.Context, id int64) (int, error)
 	CheckEditRate(ctx context.Context, account int64, creating bool) error
 	Report(ctx context.Context, placeID, account int64, reason string) error
+	DeletePlace(ctx context.Context, id int64) error
 	PlaceFiles(ctx context.Context, placeID int64) ([]places.File, error)
 	AttachPlaceFile(ctx context.Context, placeID, account int64, title *string, name string, content []byte) (places.File, error)
 	DetachPlaceFile(ctx context.Context, placeID, fileID, account int64, privileged bool) (places.File, error)
@@ -81,11 +83,14 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	app("/editar", appPageSpec{title: "Editar", script: "place-edit-page.js", plain: "/editar", needsEdit: true})
 	app("/historial", appPageSpec{title: "Historial de", script: "place-history-page.js", plain: "/historial"})
 	app("/avisar", appPageSpec{title: "Avisar de un problema en", script: "place-report-page.js", plain: "/avisar"})
+	app("/permisos", appPageSpec{title: "Permisos de", script: "place-permissions-page.js", needsManage: true})
 	post("/lugares/{slug}/editar", h.editSubmit)
 	get("/lugares/{slug}/historial", h.historyPage)
 	post("/lugares/{slug}/restaurar", h.restoreSubmit)
 	get("/lugares/{slug}/avisar", h.reportForm)
 	post("/lugares/{slug}/avisar", h.reportSubmit)
+	get("/lugares/{slug}/borrar", h.deletePlaceForm)
+	post("/lugares/{slug}/borrar", h.deletePlaceSubmit)
 	get("/lugares/{slug}/ficheros/{id}", h.fileServe)
 	post("/lugares/{slug}/ficheros", h.fileUpload)
 	post("/lugares/{slug}/ficheros/{id}/quitar", h.fileRemove)
@@ -748,6 +753,8 @@ func (h *Handler) appPlaces(w http.ResponseWriter, r *http.Request) {
 type appPageSpec struct {
 	title, script, plain string
 	needsEdit, withMap   bool
+	// needsManage is for the pages of whoever manages the place (who made it, the moderators…).
+	needsManage bool
 }
 
 // appNewPlace is the page of the application that adds a place: the shell with no place, whose script does the rest.
@@ -804,6 +811,10 @@ func (h *Handler) appPage(spec appPageSpec) http.HandlerFunc {
 		}
 		if spec.needsEdit && !h.canEdit(p, r) {
 			h.message(w, r, http.StatusForbidden, spec.title, "Este lugar no se puede editar desde aquí.", "Si quieres corregir algo, usa «Avisar de un problema».")
+			return
+		}
+		if spec.needsManage && !p.CanManage(viewerOf(r), h.now()) {
+			h.message(w, r, http.StatusForbidden, spec.title, "Solo quien gestiona este lugar puede cambiar sus permisos.", "Quien lo ha creado lo gestiona.")
 			return
 		}
 		title := p.Name
@@ -1029,5 +1040,56 @@ func (h *Handler) reportSubmit(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.notify(fmt.Sprintf("🚩 %s avisa de un problema en el lugar «%s»: %s\n%s", person.DisplayName, p.Name, strings.TrimSpace(reason), h.canonical(h.placeLink(p)+"/historial")))
 		h.message(w, r, http.StatusOK, "Gracias", "Hemos recibido tu aviso.", "Alguien lo revisará. Mientras tanto, si es algo que puedes corregir tú, puedes editar el lugar.")
+	}
+}
+
+// ---- deleting
+
+// managedPlace is the place of the path when the person is signed in and manages it (who made it, the moderators…): it answers
+// the others and says false.
+func (h *Handler) managedPlace(w http.ResponseWriter, r *http.Request) (people.Person, places.Place, bool) {
+	person, ok := h.signedIn(w, r)
+	if !ok {
+		return people.Person{}, places.Place{}, false
+	}
+	p, seen, ok := h.placeOf(w, r)
+	if !ok {
+		return people.Person{}, places.Place{}, false
+	}
+	if !p.CanManage(person.Viewer(), h.now()) {
+		h.message(w, r, http.StatusForbidden, "Borrar el lugar", "Solo quien gestiona «"+seen.Name+"» puede borrarlo.", "Quien lo ha creado lo gestiona; si no eres tú, avisa de un problema para que lo revise alguien.")
+		return people.Person{}, places.Place{}, false
+	}
+	return person, p, true
+}
+
+func (h *Handler) deletePlaceForm(w http.ResponseWriter, r *http.Request) {
+	_, p, ok := h.managedPlace(w, r)
+	if !ok {
+		return
+	}
+	data := h.accountPageData(r, "Borrar el lugar")
+	data.Message, data.HistoryLink = p.Name, h.placeLink(p)
+	h.render(w, http.StatusOK, "place_delete", data)
+}
+
+func (h *Handler) deletePlaceSubmit(w http.ResponseWriter, r *http.Request) {
+	person, p, ok := h.managedPlace(w, r)
+	if !ok {
+		return
+	}
+	switch err := h.editor.DeletePlace(r.Context(), p.ID); {
+	case errors.Is(err, places.ErrInUse):
+		h.message(w, r, http.StatusConflict, "Borrar el lugar", "Hay otros servicios que usan este lugar: no se puede borrar.")
+	case err != nil:
+		slog.Error("could not delete a place", "error", err)
+		h.message(w, r, http.StatusInternalServerError, "Borrar el lugar", "Ha habido un problema. Inténtalo de nuevo en unos minutos.")
+	default:
+		where := ""
+		if p.Where != "" {
+			where = " en " + p.Where
+		}
+		h.notify(fmt.Sprintf("🗑️ %s ha borrado el lugar «%s»%s.", person.DisplayName, p.Name, where))
+		h.message(w, r, http.StatusOK, "Lugar borrado", "«"+p.Name+"» se ha borrado, con sus puntos y sus ficheros.")
 	}
 }

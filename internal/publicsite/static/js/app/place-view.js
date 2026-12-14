@@ -3,7 +3,6 @@ import { placeMarker, pointMarker } from '../shared/map-places.js';
 import { detailRows } from './details-view.js';
 import { fill, h } from './dom.js';
 import { mountFiles } from './files-view.js';
-import { mountVisibility } from './visibility-view.js';
 import { mayHaveFiles } from './files.js';
 import { messageFor } from './messages.js';
 import {
@@ -29,6 +28,7 @@ const ACTIONS = {
   edit: { text: 'Editar', primary: true },
   history: { text: 'Historial' },
   report: { text: 'Avisar de un problema' },
+  permissions: { text: 'Permisos' },
 };
 
 function drawMap(L, element, data) {
@@ -62,8 +62,6 @@ async function mountPlace(root, host, L, placeId) {
   const guide = canGuide();
   const details = detailRows(host, detailsOf(place), guide);
 
-  // Whoever manages the place (the moderators, for what the people of the site made) says how open it is.
-  const visibilityBox = place.manageable ? h('div', { class: 'visibility-box' }) : null;
   // Whoever manages the place (and whoever made it does) may delete it.
   const deleteBox = place.manageable ? h('div', { class: 'delete-box' }) : null;
   const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
@@ -157,7 +155,6 @@ async function mountPlace(root, host, L, placeId) {
     after.map((t) => t.box),
     osmBox,
     filesBox,
-    visibilityBox,
     deleteBox,
     h(
       'p',
@@ -179,7 +176,6 @@ async function mountPlace(root, host, L, placeId) {
   if (map && mapBox) drawMap(L, mapBox, map);
   if (osmBox) mountOsm(osmBox, host, place);
   if (filesBox) await mountFiles(filesBox, host, place);
-  if (visibilityBox) mountVisibility(visibilityBox, host, place);
   if (deleteBox) mountDelete(deleteBox, host, place);
 }
 

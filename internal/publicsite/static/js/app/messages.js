@@ -32,6 +32,9 @@ const MESSAGES = {
   visibility_too_open:
     'Dónde está, el contenido y quién lo cambia no pueden estar más abiertos que el lugar.',
   place_protected: 'Un lugar protegido no puede estar abierto a nadie.',
+  invalid_grant: 'Ese permiso no vale: revisa la organización, el nombre y qué puede hacer.',
+  duplicate_grant: 'Esa persona o grupo ya tiene un permiso.',
+  too_many_grants: 'Un lugar tiene como mucho 50 permisos.',
   system_name_required: 'Escribe el nombre del sistema.',
   system_name_too_long: 'El nombre del sistema es demasiado largo: como mucho 200 caracteres.',
   duplicate_system: 'Ya hay un sistema con ese nombre.',

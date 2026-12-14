@@ -121,9 +121,17 @@ Managing allows:
 
 `GET /places/{id}` says `manageable` when the person manages the place, which is what an
 application uses to show the panel of how open it is and the button to delete it. In the site,
-whoever manages a place finds «Gestionar o borrar el lugar» on its page, which leads to the page of
-the application (`/app/lugares/{id}`) where the panel and «Borrar el lugar» are, and the button is
-also at the end of the form that edits the place.
+whoever manages a place finds «Borrar el lugar» on its page: it leads to a page that asks to be
+sure (`/lugares/{slug}/borrar`) and deletes with a form, with no script. The application has the
+same button on the page of the place and at the end of the form that edits it.
+
+The permissions are a page of the application, `/app/lugares/{id}/permisos`, offered as
+«Permisos» to whoever manages the place (and refused to everybody else). It has the panel of how
+open the place is (the levels and `protected`) and the list of who it is granted to: each grant
+shows what it is for (a group, a role or a whole organization; the person who made the place is
+there as a person) and its level, which can be changed, and can be removed. A grant for a group, a
+role or an organization is added by naming the client that vouches for it, as in `GET /me`'s
+`issuer`, and what it can do.
 
 ## 4. What each kind may do with each element
 

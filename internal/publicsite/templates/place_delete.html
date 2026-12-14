@@ -1,0 +1,10 @@
+{{define "content"}}
+<nav class="crumbs" aria-label="Migas"><a href="{{.HistoryLink}}">Volver al lugar</a></nav>
+<h1>Borrar el lugar</h1>
+<p class="lead">«{{.Message}}»</p>
+<form class="form" method="post" action="{{.HistoryLink}}/borrar">
+  <p>Se borrará el lugar con sus puntos, su historial y sus ficheros. No se puede deshacer.</p>
+  <button type="submit" class="danger">Borrar el lugar</button>
+  <a href="{{.HistoryLink}}">Cancelar</a>
+</form>
+{{end}}

@@ -226,3 +226,8 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .map-search-results li.map-search-heading { margin-top: 8px; padding: 3px 4px; font-size: .8rem; font-weight: 700; color: var(--ink); border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .03em; }
 .map-search-results li.map-search-heading:first-child { margin-top: 0; }
 .map-search-results button:hover, .map-search-results button:focus-visible { background: var(--soft); }
+a.button.danger { background: #a1453d; color: #fff; border: 0; }
+.grant-list { list-style: none; margin: .5rem 0 1rem; padding: 0; }
+.grant { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+.grant-who { flex: 1 1 14rem; }
+.grant-add h3 { margin: 1rem 0 .25rem; font-size: 1.05rem; }

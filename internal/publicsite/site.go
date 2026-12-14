@@ -112,7 +112,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
-	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "app_place", "app_places", "history", "report", "moderation", "moderation_person"} {
+	for _, name := range []string{"home", "place", "notice", "privacy", "notfound", "register", "registration", "confirm", "signin", "signin_sent", "converter", "account", "delete", "message", "place_form", "app_place", "app_places", "history", "report", "place_delete", "moderation", "moderation_person"} {
 		parts := []string{"templates/layout.html", "templates/" + name + ".html"}
 		if strings.HasPrefix(name, "moderation") {
 			parts = append(parts, "templates/moderation_changes.html") // The list of changes the two pages share.
