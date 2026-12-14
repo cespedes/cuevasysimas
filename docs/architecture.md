@@ -93,7 +93,7 @@ work with no script), as far as the place says:
 - **What a place says** (`places.Visibility` and its grants): three levels of who *sees* (the place,
   where it is, what is said of it), each `private`, `registered` or `public`, and who *edits*
   (`private` or `registered`). Those the place is granted to (a person, an organization, a group, a
-  role: `contract.md`, "Who may do what") see all of it and edit or manage it by their level; the
+  role: `permissions.md`) see all of it and edit or manage it by their level; the
   moderators do everything. A person may change a part if a rule says they may write it **and** they
   may see it: the form shows only those parts, and what a
   person may not change stays as it is whatever is sent (`places.Service.Edit`). A place made in

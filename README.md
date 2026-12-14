@@ -8,7 +8,8 @@ CSS and no JavaScript on its pages, and no dependency that is not indispensable.
 The catalogue was born inside the intranet of the Club de Espeleología Katiuskas, which is its first
 client: the members of the club edit the places there, and this project keeps them and shows to
 everybody what each place's visibility allows. See [`docs/architecture.md`](docs/architecture.md)
-for how it fits together and [`docs/contract.md`](docs/contract.md) for how a client talks to it.
+for how it fits together, [`docs/contract.md`](docs/contract.md) for how a client talks to it and
+[`docs/permissions.md`](docs/permissions.md) for who may do what.
 
 - **A public site** that search engines can read and that works with no script: the home page is a
   map of the places with a search, a page for each place (with a small map), `sitemap.xml` and
@@ -27,7 +28,7 @@ for how it fits together and [`docs/contract.md`](docs/contract.md) for how a cl
   database, whoever makes it. What a place shows and who may edit it is a setting of the place:
   three audiences (the club, the registered, anybody), and the club is one group among others
   (`docs/architecture.md`, "Editing in the site"). Other organizations are clients like the club: a
-  place is granted to people, groups and organizations (`docs/contract.md`, "Who may do what").
+  place is granted to people, groups and organizations (`docs/permissions.md`).
 - **Moderation**: the people made moderators with the command `moderator` read and close the
   reports, see what people changed lately, undo what somebody did across many places and suspend
   an account (`docs/architecture.md`, "Moderation"), in pages and as routes of the API
@@ -78,7 +79,7 @@ recreate the test database. Before a commit: `go fmt`, `go build`, `go vet`, `go
 | `internal/assertion`, `auth` | the signed assertions of the clients, and who is asking |
 | `internal/publicplaces`, `publicsite` | the public API and the public pages |
 | `db/migrations` | the schema (`catalogue`), with goose |
-| `docs/` | architecture, contract, API, database, deployment, roadmap |
+| `docs/` | architecture, contract, permissions, API, database, deployment, roadmap |
 
 ## Licence
 

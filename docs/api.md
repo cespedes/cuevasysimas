@@ -308,29 +308,29 @@ metres above sea level.
   else changes, not even `updated_at`.
   - returns: 200 `Place`
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `place_not_linked`
-- **POST** `/places/{id}/points` — *Any person in a group*. Adds one of the other points of a place.
+- **POST** `/places/{id}/points` — *Any person in a group, or of the site*. Adds one of the other points of a place.
   Adding, changing or removing one counts as a change of the place (`updated_by`, `updated_at`).
   - body: `kind*` (`parking`, `approach`, `waypoint`, `access` or `other`), `lat*`, `lon*`,
     `altitude_m` (-500 to 9000, optional), `name`, `note`
   - returns: 201 `PlacePoint`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_point_kind`, `invalid_coordinates`,
     `invalid_altitude`; 404 `not_found`
-- **PUT** `/places/{id}/points/{pointId}` — *Any person in a group*. Replaces every field of a
+- **PUT** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Replaces every field of a
   point.
   - body: the same as creating
   - returns: 200 `PlacePoint`
   - errors: as creating; 404 `not_found` (also for a point of another place)
-- **DELETE** `/places/{id}/points/{pointId}` — *Any person in a group*. Removes a point.
+- **DELETE** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Removes a point.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
-- **GET** `/places/{id}/files` — *Any person in a group*. The files of a place (photos,
+- **GET** `/places/{id}/files` — *Any person in a group, or of the site*. The files of a place (photos,
   topographies, permits, documents), oldest first. The files are **not more open than the
   location**: a photo says where a place is, so whoever may see what is said of a place and not
   where it is has no files of it, to see, to download or to attach (`403 forbidden`, in the three
   routes that read or add them).
   - returns: 200 `[PlaceFile]`
   - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`
-- **POST** `/places/{id}/files` — *Any person in a group*. Attaches a file. Like a point, it counts
+- **POST** `/places/{id}/files` — *Any person in a group, or of the site*. Attaches a file. Like a point, it counts
   as a change of the place (`updated_by`, `updated_at`): a revision with the note «Fichero
   añadido: <name>» and no change of state.
   - body: multipart form, `file*` (10 MiB at most) and `title` (a caption, 200 characters at most)
@@ -338,7 +338,7 @@ metres above sea level.
   - errors: 400 `invalid_id`, `invalid_body`, `file_required`, `file_title_too_long`,
     `file_type_not_allowed` (a person of the site: only images and PDFs); 404 `not_found`; 413
     `file_too_large`; 429 `too_many_uploads` (a person of the site)
-- **GET** `/places/{id}/files/{fileId}/file` — *Any person in a group*. The bytes. A PDF or an image
+- **GET** `/places/{id}/files/{fileId}/file` — *Any person in a group, or of the site*. The bytes. A PDF or an image
   (decided from its bytes) is shown by the browser, anything else is downloaded and sandboxed;
   `?download=1` forces a download.
   - errors: 400 `invalid_id`; 404 `not_found`

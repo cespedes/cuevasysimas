@@ -60,6 +60,9 @@ lines are in `internal/assertion` (`Sign`), and are copied, not shared.
 
 ## Who may do what
 
+The whole of it, with a table of what each kind of person may do with each element, is in
+[`permissions.md`](permissions.md); this section is what a client has to know of it.
+
 The catalogue knows no club, no organization and no group by name: a person is what the assertion
 says, and each place says to whom it is open.
 
