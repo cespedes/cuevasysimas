@@ -168,14 +168,28 @@ func sortedGrants(grants []Grant) []Grant {
 	return out
 }
 
+// OwnerGrant is the grant that whoever makes a place has on it: they manage it. It is to the person, not to the
+// groups they are in, so it stays with them whatever groups they leave or join. It is none for a viewer that cannot
+// be named as a principal.
+func OwnerGrant(creator access.Viewer) []Grant {
+	if creator.Issuer == "" || creator.Subject == "" {
+		return nil
+	}
+	principal := access.PersonPrincipal(creator.Issuer, creator.Subject)
+	if !access.ValidPrincipal(principal) {
+		return nil
+	}
+	return []Grant{{Principal: principal, Level: GrantManage}}
+}
+
 // CreatorGrants are the grants that a place starts with when a client makes it for somebody: the groups
-// they belong to may edit it, and the people who hold the role of admin or board of their issuer manage it.
-// A place that nobody made for (it is made in the site) starts with none.
+// they belong to may edit it, the people who hold the role of admin or board of their issuer manage it, and
+// so does the person who made it. A place that nobody made for (it is made in the site) starts with none.
 func CreatorGrants(creator access.Viewer) []Grant {
 	if creator.Issuer == "" {
 		return nil
 	}
-	var grants []Grant
+	grants := OwnerGrant(creator)
 	for _, g := range creator.Groups {
 		grants = append(grants, Grant{Principal: access.GroupPrincipal(creator.Issuer, g), Level: GrantEdit})
 	}

@@ -81,10 +81,11 @@ func TestGrantsAreValidated(t *testing.T) {
 }
 
 // A place that a client makes for somebody is granted to the groups they belong to (to edit) and to the admins
-// and the board of their issuer (to manage); one that nobody made for has none.
+// and the board of their issuer (to manage) and to the person themselves (to manage); one that nobody made for has none.
 func TestCreatorGrants(t *testing.T) {
 	got := places.CreatorGrants(access.Viewer{Issuer: "other", Subject: "s", Groups: []string{"g", "h"}})
 	want := []places.Grant{
+		{Principal: "person:other:s", Level: places.GrantManage},
 		{Principal: "group:other/g", Level: places.GrantEdit}, {Principal: "group:other/h", Level: places.GrantEdit},
 		{Principal: "role:other/admin", Level: places.GrantManage}, {Principal: "role:other/board", Level: places.GrantManage},
 	}

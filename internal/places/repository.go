@@ -876,17 +876,3 @@ func (r *Repository) PlaceHasReferences(ctx context.Context, placeID int64) (boo
 	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM catalogue.place_references WHERE place_id = $1)`, placeID).Scan(&has)
 	return has, err
 }
-
-// OwnedAndUntouched says whether the place was added by the account and nobody else has changed it since: every revision of
-// it is the account's.
-func (r *Repository) OwnedAndUntouched(ctx context.Context, placeID, accountID int64) (bool, error) {
-	var yes bool
-	err := r.pool.QueryRow(ctx, `
-		SELECT p.created_by = $2 AND NOT EXISTS (
-			SELECT 1 FROM catalogue.place_revisions v WHERE v.place_id = p.id AND v.account_id <> $2)
-		FROM catalogue.places p WHERE p.id = $1`, placeID, accountID).Scan(&yes)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return yes, err
-}

@@ -73,9 +73,9 @@ says, and each place says to whom it is open.
 - **Grants.** A place is granted to principals, each at a level: `see` (every part of the place),
   `edit` (also change it) or `manage` (also change how open it is and who it is granted to, and
   delete it). A place made through the API is granted, to edit, to the groups of whoever makes it
-  and, to manage, to the roles `admin` and `board` of their issuer; whoever manages a place changes
-  the grants (`PUT /places/{id}/settings/grants`). So an organization sees and edits its own places
-  and not the others'.
+  and, to manage, to the person who makes it and to the roles `admin` and `board` of their issuer;
+  whoever manages a place changes the grants (`PUT /places/{id}/settings/grants`). So an
+  organization sees and edits its own places and not the others'.
 - **Levels.** Besides the grants, a place has three levels of visibility (the place, where it is,
   what is said of it) that are `private`, `registered` (anybody with an account) or `public`, and
   says whether any registered person may edit it.
@@ -100,9 +100,9 @@ says, and each place says to whom it is open.
   cavity (its `system_id`): it takes only if they may edit the cavity and every cavity of the
   system, which is the rule of everybody. Creating and changing systems, and the files of a system,
   are open to them as to anybody. **(3) How open a place is.** Whoever manages a place changes it,
-  with the rules of everybody; a place that a person of the site makes is granted to nobody, so only
-  the moderators manage it, unless a grant says otherwise; the grants (who a place is granted to)
-  are changed by whoever manages the place.
+  with the rules of everybody; a place that a person of the site makes is granted to them, to
+  manage, so they and the moderators manage it; the grants (who a place is granted to) are changed
+  by whoever manages the place.
 
 ## What the catalogue does with a person
 

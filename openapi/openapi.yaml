@@ -511,9 +511,8 @@ paths:
           description: edit_conflict.
     delete:
       summary: Delete a place
-      description: Whoever manages the place (see `PlaceVisibility` and the grants), or a moderator, or whoever made
-        it while nobody else has changed it. With its
-        points, its history and its files. 409 place_in_use when a client uses it (a reference).
+      description: Whoever manages the place (see `PlaceVisibility` and the grants, and whoever made it does), or a
+        moderator. With its points, its history and its files. 409 place_in_use when a client uses it (a reference).
       security:
       - bearerAuth: []
       - cookieAuth: []
@@ -676,8 +675,8 @@ paths:
         more open than the place, and a protected place cannot have anything open to anybody but those it
         is granted to. It is a change of the place like any other (it says who and when, it is a revision
         of its history, and it is announced). The path is not /places/{id}/visibility because that would
-        clash with the reference data under /places/types. A person of the site who manages the place (the moderators:
-        a place that a person of the site makes is granted to nobody) may use it with the cookie.
+        clash with the reference data under /places/types. A person of the site who manages the place (who made it, or a moderator) may use it with the
+        cookie.
 
         '
       security:
@@ -3109,10 +3108,6 @@ components:
             type: boolean
             description: True if the person manages the place (they may change how open it is). Only in GET
               /places/{id}, and absent otherwise.
-          deletable:
-            type: boolean
-            description: True if the person may delete the place, because they manage it or because they made it
-              and nobody else has changed it. Only in GET /places/{id}, and absent otherwise.
           grants:
             type: array
             description: Who the place is granted to. Only whoever manages the place, or a moderator, is given

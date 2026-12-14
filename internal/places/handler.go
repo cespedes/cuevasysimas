@@ -49,9 +49,6 @@ func (h *Handler) gate(method string, next http.HandlerFunc) http.HandlerFunc {
 // guard is the question of a route about one place: is it there for this viewer (404 if it is closed to
 // them), and may they do the action to the part of it (403 `forbidden`)? A viewer who may manage the place may
 // do anything to it; `manage` asks only that. The place is put in the context for the handler.
-// actionDelete is what guard asks for deleting a place: to manage it, or to have made it and be the only one who changed it.
-const actionDelete access.Action = "delete"
-
 func (h *Handler) guard(action access.Action, part access.Part, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r, "id")
@@ -76,17 +73,6 @@ func (h *Handler) guard(action access.Action, part access.Part, next http.Handle
 			allowed = p.CanEdit(viewer, now, part)
 		case access.ActionManage:
 			allowed = p.CanManage(viewer, now)
-		case actionDelete:
-			// Whoever manages the place, or whoever made it while nobody else has touched it.
-			allowed = p.CanManage(viewer, now)
-			if !allowed {
-				own, err := h.service.CanDeleteOwn(r.Context(), viewer, id)
-				if err != nil {
-					writeError(w, err, "could not read the place")
-					return
-				}
-				allowed = own
-			}
 		}
 		// A photo says where a place is (the entrance, the view) and its metadata may say it exactly, so the files are
 		// not more open than the location: whoever may not see where the place is has no files, to see or to change.
@@ -159,7 +145,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/places/{id}/settings/visibility", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setVisibility))))
 	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
-	mux.Handle("DELETE /api/v1/places/{id}", a.ProtectPeople(h.guard(actionDelete, access.PartPlace, h.gate("DELETE", h.delete))))
+	mux.Handle("DELETE /api/v1/places/{id}", a.ProtectPeople(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
 	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("PUT", h.limited(false, h.linkOsm)))))
 	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("DELETE", h.limited(false, h.unlinkOsm)))))
 	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.reviewOsm)))))
@@ -582,15 +568,6 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	seen.Manageable = p.CanManage(viewer, now)
-	seen.Deletable = seen.Manageable
-	if !seen.Deletable {
-		own, err := h.service.CanDeleteOwn(r.Context(), viewer, p.ID)
-		if err != nil {
-			writeError(w, err, "could not read the place")
-			return
-		}
-		seen.Deletable = own
-	}
 	httpapi.WriteJSON(w, http.StatusOK, seen)
 }
 
@@ -727,15 +704,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	in := body.input()
 	// A place that a client makes is private, granted to the groups of whoever makes it (who edit it) and to
-	// the admins and the board of their issuer (who manage it). One that a person of the site makes starts as
-	// it does in the site: open, as far as the site opens it, and granted to nobody.
+	// the admins and the board of their issuer (who manage it), and the person manages it too. One that a person of
+	// the site makes starts as it does in the site: open, as far as the site opens it, and granted to its maker
+	// only (who manages it).
 	in.Grants = CreatorGrants(auth.ViewerFromContext(r.Context()))
 	if isRegistered(r.Context()) {
 		if err := CheckSize(in, nil); err != nil {
 			writeError(w, err, "could not create the place")
 			return
 		}
-		in.Visibility, in.Grants = &OpenVisibility, nil
+		in.Visibility, in.Grants = &OpenVisibility, OwnerGrant(auth.ViewerFromContext(r.Context()))
 	}
 	in.SystemID = h.systemChoice(r.Context(), nil, in.SystemID)
 	p, err := h.service.CreatePlace(r.Context(), actorAccount(r.Context()), in)

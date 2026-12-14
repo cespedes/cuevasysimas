@@ -134,11 +134,10 @@ of refusal and its piece in the application:
 - **Systems**: they read the list (only what they may know exists) and put a cavity in a system by
   editing it, which takes only if they may edit it and the whole system. The editor has the
   selector. Making and changing a system is open to them too, as to anybody (block B, below).
-- **How open a place is**: whoever manages the place changes it; as what a person of the site
-  makes is granted to nobody, only the moderators do, and the page of a place has the panel for
-  whoever `manageable` says. The grants are changed by whoever manages the place. A place is
-  deleted (button «Borrar el lugar», by `deletable`) by whoever manages it, or made it and nobody
-  else has changed it.
+- **How open a place is**: whoever manages the place changes it; whoever made a place
+  manages it, and so do the moderators, and the page of a place has the panel for whoever
+  `manageable` says. The grants are changed by whoever manages the place. A place is deleted
+  (button «Borrar el lugar», by `manageable` too) by whoever manages it.
 
 What stays for clients (the references that each keeps of a place) never reaches the application
 of the site.

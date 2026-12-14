@@ -2,11 +2,13 @@ package places_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -361,11 +363,11 @@ func TestThePeopleOfTheSiteUseTheAPI(t *testing.T) {
 		map[string]any{"place": "public", "location": "registered", "content": "public", "edit": "private"}), http.StatusOK)
 	errorCode(t, e.asSite("PUT", placePath(club, ""), ana, body(e.cavidad, "Cueva del club", map[string]any{"altitude_m": 800})), http.StatusForbidden, "forbidden")
 
-	// A place that they make starts as it does in the site: open to the registered, granted to nobody.
+	// A place that they make starts as it does in the site: open to the registered, and granted to its maker, who manages it.
 	rec = e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", nil))
 	status(t, rec, http.StatusCreated)
 	made := decode[places.Place](t, rec)
-	if made.Visibility != places.OpenVisibility || len(made.Grants) != 0 {
+	if made.Visibility != places.OpenVisibility || len(made.Grants) != 1 || made.Grants[0].Level != places.GrantManage || !strings.HasPrefix(made.Grants[0].Principal, "person:cuevasysimas:") {
 		t.Errorf("a place of the site: %+v %v", made.Visibility, made.Grants)
 	}
 	// Somebody else of the site edits it, since it is open to editing.
@@ -624,7 +626,7 @@ func TestThePeopleOfTheSiteAttachOnlyWhatIsSafe(t *testing.T) {
 // is told which they may remove: what they attached, or everything if they manage the place.
 func TestTheFilesAreNotMoreOpenThanTheLocation(t *testing.T) {
 	e := newEnv(t)
-	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	p := e.newPlaceAs(e.admin.token, e.cavidad, "Cueva del Agua", nil)
 	status(t, e.upload(p, e.member.token, "club.png", "", png), http.StatusCreated)
 	ana := e.site.Session(t, e.tx, "Ana", false)
 	files := placePath(p, "/files")
@@ -709,16 +711,17 @@ func TestThePeopleOfTheSiteJoinCavitiesToSystemsAndNothingMore(t *testing.T) {
 		t.Errorf("a system whose cavities she may not edit is not joined: %v", got.SystemID)
 	}
 
-	// How open a place is changes for whoever manages it: a moderator, not the person who made it.
+	// How open a place is changes for whoever manages it: the person who made it, and a moderator; not another person.
 	open := map[string]any{"place": "public", "location": "registered", "content": "registered", "edit": "registered"}
-	errorCode(t, e.asSite("PUT", placePath(mine, "/settings/visibility"), ana, open), http.StatusForbidden, "forbidden")
+	bea := e.site.Session(t, e.tx, "Bea", false)
+	errorCode(t, e.asSite("PUT", placePath(mine, "/settings/visibility"), bea, open), http.StatusForbidden, "forbidden")
 	manageable := func(session string) bool {
 		rec := e.asSite("GET", placePath(mine, ""), session, nil)
 		status(t, rec, http.StatusOK)
 		return decode[places.Place](t, rec).Manageable
 	}
-	if manageable(ana) || !manageable(moderator) {
-		t.Errorf("the place says who manages it: she %v, the moderator %v", manageable(ana), manageable(moderator))
+	if !manageable(ana) || manageable(bea) || !manageable(moderator) {
+		t.Errorf("the place says who manages it: she %v, another %v, the moderator %v", manageable(ana), manageable(bea), manageable(moderator))
 	}
 	status(t, e.asSite("PUT", placePath(closed, "/settings/visibility"), moderator, open), http.StatusOK)
 	if all := decode[[]listed](t, e.asSite("GET", "/api/v1/systems", ana, nil)); len(all) != 2 {
@@ -726,9 +729,9 @@ func TestThePeopleOfTheSiteJoinCavitiesToSystemsAndNothingMore(t *testing.T) {
 	}
 }
 
-// Whoever made a place may take it back while nobody else has changed it, without managing it; once somebody else has, only
-// whoever manages it deletes it.
-func TestWhoMadeAPlaceMayDeleteItUntilSomebodyElseChangesIt(t *testing.T) {
+// Whoever made a place manages it: they delete it, open it more or less and say who it is granted to, even after somebody else
+// has changed it; a person who did not make it does none of that.
+func TestWhoMadeAPlaceManagesIt(t *testing.T) {
 	e := newEnv(t)
 	ana := e.site.Session(t, e.tx, "Ana", false)
 	bea := e.site.Session(t, e.tx, "Bea", false)
@@ -738,28 +741,67 @@ func TestWhoMadeAPlaceMayDeleteItUntilSomebodyElseChangesIt(t *testing.T) {
 		return decode[places.Place](t, rec)
 	}
 
-	// Ana makes a place, changes it herself, and may delete it; Bea, who did not make it, may not.
 	rec := e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", nil))
 	status(t, rec, http.StatusCreated)
 	mine := decode[places.Place](t, rec)
-	status(t, e.asSite("PUT", placePath(mine, ""), ana, body(e.cavidad, "Cueva de Ana", map[string]any{"altitude_m": 700})), http.StatusOK)
-	if got := read(mine.ID, ana); !got.Deletable || got.Manageable {
-		t.Errorf("Ana: deletable %v manageable %v", got.Deletable, got.Manageable)
+	// Bea changes it (it is open to editing), and Ana still manages it; Bea does not.
+	status(t, e.asSite("PUT", placePath(mine, ""), bea, body(e.cavidad, "Cueva de Ana", map[string]any{"altitude_m": 900})), http.StatusOK)
+	if got := read(mine.ID, ana); !got.Manageable {
+		t.Errorf("Ana made it and does not manage it: %+v", got.Grants)
 	}
-	if got := read(mine.ID, bea); got.Deletable {
-		t.Errorf("Bea may not delete what she did not make")
+	if got := read(mine.ID, bea); got.Manageable {
+		t.Errorf("Bea manages what she did not make")
 	}
-	errorCode(t, e.asSite("DELETE", placePath(mine, ""), bea, nil), http.StatusForbidden, "forbidden")
+	for _, r := range []struct{ method, path string }{
+		{"GET", placePath(mine, "/settings/grants")}, {"DELETE", placePath(mine, "")},
+	} {
+		errorCode(t, e.asSite(r.method, r.path, bea, nil), http.StatusForbidden, "forbidden")
+	}
+	// Ana closes it to editing, which Bea can no longer do, and then deletes it.
+	status(t, e.asSite("PUT", placePath(mine, "/settings/visibility"), ana,
+		map[string]any{"place": "public", "location": "private", "content": "private", "edit": "private"}), http.StatusOK)
+	errorCode(t, e.asSite("PUT", placePath(mine, ""), bea, body(e.cavidad, "Cueva de Ana", map[string]any{"altitude_m": 100})), http.StatusForbidden, "forbidden")
+	status(t, e.asSite("GET", placePath(mine, "/settings/grants"), ana, nil), http.StatusOK)
 	status(t, e.asSite("DELETE", placePath(mine, ""), ana, nil), http.StatusNoContent)
 	errorCode(t, e.asSite("GET", placePath(mine, ""), ana, nil), http.StatusNotFound, "not_found")
 
-	// Once Bea has changed it, Ana can no longer take it back.
-	rec = e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Otra de Ana", nil))
-	status(t, rec, http.StatusCreated)
-	other := decode[places.Place](t, rec)
-	status(t, e.asSite("PUT", placePath(other, ""), bea, body(e.cavidad, "Otra de Ana", map[string]any{"altitude_m": 900})), http.StatusOK)
-	if got := read(other.ID, ana); got.Deletable {
-		t.Errorf("Ana after Bea changed it: %v", got.Deletable)
+	// A member who makes one manages it too, besides the admins and the board of the club.
+	made := e.newPlace(e.cavidad, "Del miembro", nil)
+	if got := decode[places.Place](t, e.json("GET", placePath(made, ""), e.member.token, nil)); !got.Manageable {
+		t.Errorf("the member who made it: %+v", got.Grants)
 	}
-	errorCode(t, e.asSite("DELETE", placePath(other, ""), ana, nil), http.StatusForbidden, "forbidden")
+}
+
+// The places that existed before the people who made them managed them are granted, to manage, to their makers by a migration; it is
+// run here again on a place whose grant was taken away, and it brings it back without touching the rest.
+func TestTheMigrationGrantsThePlacesToTheirMakers(t *testing.T) {
+	e := newEnv(t)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	rec := e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", nil))
+	status(t, rec, http.StatusCreated)
+	mine := decode[places.Place](t, rec)
+	club := e.newPlace(e.cavidad, "Cueva del club", nil)
+
+	ctx := context.Background()
+	if _, err := e.tx.Exec(ctx, `DELETE FROM catalogue.place_grants WHERE level = 'manage' AND principal LIKE 'person:%'`); err != nil {
+		t.Fatal(err)
+	}
+	sql, err := os.ReadFile("../../db/migrations/00008_owners_manage.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(strings.TrimPrefix(string(sql), "-- +goose Up"), "-- +goose Down")
+	if _, err := e.tx.Exec(ctx, up); err != nil {
+		t.Fatal(err)
+	}
+	// Running it twice changes nothing.
+	if _, err := e.tx.Exec(ctx, up); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[places.Place](t, e.asSite("GET", placePath(mine, ""), ana, nil)); !got.Manageable || len(got.Grants) != 1 {
+		t.Errorf("Ana manages what she made: %v", got.Grants)
+	}
+	if got := decode[places.Place](t, e.json("GET", placePath(club, ""), e.member.token, nil)); !got.Manageable {
+		t.Errorf("the member manages what they made: %v", got.Grants)
+	}
 }

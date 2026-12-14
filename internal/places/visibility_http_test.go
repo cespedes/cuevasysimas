@@ -34,15 +34,15 @@ func TestANewPlaceIsClosed(t *testing.T) {
 	}
 }
 
-// Only admin and board change how open a place is (a member who made it does not), the whole of it at
+// Only whoever manages a place (admin and board, and who made it) changes how open it is (a member who did not make it does not), the whole of it at
 // once, and it is a change of the place like any other: it says who and when, and it is announced.
 func TestSetVisibility(t *testing.T) {
 	e := newEnv(t)
-	p := e.newPlace(e.cavidad, "Cueva del Agua", nil)
+	p := e.newPlaceAs(e.admin.token, e.cavidad, "Cueva del Agua", nil)
 	e.notifier.wait(t)
 	open := map[string]any{"place": "public", "location": "club", "content": "club", "protected": false}
 
-	// The member who made it, and another one.
+	// Two members who did not make it.
 	for _, token := range []string{e.member.token, e.other.token} {
 		errorCode(t, e.json("PUT", visibilityPath(p), token, open), http.StatusForbidden, "forbidden")
 	}

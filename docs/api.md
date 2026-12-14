@@ -43,15 +43,14 @@ Contents:
   to the registered, and what is for admins (changing the reference data, changing, deleting or
   merging a zone, deleting a system) or is a client's and not a person's (the references and `GET
   /places/refs`) is `403 forbidden` to them. The moderators of the site are admins, so they do those
-  that are for admins, except merging zones. How open a place is and its grants are for
-  whoever manages the place, which for a person of the site is the moderators: a place that a
-  person of the site makes is granted to nobody. Deleting it is for them too, and for whoever made
-  it while nobody else has changed it. Their changes are limited (`/me` says the numbers):
+  that are for admins, except merging zones. How open a place is, its grants and its
+  deletion are for whoever manages the place, which for a person of the site is whoever made it
+  and the moderators. Their changes are limited (`/me` says the numbers):
   `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`,
   `too_many_zones`; texts and points are limited (`400 text_too_long`, `too_many_points`) and they
   attach only images and PDFs (`400 file_type_not_allowed`). The members of a client are not
   limited, and the places they make start private as always; those that a person of the site makes
-  start open to the registered, to see and to edit, and granted to nobody.
+  start open to the registered, to see and to edit, and granted to their maker, who manages them.
 - **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
   admins manage the reference data, and their admins and board members (the roles `admin` and
   `board`) *moderate*: they see, change and manage every place. The same roles of an issuer that is
@@ -254,10 +253,9 @@ metres above sea level.
   (`changes_per_hour`, `places_per_day`, `reports_per_day`, `files_per_day`, `points_per_place`,
   `zones_per_day`).
   - returns: 200 `Me`
-- **DELETE** `/places/{id}` — *Whoever manages the place, or whoever made it while nobody else
-  has changed it* (every revision is theirs: they take back their own mistake). Deletes a place
+- **DELETE** `/places/{id}` — *Whoever manages the place* (whoever made it does). Deletes a place
   with its points, its history and its files, unless a client uses it (see "Clients: references
-  and names"). `deletable` in `GET /places/{id}` says whether the person may.
+  and names").
   - returns: 204
   - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`; 409 `place_in_use`
 - **PUT** `/places/{id}/settings/visibility` — *Whoever manages the place*. Says how open the place
@@ -308,39 +306,41 @@ metres above sea level.
   else changes, not even `updated_at`.
   - returns: 200 `Place`
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `place_not_linked`
-- **POST** `/places/{id}/points` — *Any person in a group, or of the site*. Adds one of the other points of a place.
-  Adding, changing or removing one counts as a change of the place (`updated_by`, `updated_at`).
+- **POST** `/places/{id}/points` — *Any person in a group, or of the site*. Adds one of the other
+  points of a place. Adding, changing or removing one counts as a change of the place (`updated_by`,
+  `updated_at`).
   - body: `kind*` (`parking`, `approach`, `waypoint`, `access` or `other`), `lat*`, `lon*`,
     `altitude_m` (-500 to 9000, optional), `name`, `note`
   - returns: 201 `PlacePoint`
   - errors: 400 `invalid_id`, `invalid_body`, `invalid_point_kind`, `invalid_coordinates`,
     `invalid_altitude`; 404 `not_found`
-- **PUT** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Replaces every field of a
-  point.
+- **PUT** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Replaces every
+  field of a point.
   - body: the same as creating
   - returns: 200 `PlacePoint`
   - errors: as creating; 404 `not_found` (also for a point of another place)
-- **DELETE** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Removes a point.
+- **DELETE** `/places/{id}/points/{pointId}` — *Any person in a group, or of the site*. Removes a
+  point.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
-- **GET** `/places/{id}/files` — *Any person in a group, or of the site*. The files of a place (photos,
-  topographies, permits, documents), oldest first. The files are **not more open than the
+- **GET** `/places/{id}/files` — *Any person in a group, or of the site*. The files of a place
+  (photos, topographies, permits, documents), oldest first. The files are **not more open than the
   location**: a photo says where a place is, so whoever may see what is said of a place and not
   where it is has no files of it, to see, to download or to attach (`403 forbidden`, in the three
   routes that read or add them).
   - returns: 200 `[PlaceFile]`
   - errors: 400 `invalid_id`; 403 `forbidden`; 404 `not_found`
-- **POST** `/places/{id}/files` — *Any person in a group, or of the site*. Attaches a file. Like a point, it counts
-  as a change of the place (`updated_by`, `updated_at`): a revision with the note «Fichero
-  añadido: <name>» and no change of state.
+- **POST** `/places/{id}/files` — *Any person in a group, or of the site*. Attaches a file. Like a
+  point, it counts as a change of the place (`updated_by`, `updated_at`): a revision with the note
+  «Fichero añadido: <name>» and no change of state.
   - body: multipart form, `file*` (10 MiB at most) and `title` (a caption, 200 characters at most)
   - returns: 201 `PlaceFile`
   - errors: 400 `invalid_id`, `invalid_body`, `file_required`, `file_title_too_long`,
     `file_type_not_allowed` (a person of the site: only images and PDFs); 404 `not_found`; 413
     `file_too_large`; 429 `too_many_uploads` (a person of the site)
-- **GET** `/places/{id}/files/{fileId}/file` — *Any person in a group, or of the site*. The bytes. A PDF or an image
-  (decided from its bytes) is shown by the browser, anything else is downloaded and sandboxed;
-  `?download=1` forces a download.
+- **GET** `/places/{id}/files/{fileId}/file` — *Any person in a group, or of the site*. The bytes. A
+  PDF or an image (decided from its bytes) is shown by the browser, anything else is downloaded and
+  sandboxed; `?download=1` forces a download.
   - errors: 400 `invalid_id`; 404 `not_found`
 - **DELETE** `/places/{id}/files/{fileId}` — *Whoever attached it, or whoever manages the place*.
   Also a revision of the place, with the note «Fichero quitado: <name>».
@@ -789,8 +789,9 @@ cannot see a place cannot change it); a protected place has all four at `private
 is granted to sees every part of it, whatever the levels say, so for them `withheld` is never there;
 who wrote it and when are for them and for the moderators only. The parts are `place`, `measures`,
 `coordinates`, `points`, `access`, `sheet`, `files` and `authors`. A place made in the site starts
-with `place` and `content` `public`, `location` `registered` and `edit` `registered`, granted to
-nobody; one made through this API, `private` everywhere, granted to the groups of whoever makes it.
+with `place` and `content` `public`, `location` `registered` and `edit` `registered`, granted,
+to manage, to whoever makes it; one made through this API, `private` everywhere, granted to the
+groups of whoever makes it and, to manage, to them and to the roles `admin` and `board`.
 
 ### `Grant`
 
@@ -835,7 +836,6 @@ Everything of a `PlaceListItem`, and:
 | `revision` | number: the latest revision of the place, which an edit names as its `base_revision` |
 | `editable` | `[text]`: the parts of the place that the person may change (`place`, `measures`, `coordinates`, `points`, `access`, `sheet`, `files`, `authors`); only in `GET /places/{id}` |
 | `manageable` | `true` if the person manages the place (they may change how open it is); only in `GET /places/{id}`, absent otherwise |
-| `deletable` | `true` if the person may delete the place: they manage it, or made it and nobody else has changed it; only in `GET /places/{id}`, absent otherwise |
 | `grants` | `[Grant]`, who the place is granted to; only for whoever manages it (left out for anybody else) |
 
 `area_id` is the most specific zone it is in; `area_ids` are that zone and the ones it is in, the

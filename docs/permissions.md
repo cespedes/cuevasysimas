@@ -94,17 +94,21 @@ Seeing is needed to change: a person cannot change what they cannot see.
 
 | Made by | Starts as |
 |---|---|
-| A person of a client | Everything `private`; granted to **edit** to each group of the person, and to **manage** to the roles `admin` and `board` of their issuer. An organization sees and edits its own places and not the others' |
-| A registered person | Open as the site opens it: the place and the content `public`, the location `registered`, `edit` `registered`; granted to **nobody**, so only the moderators manage it |
+| A person of a client | Everything `private`; granted to **edit** to each group of the person, and to **manage** to the person and to the roles `admin` and `board` of their issuer. An organization sees and edits its own places and not the others' |
+| A registered person | Open as the site opens it: the place and the content `public`, the location `registered`, `edit` `registered`; granted to **the person**, to manage |
 
 ## 3. Managing a place
 
 **To manage a place** is to do what concerns the place as a whole and who may do what to it. Who
 manages a place is whoever has a `manage` grant on it, and the moderators. In practice:
 
+- **whoever made the place**: it is granted to them, to manage, when it is made (a grant to the
+  person, not to their groups, so it stays with them), and to nobody else by that;
 - a client's own `admin` and `board`, for the places that client's people made;
-- the moderators, for every place, and so the only ones for what a registered person made, unless
-  a grant says otherwise.
+- the moderators, for every place;
+- anybody else to whom the grants of the place say `manage`.
+
+Whoever manages a place can take the grant of its maker away, as any other.
 
 Managing allows:
 
@@ -115,10 +119,8 @@ Managing allows:
 | Delete it, with its points, history and files (not while a client uses it: `409 place_in_use`) | `DELETE /places/{id}` |
 | Remove any file attached to it, not only their own | `DELETE /places/{id}/files/{fileId}` |
 
-**Deleting has one more way in:** whoever *made* a place may delete it while every revision of it
-is theirs, so a person can take back what they have just made. Once somebody else has changed it,
-only whoever manages it may. `GET /places/{id}` says it with `deletable`, and says `manageable`
-when the person manages the place.
+`GET /places/{id}` says `manageable` when the person manages the place, which is what an
+application uses to show the panel of how open it is and the button to delete it.
 
 ## 4. What each kind may do with each element
 
@@ -136,8 +138,8 @@ they may call, except where a row says so.
 | Restore a revision (`POST …/revert`) | — | where they may change it | likewise | all |
 | Report a problem (`POST …/reports`) | — | where they may see the place | likewise | all |
 | Link to OpenStreetMap, review its changes | — | where they may change it | likewise | all |
-| Open it more or less, grants | — | only if granted `manage` | if granted `manage` (the `admin` and `board` of the client) | all |
-| Delete | — | their own, while untouched | their own while untouched, or if they manage it | all |
+| Open it more or less, grants | — | their own places, or if granted `manage` | their own places, or if granted `manage` (the `admin` and `board` of the client) | all |
+| Delete | — | their own places, or if granted `manage` | their own places, or if they manage it | all |
 
 ### Points and files of a place
 
@@ -229,7 +231,7 @@ Anybody may register, so what a registered person does is limited, and `GET /me`
 | Whether a request may touch a place or a system | `Handler.guard`, `Handler.guardSystem` in `internal/places` |
 | Who may call a route at all | The gates of `internal/auth`: `Protect` (members), `ProtectPeople` (people of the site and members), `ProtectTrusted` (admins of trusted clients), `ProtectTrustedOrModerators` (also moderators of the site) |
 | That no route is left without its gate | `TestEveryRouteHasItsGate` in `internal/places/access_test.go` |
-| What the application shows | `GET /me` (`can`, `limits`), and `manageable`, `deletable` and `editable` in `GET /places/{id}` |
+| What the application shows | `GET /me` (`can`, `limits`), and `manageable` and `editable` in `GET /places/{id}` |
 
 An application shows only what works by asking `GET /me` and those fields; the answer to whether
 something is allowed is always the server's, never the frontend's.

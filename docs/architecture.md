@@ -99,8 +99,9 @@ work with no script), as far as the place says:
   person may not change stays as it is whatever is sent (`places.Service.Edit`). A place made in
   the site starts public, with where it is for the registered, and editable by them
   (`places.OpenVisibility`: a cave that anybody could find is a cave that anybody could harm); one
-  made through the clients' API starts private, granted to the groups of whoever makes it. Whoever
-  manages the place changes it.
+  made through the clients' API starts private, granted to the groups of whoever makes it. In both
+  cases whoever makes a place manages it (`places.OwnerGrant`, a grant to the person), and so do the
+  moderators; whoever manages the place changes it.
 - **History**: every change leaves a revision with who made it, when, a note and the whole state
   after it, kept by the database (`database.md`), whoever makes it. Nothing is deleted: a restore
   is a new revision that says which it restored, so the vandal and whoever undid it are both in

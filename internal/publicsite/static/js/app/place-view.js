@@ -63,8 +63,8 @@ async function mountPlace(root, host, L, placeId) {
 
   // Whoever manages the place (the moderators, for what the people of the site made) says how open it is.
   const visibilityBox = place.manageable ? h('div', { class: 'visibility-box' }) : null;
-  // Whoever manages the place, or made it and nobody else has changed it, may delete it (`deletable`).
-  const deleteBox = place.deletable ? h('div', { class: 'delete-box' }) : null;
+  // Whoever manages the place (and whoever made it does) may delete it.
+  const deleteBox = place.manageable ? h('div', { class: 'delete-box' }) : null;
   const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
   // OpenStreetMap, for whoever may look at its mirror (`can.manage_osm`).
   const manageOsm = Boolean((await host.api('GET', '/me').catch(() => null))?.can?.manage_osm);

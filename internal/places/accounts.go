@@ -26,16 +26,6 @@ func (s *Service) FindAccount(ctx context.Context, viewer access.Viewer) (int64,
 	return account.ID, nil
 }
 
-// CanDeleteOwn says whether the viewer added the place and nobody else has changed it since: whoever made a place, and
-// only they have touched it, may take it back, without managing it.
-func (s *Service) CanDeleteOwn(ctx context.Context, viewer access.Viewer, placeID int64) (bool, error) {
-	account, err := s.FindAccount(ctx, viewer)
-	if err != nil || account == 0 {
-		return false, err
-	}
-	return s.repo.OwnedAndUntouched(ctx, placeID, account)
-}
-
 // HasAuthored says whether the person that the issuer knows by that subject made anything in the
 // catalogue of places (users.AuthorGuard). One who never acted has no account, and made nothing.
 func (s *Service) HasAuthored(ctx context.Context, issuer, subject string) (bool, error) {
