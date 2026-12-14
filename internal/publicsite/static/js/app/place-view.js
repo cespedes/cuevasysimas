@@ -1,5 +1,6 @@
 import { createBaseMap, STATE_LABELS } from '../shared/map-base.js';
 import { placeMarker, pointMarker } from '../shared/map-places.js';
+import { detailRows } from './details-view.js';
 import { fill, h } from './dom.js';
 import { mountFiles } from './files-view.js';
 import { mountVisibility } from './visibility-view.js';
@@ -57,34 +58,7 @@ async function mountPlace(root, host, L, placeId) {
 
   // The compass is offered only on a phone, where somebody can walk with it.
   const guide = canGuide();
-  const details = detailsOf(place).map((row) =>
-    h(
-      'div',
-      null,
-      h('dt', { text: row.label }),
-      h(
-        'dd',
-        null,
-        row.zones
-          ? row.zones.flatMap((z, i) => [i ? ' › ' : null, h('a', { href: z.href, text: z.name })])
-          : row.text,
-        row.href
-          ? [
-              ' · ',
-              h('a', {
-                href: row.href,
-                target: '_blank',
-                rel: 'noopener noreferrer nofollow',
-                text: row.hrefText,
-              }),
-            ]
-          : null,
-        guide && row.guide
-          ? [' · ', h('a', { href: host.link('compass', row.guide), text: 'Rumbo' })]
-          : null,
-      ),
-    ),
-  );
+  const details = detailRows(host, detailsOf(place), guide);
 
   // Whoever manages the place (the moderators, for what the people of the site made) says how open it is.
   const visibilityBox = place.manageable ? h('div', { class: 'visibility-box' }) : null;

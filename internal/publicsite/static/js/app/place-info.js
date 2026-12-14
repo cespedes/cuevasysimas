@@ -37,6 +37,9 @@ function detailsOf(place, { zoneLink = (id) => `/?zone=${id}` } = {}) {
       zones: place.area_path.map((z) => ({ name: z.name, href: zoneLink(z.id) })),
     });
   }
+  if (place.system_id && place.system) {
+    rows.push({ label: 'Sistema', system: { id: place.system_id, name: place.system } });
+  }
   if (!withheld(place, 'measures')) {
     if (present(place.geology)) rows.push({ label: 'Geología', text: place.geology });
     if (present(place.depth_m)) rows.push({ label: 'Profundidad', text: `${place.depth_m} m` });

@@ -112,7 +112,7 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 	about := regexp.MustCompile(`/api/v1/places/\{id\}`)
 	for _, line := range routes {
 		trimmed := strings.TrimSpace(line)
-		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectPeople(") {
+		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectPeople(") && !strings.Contains(line, "a.ProtectMembersOrModerators(") {
 			t.Errorf("a route that does not ask who is signed in: %s", trimmed)
 		}
 		if !strings.Contains(line, "h.gate(") && !isForClients(line) && !strings.Contains(line, `"GET /api/v1/me"`) {
@@ -125,14 +125,23 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 			path := regexp.MustCompile(`"[A-Z]+ ([^"]+)"`).FindStringSubmatch(line)[1]
 			// The list of the systems (to say which one a cavity is in) and how open a place is (for whoever manages it, which a
 			// person of the site who made a place does not: only the moderators do) are the exceptions.
+			// The systems are read by them (each as they may see its cavities) and changed by the members and the moderators only.
+			isGet := strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)
 			clientOnly := strings.Contains(path, "/links/") || strings.Contains(path, "/references") ||
 				(strings.Contains(path, "/settings") && !strings.HasSuffix(path, "/settings/visibility")) ||
-				strings.Contains(path, "/refs") || (strings.Contains(path, "/systems") && path != "/api/v1/systems") ||
-				(path == "/api/v1/systems" && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `))
+				strings.Contains(path, "/refs") || (strings.Contains(path, "/systems") && !isGet)
 			reference := regexp.MustCompile(`^/api/v1/places/(types|subtypes|geologies)`).MatchString(path)
 			if clientOnly || (reference && !strings.HasPrefix(line[strings.Index(line, `"`):], `"GET `)) ||
-				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me" && path != "/api/v1/systems") {
+				(!strings.HasPrefix(path, "/api/v1/places") && path != "/api/v1/me" && !strings.HasPrefix(path, "/api/v1/systems")) {
 				t.Errorf("a route that is open to the people of the site and should not be: %s", trimmed)
+			}
+		}
+		// The members and the moderators are for the systems, and only for what changes them: nothing else is for the moderators
+		// that is not for any person of the site.
+		if strings.Contains(line, "a.ProtectMembersOrModerators(") {
+			path := regexp.MustCompile(`"([A-Z]+) ([^"]+)"`).FindStringSubmatch(line)
+			if !strings.HasPrefix(path[2], "/api/v1/systems") || path[1] == "GET" {
+				t.Errorf("a route open to the moderators of the site and should not be: %s", trimmed)
 			}
 		}
 		if strings.Contains(line, "/api/v1/systems/{id}") && !strings.Contains(line, `"GET /api/v1/systems/{id}"`) && !strings.Contains(line, "h.guardSystem(") {

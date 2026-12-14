@@ -1072,13 +1072,14 @@ paths:
                   $ref: '#/components/schemas/SystemListItem'
     post:
       summary: Create a system
-      description: 'Any person in a group. A system is a group of cavities that are connected underground,
+      description: 'Any person in a group, or a moderator of the site. A system is a group of cavities that are connected underground,
         with a name (unique ignoring case), a description and files of its own. Its cavities are set with
         PUT /systems/{id}/places.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1105,9 +1106,10 @@ paths:
         type: integer
     get:
       summary: One system with its cavities
-      description: Any person in a group. Each cavity with everything about it, long texts included.
+      description: Any person in a group, or of the site. Each cavity with everything about it, long texts included.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The system
@@ -1121,9 +1123,10 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       summary: Edit a system
-      description: Any person in a group. Replaces the name and the description (what is left out is cleared).
+      description: Any person in a group, or a moderator of the site. Replaces the name and the description (what is left out is cleared).
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1145,9 +1148,10 @@ paths:
           description: duplicate_system.
     delete:
       summary: Delete a system
-      description: Admin or board of a trusted issuer. With its files; its cavities stay, in no system.
+      description: Admin or board of a trusted issuer (a moderator of the site is admin). With its files; its cavities stay, in no system.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -1166,13 +1170,14 @@ paths:
         type: integer
     put:
       summary: Set the cavities of a system
-      description: 'Any person in a group. Makes the cavities exactly the given ones: the others are left
+      description: 'Any person in a group, or a moderator of the site. Makes the cavities exactly the given ones: the others are left
         in no system, and one that was in another system moves (a cavity is in at most one). A repeated
         id counts once. It counts as a change of the system.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1209,9 +1214,10 @@ paths:
         type: integer
     get:
       summary: The files of a system
-      description: Any person in a group. Photos, topographies, permits, documents; oldest first.
+      description: Any person in a group, or of the site. Photos, topographies, permits, documents; oldest first.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The files
@@ -1227,7 +1233,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       summary: Attach a file to a system
-      description: 'Any person in a group. One file, at most 10 MiB, in the multipart field `file`, and
+      description: 'Any person in a group, or a moderator of the site. One file, at most 10 MiB, in the multipart field `file`, and
         an optional caption in `title` (200 characters at most). Its type is decided from its bytes: a
         PDF or an image can be shown in the browser, anything else is only downloaded. It counts as a
         change of the system.
@@ -1235,6 +1241,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -1265,13 +1272,14 @@ paths:
   /systems/{id}/files/{fileId}/file:
     get:
       summary: The bytes of a file of a system
-      description: 'Any person in a group; also accepts the session cookie, so that a browser can open
+      description: 'Any person in a group, or of the site; also accepts the session cookie, so that a browser can open
         it. A PDF or an image is shown in the page; anything else is downloaded, and sandboxed. `?download=1`
         forces a download.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: id
         in: path
@@ -1303,6 +1311,7 @@ paths:
       description: Whoever attached it, or a moderator. It counts as a change of the system.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: id
         in: path
@@ -2355,6 +2364,9 @@ components:
               type: boolean
             manage_reference_data:
               type: boolean
+            manage_systems:
+              type: boolean
+              description: A member of a group, or a moderator of the site.
             moderate:
               type: boolean
         limits:

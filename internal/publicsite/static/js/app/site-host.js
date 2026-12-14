@@ -38,10 +38,11 @@ async function api(method, path, body) {
   return answer;
 }
 
-// The address that gives the bytes of a file of a place (an image is shown with it, a document is opened with it).
-const fileUrl = (placeId, fileId) => `/api/v1/places/${placeId}/files/${fileId}/file`;
+// The address that gives the bytes of a file of a place (or of a system, `kind` 'systems') (an image is shown with it, a document is opened with it).
+const fileUrl = (ownerId, fileId, kind = 'places') =>
+  `/api/v1/${kind}/${ownerId}/files/${fileId}/file`;
 
-// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `moderation`, `compass` (the point to go to), or one of the pages of the
+// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `systems`, `system` (`place` is then { id }), `moderation`, `compass` (the point to go to), or one of the pages of the
 // application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
 // place shows (it knows them).
 function link(kind, place, flash) {
@@ -57,6 +58,10 @@ function link(kind, place, flash) {
       return app('/avisar');
     case 'list':
       return '/app/lugares';
+    case 'systems':
+      return '/app/sistemas';
+    case 'system':
+      return `/app/sistemas/${place.id}`;
     case 'compass': {
       // `place` is here the point to go to: { lat, lon, name, id } (the place it belongs to, which the page goes back to).
       const query = new URLSearchParams({ lat: place.lat, lon: place.lon });

@@ -32,8 +32,9 @@ Contents:
   of visibility (`PlaceVisibility`).
 - **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
   of the reference data (`GET` only), of the zones (they read the tree and add a zone where it is
-  missing), of the list of systems and of how open a place is (for whoever manages it) with the
-  cookie of their session instead of an assertion.
+  missing), of the systems (they read them), and of how open a place is (for whoever manages it) with the
+  cookie of their session instead of an assertion. The moderators of the site also change the
+  systems.
   A request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
   say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
   forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
@@ -240,7 +241,7 @@ metres above sea level.
     `too_many_reports`
 - **GET** `/me` — *Any person in a group, or of the site*. Who is asking and what they may do, so
   that an application shows only what works: `name`, `issuer`, `kind` (`member` or `registered`),
-  `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `moderate`) and,
+  `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `manage_systems`, `moderate`) and,
   for a person of the site, `limits` (`changes_per_hour`, `places_per_day`, `reports_per_day`,
   `files_per_day`, `points_per_place`, `zones_per_day`).
   - returns: 200 `Me`
@@ -396,8 +397,9 @@ identifiers.
 
 A system is a group of cavities that are connected underground: a name, a description and files of
 its own, and the cavities that form it (each is a place of its own, in at most one system, and only
-a cavity can be in one). Any person in a group reads, creates and changes systems and sets their
-cavities and files; deleting one is for admin and board. **A system has no rules of its own: it
+a cavity can be in one). Any person in a group, and any moderator of the site, creates and changes
+systems and sets their cavities and files, and the people of the site read them; deleting one is
+for admin and board (a moderator of the site is admin). **A system has no rules of its own: it
 follows its cavities.** A person sees the cavities of it that they may see, and a system none of
 whose cavities they see is not there for them (404, and not in the list); one with no cavities is
 there for any person in a group. They change a system, its files and its cavities (and delete it,
@@ -412,27 +414,27 @@ issuers to change.
   case), each with its cavities by name; whoever asks is given only the systems and the cavities
   that they may know exist. It is how a person of the site finds the system to say a cavity is in
   (`system_id` of `POST` and `PUT /places`, which puts it there only if they may edit it and
-  every cavity of the system); the rest of the routes of the systems are for the clients.
+  every cavity of the system).
   - returns: 200 `[SystemListItem]`
-- **POST** `/systems` — *Any person in a group*. Creates a system.
+- **POST** `/systems` — *Any person in a group, or a moderator of the site*. Creates a system.
   - body: `name*` (at most 200 characters, unique ignoring case), `description`
   - returns: 201 `System`
   - errors: 400 `invalid_body`, `system_name_required`, `system_name_too_long`; 409
     `duplicate_system`
-- **GET** `/systems/{id}` — *Any person in a group*. One system with its cavities, each with
+- **GET** `/systems/{id}` — *Any person in a group, or of the site*. One system with its cavities, each with
   everything about it (what `GET /places` has of a place and its `access`, `description`,
   `technical_sheet`, its own `files` and its other `points`).
   - returns: 200 `System`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}` — *Any person in a group*. Replaces the name and the description.
+- **PUT** `/systems/{id}` — *Any person in a group, or a moderator of the site*. Replaces the name and the description.
   - body: the same as creating
   - returns: 200 `System`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/systems/{id}` — *Admin or board*, who may edit the system. Deletes a system with its
+- **DELETE** `/systems/{id}` — *Admin or board (or a moderator of the site)*, who may edit the system. Deletes a system with its
   files; its cavities stay, in no system.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}/places` — *Any person in a group*. Makes the cavities of the system exactly
+- **PUT** `/systems/{id}/places` — *Any person in a group, or a moderator of the site*. Makes the cavities of the system exactly
   the given ones: the others are left in no system, and one that was in another system moves to
   this. A repeated id counts once, and a refused change changes nothing.
   - body: `place_ids*`
@@ -442,8 +444,8 @@ issuers to change.
   `/systems/{id}/files/{fileId}/file` and **DELETE** `/systems/{id}/files/{fileId}` — *As the files
   of a place*: the photos and documents of the system, with the same body, limits, errors and
   permissions (the system's: whoever attached a file removes it, and the moderators remove any).
-  They are `PlaceFile`s with a `system_id`. Reading them needs the content of the system, and the
-  rest the right to edit it.
+  They are `PlaceFile`s with a `system_id`. Reading them (also for the people of the site) needs the
+  content of the system, and the rest the right to edit it and to be a member or a moderator.
 
 A cavity says which system it is in with `system_id` when it is created or edited (`POST` and `PUT
 /places`), and `GET /places` and `GET /places/{id}` give `system_id` and `system`.
@@ -790,7 +792,7 @@ Gives a principal a level of access to a place:
 | `kind` | `member` (in a group) or `registered` (a person of the site) |
 | `groups`, `roles` | `[text]`, as the assertion says them |
 | `moderator` | boolean |
-| `can` | `{create_places, manage_reference_data, moderate}`, booleans |
+| `can` | `{create_places, manage_reference_data, manage_systems, moderate}`, booleans |
 | `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place, zones_per_day}`; only for a person of the site |
 
 ### `Place`

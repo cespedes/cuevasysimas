@@ -167,15 +167,15 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Systems link caves of any place: each viewer sees the cavities they may see, and changes a system only
 	// if they may edit every one of its cavities (guardSystem).
 	mux.Handle("GET /api/v1/systems", a.ProtectPeople(h.gate("GET", h.listSystems)))
-	mux.Handle("POST /api/v1/systems", a.Protect(h.gate("POST", h.createSystem)))
-	mux.Handle("GET /api/v1/systems/{id}", a.Protect(h.gate("GET", h.getSystem)))
-	mux.Handle("PUT /api/v1/systems/{id}", a.Protect(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
-	mux.Handle("DELETE /api/v1/systems/{id}", a.Protect(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteSystem)), "admin", "board"))
-	mux.Handle("PUT /api/v1/systems/{id}/places", a.Protect(h.gate("PUT", h.guardSystem(systemEdit, h.setSystemPlaces))))
-	mux.Handle("GET /api/v1/systems/{id}/files", a.Protect(h.gate("GET", h.guardSystem(systemContent, h.listFiles(systemOwner)))))
-	mux.Handle("POST /api/v1/systems/{id}/files", a.Protect(h.gate("POST", h.guardSystem(systemEdit, h.addFile(systemOwner)))))
-	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.Protect(h.gate("GET", h.guardSystem(systemContent, h.file(systemOwner)))))
-	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.Protect(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteFile(systemOwner)))))
+	mux.Handle("POST /api/v1/systems", a.ProtectMembersOrModerators(h.gate("POST", h.createSystem)))
+	mux.Handle("GET /api/v1/systems/{id}", a.ProtectPeople(h.gate("GET", h.getSystem)))
+	mux.Handle("PUT /api/v1/systems/{id}", a.ProtectMembersOrModerators(h.gate("PUT", h.guardSystem(systemEdit, h.updateSystem))))
+	mux.Handle("DELETE /api/v1/systems/{id}", a.ProtectMembersOrModerators(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteSystem)), "admin", "board"))
+	mux.Handle("PUT /api/v1/systems/{id}/places", a.ProtectMembersOrModerators(h.gate("PUT", h.guardSystem(systemEdit, h.setSystemPlaces))))
+	mux.Handle("GET /api/v1/systems/{id}/files", a.ProtectPeople(h.gate("GET", h.guardSystem(systemContent, h.listFiles(systemOwner)))))
+	mux.Handle("POST /api/v1/systems/{id}/files", a.ProtectMembersOrModerators(h.gate("POST", h.guardSystem(systemEdit, h.addFile(systemOwner)))))
+	mux.Handle("GET /api/v1/systems/{id}/files/{fileId}/file", a.ProtectPeople(h.gate("GET", h.guardSystem(systemContent, h.file(systemOwner)))))
+	mux.Handle("DELETE /api/v1/systems/{id}/files/{fileId}", a.ProtectMembersOrModerators(h.gate("DELETE", h.guardSystem(systemEdit, h.deleteFile(systemOwner)))))
 }
 
 // actorLogin is how a notice names who acts: the name the issuer gave of the person (for the club, their

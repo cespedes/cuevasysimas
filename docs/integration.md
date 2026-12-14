@@ -57,6 +57,7 @@ stays until the application is as good:
 | The page of a place, with its photos and files | `/app/lugares/{slug}` | `/lugares/{slug}` (a document, which stays) |
 | Adding a place (the editor with no place, and the zone picked by a search) | `/app/lugares/nuevo` | `/lugares/nuevo` |
 | Moderation (reports, latest changes, one person) | `/app/moderacion` | `/moderacion` |
+| Systems of cavities (list, one system, its cavities and files) | `/app/sistemas`, `/app/sistemas/{id}` | none |
 | The compass: how far a point is and which way | `/app/brujula?lat=…&lon=…` | none |
 
 With the zones open to read for the people of the site, the editor also changes the zone of a
@@ -147,7 +148,7 @@ intranet uses it nothing is lost. The blocks, in the order they are done:
 | A. Texts | Access, description and sheet edited one at a time | already in the API |
 | D. List and map | Distance from here, sort by column, filters by type and state | none |
 | E. Compass | Bearing and distance to a place | none (in the browser) |
-| B. Systems | List, page of a system, its cavities and files | a decision (clients only today) |
+| B. Systems | List, page of a system, its cavities and files | decided: members and moderators |
 | F. Reference data | Types, subtypes, geologies and zones, for admins | a decision |
 | C. OpenStreetMap | Link a place to an element, layer of candidates | a decision |
 | G. Activities | Outings of the club that went to a place | belong to the intranet |
@@ -162,6 +163,15 @@ only that text), and **D**: the list has search, filters, sort and map, and, whe
 where the person is, a column with the distance (and the order by it), the person on the map and
 the map starting on them. The maths of distance and bearing is in `static/js/shared/bearing.js`,
 used by the compass too.
+
+**B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
+one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of
+it, its files, and, for whoever may, editing, putting cavities in and out, and deleting). Who
+may is in `can.manage_systems` of `/me`: the members of the clients and the moderators of the
+site, who are not members of a group, so the routes that change systems ask for either of them;
+the people of the site read, each as they may see the cavities. The page of a place links to its
+system. The same call that the intranet makes (`PUT /systems/{id}/places` with the cavities whole)
+is the one the page makes.
 
 **E** is done: `/app/brujula` takes the point in the address (`lat`, `lon`, `nombre`, `lugar`),
 watches the GPS and the phone's compass (or, with no compass, the direction of movement) and

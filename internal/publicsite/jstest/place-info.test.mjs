@@ -42,6 +42,8 @@ test('the details are in the order of the page', () => {
 test('what is not there, or is withheld, gives no line', () => {
   const bare = { id: 1, name: 'X', alt_names: [], area_path: [], lat: 1, lon: 2, withheld: ['measures'], depth_m: 5 };
   assert.deepEqual(f.detailsOf(bare).map((r) => r.label), ['Coordenadas']);
+  assert.deepEqual(f.detailsOf({ ...bare, system_id: 5, system: 'Sistema' }).find((r) => r.label === 'Sistema').system, { id: 5, name: 'Sistema' });
+  assert.equal(f.detailsOf({ ...bare, system_id: 5 }).some((r) => r.label === 'Sistema'), false);
   assert.deepEqual(f.detailsOf({ ...bare, id: 7, name: 'Cueva', lat: 1, lon: 2 }).find((r) => r.label === 'Coordenadas').guide, { lat: 1, lon: 2, name: 'Cueva', id: 7 });
   const hidden = f.detailsOf({ ...place, withheld: ['coordinates'] });
   assert.equal(hidden.some((r) => r.label === 'Coordenadas' || r.label === 'Altitud'), false);

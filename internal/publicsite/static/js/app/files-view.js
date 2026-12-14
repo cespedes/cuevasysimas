@@ -4,16 +4,22 @@ import { messageFor } from './messages.js';
 
 // The photos and documents of a place, in the page of the place: the list, with the image or the name of each, and, for
 // whoever may, the form to attach one and the button to remove what they may. It asks the API, so what a person may see
-// is what the API gives them. What is written in a name or a caption goes in as text, never as markup.
+// is what the API gives them. What is written in a name or a caption goes in as text, never as markup. They are those of a
+// place, or of a system with `kind: 'systems'` (and `canAttach`, whether the person may attach: a system has no `editable`).
 
-async function mountFiles(box, host, place) {
+async function mountFiles(
+  box,
+  host,
+  place,
+  { kind = 'places', canAttach = mayAttach(place), heading = 'Fotos y ficheros' } = {},
+) {
   let files = [];
   let notice = '';
   let problem = '';
   let busy = false;
 
   const load = async () => {
-    files = (await host.api('GET', `/places/${place.id}/files`)).map(describeFile);
+    files = (await host.api('GET', `/${kind}/${place.id}/files`)).map(describeFile);
   };
 
   async function attach(input, title) {
@@ -30,7 +36,7 @@ async function mountFiles(box, host, place) {
     notice = '';
     render();
     try {
-      await host.api('POST', `/places/${place.id}/files`, uploadForm(file, title));
+      await host.api('POST', `/${kind}/${place.id}/files`, uploadForm(file, title));
       await load();
       notice = 'Fichero añadido.';
     } catch (e) {
@@ -47,7 +53,7 @@ async function mountFiles(box, host, place) {
     notice = '';
     render();
     try {
-      await host.api('DELETE', `/places/${place.id}/files/${file.id}`);
+      await host.api('DELETE', `/${kind}/${place.id}/files/${file.id}`);
       await load();
       notice = 'Fichero quitado.';
     } catch (e) {
@@ -58,7 +64,7 @@ async function mountFiles(box, host, place) {
   }
 
   function item(file) {
-    const url = host.fileUrl(place.id, file.id);
+    const url = host.fileUrl(place.id, file.id, kind);
     return h(
       'li',
       null,
@@ -119,13 +125,13 @@ async function mountFiles(box, host, place) {
       h(
         'section',
         { class: 'files', 'aria-labelledby': 'files-title' },
-        h('h2', { id: 'files-title', text: 'Fotos y ficheros' }),
+        h('h2', { id: 'files-title', text: heading }),
         notice ? h('p', { class: 'flash', role: 'status', text: notice }) : null,
         problem ? h('p', { class: 'error', role: 'alert', text: problem }) : null,
         files.length
           ? h('ul', { class: 'gallery' }, files.map(item))
           : h('p', { class: 'muted', text: 'Todavía no hay fotos ni ficheros.' }),
-        mayAttach(place) ? form() : null,
+        canAttach ? form() : null,
       ),
     );
   }
@@ -139,7 +145,7 @@ async function mountFiles(box, host, place) {
     }
     return;
   }
-  if (files.length || mayAttach(place)) render();
+  if (files.length || canAttach) render();
 }
 
 export { mountFiles };

@@ -32,6 +32,11 @@ const MESSAGES = {
   visibility_too_open:
     'Dónde está, el contenido y quién lo cambia no pueden estar más abiertos que el lugar.',
   place_protected: 'Un lugar protegido no puede estar abierto a nadie.',
+  system_name_required: 'Escribe el nombre del sistema.',
+  system_name_too_long: 'El nombre del sistema es demasiado largo: como mucho 200 caracteres.',
+  duplicate_system: 'Ya hay un sistema con ese nombre.',
+  unknown_place: 'Esa cavidad ya no está.',
+  not_a_cavity: 'Solo una cavidad puede estar en un sistema.',
   invalid_report: 'Cuéntanos qué pasa en unas pocas frases (entre 3 y 1000 caracteres).',
 };
 

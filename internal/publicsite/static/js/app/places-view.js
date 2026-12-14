@@ -280,6 +280,11 @@ async function mountPlaces(root, host, L) {
       field('Estado', stateSelect, 'state-filter'),
     ),
     h(
+      'p',
+      { class: 'actions' },
+      h('a', { class: 'button secondary small', href: host.link('systems'), text: 'Sistemas' }),
+    ),
+    h(
       'div',
       { class: 'view-switch', role: 'group', 'aria-label': 'Cómo ver los lugares' },
       listButton,

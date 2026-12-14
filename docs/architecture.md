@@ -160,6 +160,10 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `systems.js`, `systems-view.js` and `system-view.js` are the list of systems, at `/app/sistemas`, and
+  the page of one, at `/app/sistemas/{id}` (the same logic with no page in it, and the file box of
+  the place for the files of a system; `details-view.js` draws the lines of details that the page
+  of a place and the cavities of a system share);
   `compass.js` and `compass-view.js` are the compass page, at `/app/brujula` (the point comes in
   the address; `compass.js` works out the heading, the distance and the words with no page in it,
   and the view draws the dial and listens to the GPS and the compass);
