@@ -39,6 +39,7 @@ const MESSAGES = {
   not_a_cavity: 'Solo una cavidad puede estar en un sistema.',
   area_has_children: 'Tiene otras zonas dentro: no se puede borrar.',
   area_in_use: 'Tiene lugares: no se puede borrar.',
+  place_in_use: 'Hay otros servicios que usan este lugar: no se puede borrar.',
   area_move_cycle: 'No se puede mover una zona dentro de sí misma ni de una zona suya.',
   duplicate_place_type: 'Ya hay un tipo con ese nombre.',
   duplicate_subtype: 'Ya hay una clase con ese nombre.',

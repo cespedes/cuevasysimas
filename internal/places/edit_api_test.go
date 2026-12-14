@@ -725,3 +725,41 @@ func TestThePeopleOfTheSiteJoinCavitiesToSystemsAndNothingMore(t *testing.T) {
 		t.Errorf("a moderator opened the cavity, so the system is there for her: %v", all)
 	}
 }
+
+// Whoever made a place may take it back while nobody else has changed it, without managing it; once somebody else has, only
+// whoever manages it deletes it.
+func TestWhoMadeAPlaceMayDeleteItUntilSomebodyElseChangesIt(t *testing.T) {
+	e := newEnv(t)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	bea := e.site.Session(t, e.tx, "Bea", false)
+	read := func(id int64, session string) places.Place {
+		rec := e.asSite("GET", fmt.Sprintf("/api/v1/places/%d", id), session, nil)
+		status(t, rec, http.StatusOK)
+		return decode[places.Place](t, rec)
+	}
+
+	// Ana makes a place, changes it herself, and may delete it; Bea, who did not make it, may not.
+	rec := e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Cueva de Ana", nil))
+	status(t, rec, http.StatusCreated)
+	mine := decode[places.Place](t, rec)
+	status(t, e.asSite("PUT", placePath(mine, ""), ana, body(e.cavidad, "Cueva de Ana", map[string]any{"altitude_m": 700})), http.StatusOK)
+	if got := read(mine.ID, ana); !got.Deletable || got.Manageable {
+		t.Errorf("Ana: deletable %v manageable %v", got.Deletable, got.Manageable)
+	}
+	if got := read(mine.ID, bea); got.Deletable {
+		t.Errorf("Bea may not delete what she did not make")
+	}
+	errorCode(t, e.asSite("DELETE", placePath(mine, ""), bea, nil), http.StatusForbidden, "forbidden")
+	status(t, e.asSite("DELETE", placePath(mine, ""), ana, nil), http.StatusNoContent)
+	errorCode(t, e.asSite("GET", placePath(mine, ""), ana, nil), http.StatusNotFound, "not_found")
+
+	// Once Bea has changed it, Ana can no longer take it back.
+	rec = e.asSite("POST", "/api/v1/places", ana, body(e.cavidad, "Otra de Ana", nil))
+	status(t, rec, http.StatusCreated)
+	other := decode[places.Place](t, rec)
+	status(t, e.asSite("PUT", placePath(other, ""), bea, body(e.cavidad, "Otra de Ana", map[string]any{"altitude_m": 900})), http.StatusOK)
+	if got := read(other.ID, ana); got.Deletable {
+		t.Errorf("Ana after Bea changed it: %v", got.Deletable)
+	}
+	errorCode(t, e.asSite("DELETE", placePath(other, ""), ana, nil), http.StatusForbidden, "forbidden")
+}

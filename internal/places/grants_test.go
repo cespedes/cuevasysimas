@@ -66,7 +66,10 @@ func TestPlacesAreGrantedToWhoMakesThemAndNobodyElse(t *testing.T) {
 	}
 	status(t, e.json("PUT", placePath(b, ""), other, body(e.cavidad, "Cueva de la otra, cambiada", nil)), http.StatusOK)
 	e.notifier.wait(t)
-	// Editing is not managing: only the board of the organization, and the moderators, delete it or open it.
+	// Editing is not managing: only the board of the organization, and the moderators, delete it or open it (whoever made it
+	// takes it back only while nobody else has changed it, which a change by a moderator ends).
+	status(t, e.json("PUT", placePath(b, ""), e.admin.token, body(e.cavidad, "Cueva de la otra, revisada", nil)), http.StatusOK)
+	e.notifier.wait(t)
 	errorCode(t, e.json("PUT", visibilityPath(b), other, map[string]any{"place": "public", "location": "private", "content": "private"}), http.StatusForbidden, "forbidden")
 	errorCode(t, e.json("DELETE", placePath(b, ""), other, nil), http.StatusForbidden, "forbidden")
 	errorCode(t, e.json("GET", grantsPath(b), other, nil), http.StatusForbidden, "forbidden")
@@ -86,7 +89,7 @@ func TestPlacesAreGrantedToWhoMakesThemAndNobodyElse(t *testing.T) {
 	e.notifier.wait(t)
 	// Now everybody knows it is there, and sees only that; a person of the club still cannot change it.
 	seen := decode[places.Place](t, e.json("GET", placePath(b, ""), e.member.token, nil))
-	if seen.Name != "Cueva de la otra, cambiada" || seen.Lat != 0 || len(seen.Withheld) == 0 || seen.Grants != nil {
+	if seen.Name != "Cueva de la otra, revisada" || seen.Lat != 0 || len(seen.Withheld) == 0 || seen.Grants != nil {
 		t.Errorf("the place as a plain member of the club sees it: %+v", seen)
 	}
 	errorCode(t, e.json("PUT", placePath(b, ""), e.member.token, body(e.cavidad, "Mía", nil)), http.StatusForbidden, "forbidden")

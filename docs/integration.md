@@ -136,7 +136,9 @@ of refusal and its piece in the application:
   selector. Making and changing a system is open to them too, as to anybody (block B, below).
 - **How open a place is**: whoever manages the place changes it; as what a person of the site
   makes is granted to nobody, only the moderators do, and the page of a place has the panel for
-  whoever `manageable` says. The grants are changed by whoever manages the place.
+  whoever `manageable` says. The grants are changed by whoever manages the place. A place is
+  deleted (button «Borrar el lugar», by `deletable`) by whoever manages it, or made it and nobody
+  else has changed it.
 
 What stays for clients (the references that each keeps of a place) never reaches the application
 of the site.

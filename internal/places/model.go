@@ -212,6 +212,9 @@ type Place struct {
 	// Manageable says that the viewer manages the place (they may change how open it is); filled in only by
 	// GET /places/{id}, and absent otherwise.
 	Manageable bool `json:"manageable,omitempty"`
+	// Deletable says that the viewer may delete the place: they manage it, or they made it and nobody else has changed it.
+	// Filled in only by GET /places/{id}, and absent otherwise.
+	Deletable bool `json:"deletable,omitempty"`
 	// OsmType and OsmID are the OpenStreetMap element the place is, when it is one (the mirror has it).
 	OsmType *string `json:"osm_type,omitempty"`
 	OsmID   *int64  `json:"osm_id,omitempty"`

@@ -215,7 +215,7 @@ func placePath(p places.Place, rest string) string {
 }
 
 // What each role may do: everybody who can sign in reads, creates and changes places and their
-// points; deleting a place is for admin and board; the types are for admin alone; and a role that is
+// points; deleting a place is for admin and board (and for who made it, until somebody else changes it); the types are for admin alone; and a role that is
 // not on top of a baseline one is refused everywhere.
 func TestPermissions(t *testing.T) {
 	e := newEnv(t)
@@ -263,6 +263,8 @@ func TestPermissions(t *testing.T) {
 	}
 	allowed("member", e.member.token, readers)
 	allowed("member", e.member.token, writers)
+	// The member made the place, and may take it back while nobody else has changed it; once somebody has, deleting is for admin and board.
+	status(t, e.json("PUT", placePath(place, ""), e.admin.token, body(e.cavidad, "Cueva del Agua", map[string]any{"altitude_m": 800})), http.StatusOK)
 	refused("member", e.member.token, deleters)
 	refused("member", e.member.token, typesAdmin)
 	refused("board", e.board.token, typesAdmin)
