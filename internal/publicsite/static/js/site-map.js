@@ -11,6 +11,24 @@ function createMap(element) {
   return createBaseMap(L, element).map;
 }
 
+// For a person who is signed in, the map of the home page also has the points of the OpenStreetMap mirror (a layer for each category in
+// the selector of layers) and the magnifier that looks for them by name, as the map of the application has. They are the application's
+// own pieces, loaded only then: a visitor never asks for them, nor for the API.
+async function addOpenStreetMap(map, layersControl, note) {
+  const [{ createOsmLayer }, { addSearchControl }, { createSiteHost }] = await Promise.all([
+    import('./app/osm-layer.js'),
+    import('./app/map-search.js'),
+    import('./app/site-host.js'),
+  ]);
+  const host = createSiteHost();
+  addSearchControl(L, map, host);
+  createOsmLayer(L, map, host, {
+    note,
+    layersControl,
+    onUse: (element) => host.go(host.link('new', { osm: `${element.type}/${element.id}` })),
+  }).refresh();
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -53,7 +71,14 @@ async function initHome(root) {
   fallback?.remove();
   list.hidden = false;
 
-  const map = createMap(mapElement);
+  const base = createBaseMap(L, mapElement);
+  const map = base.map;
+  if (root.hasAttribute('data-osm')) {
+    const note = el('p', 'muted');
+    note.hidden = true;
+    status.after(note);
+    addOpenStreetMap(map, base.layersControl, note).catch(() => note.remove());
+  }
   const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
   map.addLayer(cluster);
   const query = new URLSearchParams(location.search);

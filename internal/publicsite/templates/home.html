@@ -1,5 +1,5 @@
 {{define "content"}}
-<div id="home" class="home">
+<div id="home" class="home"{{if and .EditingOn .Person}} data-osm{{end}}>
   <section class="panel" aria-label="Búsqueda y resultados">
     <h1>{{.SiteName}}</h1>
     <p class="lead">Mapa y catálogo abierto de cuevas, simas y otros lugares subterráneos.</p>

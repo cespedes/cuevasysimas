@@ -646,3 +646,22 @@ func TestTheSystemsArePagesOfTheApplication(t *testing.T) {
 		}
 	}
 }
+
+// The home page has the points of OpenStreetMap on its map only for a person who is signed in (the script then asks for them).
+func TestTheHomePageOffersOpenStreetMapToThePeopleWhoAreSignedIn(t *testing.T) {
+	e := newEnv(t)
+	e.loadIDs()
+	s := e.siteWithEditing()
+	if body := s.as("").get("/").Body.String(); strings.Contains(body, "data-osm") {
+		t.Errorf("a visitor is offered the points of OpenStreetMap: %s", body)
+	}
+	ana := s.as(s.signUp("Ana", "ana@example.com", "600000001", 11))
+	if body := ana.get("/").Body.String(); !strings.Contains(body, `class="home" data-osm`) {
+		t.Errorf("a person who is signed in is not offered them: %s", body)
+	}
+	for _, js := range []string{"osm-layer.js", "map-search.js", "site-host.js"} {
+		if r := ana.get("/static/js/app/" + js); r.Code != http.StatusOK {
+			t.Errorf("%s: %d", js, r.Code)
+		}
+	}
+}

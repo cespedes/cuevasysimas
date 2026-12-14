@@ -109,10 +109,10 @@ function addSearchControl(L, map, host) {
               },
             },
             label,
-            detail ? h('span', { class: 'muted', text: ` ${detail}` }) : null,
+            detail ? h('span', { class: 'muted', text: detail }) : null,
           ),
         );
-      const heading = (label) => h('li', { class: 'map-search-heading muted', text: label });
+      const heading = (label) => h('li', { class: 'map-search-heading', text: label });
 
       panel.querySelector('form').addEventListener('submit', async (ev) => {
         ev.preventDefault();

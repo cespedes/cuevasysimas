@@ -197,12 +197,23 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .osm-popup-actions { margin-top: .5rem; }
 .osm-data dd button.small { font-size: .85em; padding: .1rem .5rem; }
 
-/* The magnifier of the map of the places. */
-.map-search-button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; background: #fff; color: #333; }
-.map-search-panel { background: #fff; padding: .5rem; margin-top: .3rem; width: min(20rem, 70vw); max-height: 50vh; overflow: auto; box-shadow: 0 1px 5px rgba(0,0,0,.4); border-radius: 4px; }
-.map-search-form { display: flex; gap: .4rem; }
+/* The magnifier of the map of the places: a button like the zoom ones, and a box that opens to its right, over the map. */
+.leaflet-bar a.map-search-button { display: flex; align-items: center; justify-content: center; }
+.map-search { position: relative; }
+.map-search-panel {
+  position: absolute; top: 0; left: 100%; margin-left: 6px; width: min(280px, calc(100vw - 100px));
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .3);
+}
+.map-search-form { display: flex; gap: 6px; }
 .map-search-form input { flex: 1; min-width: 0; }
-.map-search-results { list-style: none; margin: .4rem 0 0; padding: 0; }
-.map-search-results button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .3rem .2rem; cursor: pointer; }
-.map-search-results button:hover { background: #eef2f0; }
-.map-search-heading { margin-top: .4rem; font-size: .85em; }
+.map-search-results { list-style: none; margin: 6px 0 0; padding: 0; max-height: 40vh; overflow-x: hidden; overflow-y: auto; font-size: .875rem; }
+.map-search-results li { padding: 2px 0; }
+.map-search-results button {
+  all: unset; display: block; width: 100%; cursor: pointer; padding: 4px; border-radius: 4px;
+  overflow-wrap: anywhere; /* A long name wraps instead of making the list scroll sideways. */
+}
+.map-search-results button .muted { display: block; font-size: .8rem; }
+.map-search-results li.map-search-heading { margin-top: 8px; padding: 3px 4px; font-size: .8rem; font-weight: 700; color: var(--ink); border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .03em; }
+.map-search-results li.map-search-heading:first-child { margin-top: 0; }
+.map-search-results button:hover, .map-search-results button:focus-visible { background: var(--soft); }
