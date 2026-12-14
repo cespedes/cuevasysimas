@@ -159,9 +159,10 @@ work with no script), as far as the place says:
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
   `catalogue.js`, `catalogue-view.js` and `zones-view.js` are the pages that look after the
   reference data (`/app/catalogos`) and the zones (`/app/zonas`);
-  `osm.js`, `osm-view.js` and `osm-layer.js` are what the application knows of OpenStreetMap (the
-  candidates, the comparison with the place and the copy of a value; the section of the page of a
-  place; the points on the map of the list); the editor starts from an element with `?osm=`;
+  `osm.js`, `osm-view.js`, `osm-layer.js` and `map-search.js` (the magnifier) are what the
+  application knows of OpenStreetMap (the candidates, the comparison with the place and the copy of
+  a value; the section of the page of a place; the points on the map of the list); the editor starts
+  from an element with `?osm=`;
   `systems.js`, `systems-view.js` and `system-view.js` are the list of systems, at `/app/sistemas`,
   and the page of one, at `/app/sistemas/{id}` (the same logic with no page in it, and the file box
   of the place for the files of a system; `details-view.js` draws the lines of details that the page

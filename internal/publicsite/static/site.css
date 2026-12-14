@@ -196,3 +196,13 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .osm-changes { border: 1px solid #e0c36a; background: #fdf6dc; padding: .6rem .9rem; margin: .8rem 0; }
 .osm-popup-actions { margin-top: .5rem; }
 .osm-data dd button.small { font-size: .85em; padding: .1rem .5rem; }
+
+/* The magnifier of the map of the places. */
+.map-search-button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; background: #fff; color: #333; }
+.map-search-panel { background: #fff; padding: .5rem; margin-top: .3rem; width: min(20rem, 70vw); max-height: 50vh; overflow: auto; box-shadow: 0 1px 5px rgba(0,0,0,.4); border-radius: 4px; }
+.map-search-form { display: flex; gap: .4rem; }
+.map-search-form input { flex: 1; min-width: 0; }
+.map-search-results { list-style: none; margin: .4rem 0 0; padding: 0; }
+.map-search-results button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .3rem .2rem; cursor: pointer; }
+.map-search-results button:hover { background: #eef2f0; }
+.map-search-heading { margin-top: .4rem; font-size: .85em; }

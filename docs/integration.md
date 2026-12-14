@@ -182,8 +182,10 @@ next to what the place says, a button to copy each value that differs (only if t
 that part of the place) and, when the element changed after it was linked, what changed and the way
 to mark it as reviewed. The same section is in the editor of a place (`/app/lugares/{id}/editar`),
 where a copied value goes into the form, not to the server, and is saved with the rest. The map of
-the list has a layer for each category of element, from a zoom where a few kilometres are on screen,
-and its popup has «Añadir al catálogo», which opens the form of a new place
+the list has a magnifier that looks for an element of the mirror by name (and, for the members of
+the clients, for a town or a peak through the geocoder) and a layer for each category of element,
+from a zoom where a few kilometres are on screen; choosing a result turns its layer on and opens its
+popup. The popup has «Añadir al catálogo», which opens the form of a new place
 (`/app/lugares/nuevo?osm=node/42`) filled with what the element says; the place is made as that
 element.
 

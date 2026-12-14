@@ -82,6 +82,8 @@ function createOsmLayer(L, map, host, { note, layersControl, onUse }) {
   let sequence = 0;
   let timer = null;
   let outline = null;
+  const rings = new Map(); // The rings that are on the map, by "type/id".
+  let focusKey = null; // The element that a search chose, whose popup opens once it is on the map.
 
   const say = (text) => {
     note.textContent = text;
@@ -89,6 +91,7 @@ function createOsmLayer(L, map, host, { note, layersControl, onUse }) {
   };
   function clear() {
     for (const group of Object.values(groups)) group.clearLayers();
+    rings.clear();
     loaded = null;
   }
   function credit(on) {
@@ -187,8 +190,17 @@ function createOsmLayer(L, map, host, { note, layersControl, onUse }) {
     }
     if (mine !== sequence) return; // The view moved on, and a later request is the one that counts.
     for (const group of Object.values(groups)) group.clearLayers();
-    for (const point of answer.elements) groups[point.category]?.addLayer(marker(point));
+    rings.clear();
+    for (const point of answer.elements) {
+      const ring = marker(point);
+      rings.set(`${point.type}/${point.id}`, ring);
+      groups[point.category]?.addLayer(ring);
+    }
     loaded = { bounds: box, key, truncated: answer.truncated };
+    if (focusKey) {
+      rings.get(focusKey)?.openPopup();
+      focusKey = null;
+    }
     say(
       answer.truncated
         ? 'Hay más puntos de OpenStreetMap de los que se muestran: acerca el mapa.'
@@ -217,6 +229,18 @@ function createOsmLayer(L, map, host, { note, layersControl, onUse }) {
   };
   map.on('overlayadd', onToggle);
   map.on('overlayremove', onToggle);
+
+  // A search chose an element of the mirror (map-search.js): its category is put on the map if it was not, and when the points of the
+  // view are there its popup opens.
+  map.on('osmfocus', (event) => {
+    focusKey = `${event.elementType}/${event.elementId}`;
+    if (groups[event.category] && !map.hasLayer(groups[event.category])) {
+      groups[event.category].addTo(map); // That is an overlayadd: the layer asks again.
+    } else {
+      loaded = null;
+      schedule();
+    }
+  });
 
   return { refresh };
 }

@@ -13,6 +13,7 @@ import {
   isLocated,
   sortPlaces,
 } from './places-list.js';
+import { addSearchControl } from './map-search.js';
 import { createOsmLayer } from './osm-layer.js';
 import { showPosition, userPosition } from './position.js';
 
@@ -166,6 +167,7 @@ async function mountPlaces(root, host, L) {
       map = base.map;
       // The points of OpenStreetMap, for whoever may look at its mirror: each one can become a place of the catalogue.
       if (manageOsm) {
+        addSearchControl(L, map, host);
         createOsmLayer(L, map, host, {
           note: osmNote,
           layersControl: base.layersControl,
