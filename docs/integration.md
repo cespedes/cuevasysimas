@@ -191,6 +191,11 @@ opens its popup. The popup has «Añadir al catálogo», which opens the form of
 (`/app/lugares/nuevo?osm=node/42`) filled with what the element says; the place is made as that
 element.
 
+A click on an empty spot of those two maps offers «Crear un lugar aquí», with the coordinates of
+the spot: it opens `/app/lugares/nuevo?lat=40.5&lon=-3.25` with them written in. The editor, for
+a new place or an existing one, has «Usar mi ubicación» (where the browser can say where the
+person is: https and permission) under the coordinates and in each extra point.
+
 **B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
 one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of
 it, its files, and, for whoever may, editing, putting cavities in and out, and deleting). Who

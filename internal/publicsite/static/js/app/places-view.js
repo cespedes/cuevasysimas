@@ -13,6 +13,7 @@ import {
   isLocated,
   sortPlaces,
 } from './places-list.js';
+import { offerOnMapClick } from './map-offer.js';
 import { addSearchControl } from './map-search.js';
 import { createOsmLayer } from './osm-layer.js';
 import { showPosition, userPosition } from './position.js';
@@ -165,6 +166,11 @@ async function mountPlaces(root, host, L) {
     if (!map) {
       const base = createBaseMap(L, mapBox);
       map = base.map;
+      // A click on the map offers to make a place there.
+      offerOnMapClick(L, map, {
+        label: 'Crear un lugar aquí',
+        open: (point) => host.go(host.link('new', point)),
+      });
       // The points of OpenStreetMap, for whoever may look at its mirror: each one can become a place of the catalogue.
       if (manageOsm) {
         addSearchControl(L, map, host);

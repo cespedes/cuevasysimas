@@ -59,10 +59,13 @@ function link(kind, place, flash) {
     case 'list':
       return '/app/lugares';
     case 'new': {
-      // `place` is here { osm: 'node/42' } when the new place starts from an element of OpenStreetMap.
-      return place?.osm
-        ? `/app/lugares/nuevo?osm=${encodeURIComponent(place.osm)}`
-        : '/app/lugares/nuevo';
+      // `place` is here { osm: 'node/42' } when the new place starts from an element of OpenStreetMap, or { lat, lon } when it starts
+      // at a point of a map.
+      if (place?.osm) return `/app/lugares/nuevo?osm=${encodeURIComponent(place.osm)}`;
+      if (place?.lat != null && place?.lon != null) {
+        return `/app/lugares/nuevo?lat=${place.lat.toFixed(6)}&lon=${place.lon.toFixed(6)}`;
+      }
+      return '/app/lugares/nuevo';
     }
     case 'catalogue':
       return '/app/catalogos';

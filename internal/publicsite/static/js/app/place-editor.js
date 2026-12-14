@@ -12,6 +12,7 @@ import {
   zonePath,
 } from './place-form.js';
 import { fill, h } from './dom.js';
+import { canLocate, degrees, locate } from './locate.js';
 import { messageFor } from './messages.js';
 import { copyIntoValues, defaultsFromElement } from './osm.js';
 import { mountOsm } from './osm-view.js';
@@ -27,7 +28,7 @@ const listOf = (fields) => fields.map((f) => FIELD_LABELS[f] || f).join(', ');
 const ALL_PARTS = ['place', 'measures', 'coordinates', 'points', 'access', 'sheet'];
 
 // With a `placeId` it edits that place; without one it adds a new place (and the form starts empty, with every part).
-async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } = {}) {
+async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at = null } = {}) {
   const isNew = !placeId;
   const load = () => host.api('GET', `/places/${placeId}`);
   let place;
@@ -68,7 +69,11 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
 
   // base is what the person started from (the values of the place when it was read), and values what is in the form.
   const { where: osmWhere, ...osmValues } = fromOsm || {};
-  const start = () => (isNew ? { ...blankValues(types), ...osmValues } : valuesOf(place));
+  // `at` is where the person clicked on a map to make the place there: the coordinates start written (an element of OpenStreetMap
+  // has its own).
+  const atValues = isNew && at && !osm ? { lat: degrees(at.lat), lon: degrees(at.lon) } : {};
+  const start = () =>
+    isNew ? { ...blankValues(types), ...osmValues, ...atValues } : valuesOf(place);
   let base = start();
   let values = start();
   // The zone that is chosen, said as a path, and the zones that the last search found.
@@ -150,42 +155,79 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
       ),
     );
 
+  // «Usar mi ubicación» (only where the browser can say): `put` gets the position to write it in its fields.
+  function locateButton(put) {
+    if (!canLocate()) return null;
+    const status = h('span', { class: 'muted', role: 'status' });
+    const button = h('button', {
+      type: 'button',
+      class: 'secondary',
+      text: 'Usar mi ubicación',
+      onclick: () => {
+        button.disabled = true;
+        status.textContent = 'Buscando tu posición…';
+        locate(
+          (p) => {
+            put(p);
+            status.textContent = `Precisión de unos ${Math.round(p.accuracy)} m.`;
+            button.disabled = false;
+          },
+          (message) => {
+            status.textContent = message;
+            button.disabled = false;
+          },
+        );
+      },
+    });
+    return h('p', { class: 'coordinates-locate' }, button, ' ', status);
+  }
+
   function pointRow(p, i, form) {
+    const row = h('div', { class: 'point' });
     const f = (n, extra) => h('input', { 'data-f': n, type: 'text', value: p[n], ...extra });
-    return h(
-      'div',
-      { class: 'point' },
-      h(
-        'select',
-        { 'data-f': 'kind', 'aria-label': `Qué es el punto ${i + 1}` },
-        POINT_KINDS.map((k) =>
-          h('option', { value: k.value, selected: k.value === p.kind, text: k.label }),
+    row.append(
+      ...[
+        h(
+          'select',
+          { 'data-f': 'kind', 'aria-label': `Qué es el punto ${i + 1}` },
+          POINT_KINDS.map((k) =>
+            h('option', { value: k.value, selected: k.value === p.kind, text: k.label }),
+          ),
         ),
-      ),
-      f('name', { placeholder: 'Nombre', 'aria-label': 'Nombre del punto' }),
-      f('lat', { placeholder: 'Latitud', inputmode: 'decimal', 'aria-label': 'Latitud del punto' }),
-      f('lon', {
-        placeholder: 'Longitud',
-        inputmode: 'decimal',
-        'aria-label': 'Longitud del punto',
-      }),
-      f('altitude', {
-        placeholder: 'Altitud',
-        inputmode: 'numeric',
-        'aria-label': 'Altitud del punto',
-      }),
-      f('note', { placeholder: 'Nota', 'aria-label': 'Nota del punto' }),
-      h('button', {
-        type: 'button',
-        class: 'secondary',
-        text: 'Quitar',
-        onclick: () => {
-          collect(form);
-          values.points.splice(i, 1);
-          render();
-        },
-      }),
+        f('name', { placeholder: 'Nombre', 'aria-label': 'Nombre del punto' }),
+        f('lat', {
+          placeholder: 'Latitud',
+          inputmode: 'decimal',
+          'aria-label': 'Latitud del punto',
+        }),
+        f('lon', {
+          placeholder: 'Longitud',
+          inputmode: 'decimal',
+          'aria-label': 'Longitud del punto',
+        }),
+        f('altitude', {
+          placeholder: 'Altitud',
+          inputmode: 'numeric',
+          'aria-label': 'Altitud del punto',
+        }),
+        f('note', { placeholder: 'Nota', 'aria-label': 'Nota del punto' }),
+        locateButton((p) => {
+          row.querySelector('[data-f="lat"]').value = degrees(p.lat);
+          row.querySelector('[data-f="lon"]').value = degrees(p.lon);
+        }),
+        h('button', {
+          type: 'button',
+          class: 'secondary',
+          text: 'Quitar',
+          onclick: () => {
+            collect(form);
+            values.points.splice(i, 1);
+            render();
+          },
+        }),
+      ].filter(Boolean),
     );
+    return row;
   }
 
   async function save(form) {
@@ -497,6 +539,10 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
             field('Longitud', input('lon', { inputmode: 'decimal' })),
             field('Altitud (m)', input('altitude', { inputmode: 'numeric' })),
           ),
+          locateButton((p) => {
+            form.elements.namedItem('lat').value = degrees(p.lat);
+            form.elements.namedItem('lon').value = degrees(p.lon);
+          }),
         ),
       );
     }

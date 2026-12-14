@@ -15,13 +15,19 @@ function createMap(element) {
 // the selector of layers) and the magnifier that looks for them by name, as the map of the application has. They are the application's
 // own pieces, loaded only then: a visitor never asks for them, nor for the API.
 async function addOpenStreetMap(map, layersControl, note) {
-  const [{ createOsmLayer }, { addSearchControl }, { createSiteHost }] = await Promise.all([
-    import('./app/osm-layer.js'),
-    import('./app/map-search.js'),
-    import('./app/site-host.js'),
-  ]);
+  const [{ createOsmLayer }, { addSearchControl }, { offerOnMapClick }, { createSiteHost }] =
+    await Promise.all([
+      import('./app/osm-layer.js'),
+      import('./app/map-search.js'),
+      import('./app/map-offer.js'),
+      import('./app/site-host.js'),
+    ]);
   const host = createSiteHost();
   addSearchControl(L, map, host);
+  offerOnMapClick(L, map, {
+    label: 'Crear un lugar aquí',
+    open: (point) => host.go(host.link('new', point)),
+  });
   createOsmLayer(L, map, host, {
     note,
     layersControl,
