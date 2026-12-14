@@ -150,7 +150,7 @@ intranet uses it nothing is lost. The blocks, in the order they are done:
 | D. List and map | Distance from here, sort by column, filters by type and state | none |
 | E. Compass | Bearing and distance to a place | none (in the browser) |
 | B. Systems | List, page of a system, its cavities and files | decided: members and moderators |
-| F. Reference data | Types, subtypes, geologies and zones, for admins | a decision |
+| F. Reference data | Types, subtypes, geologies and zones, for admins | decided: admins and moderators |
 | C. OpenStreetMap | Link a place to an element, layer of points | decided: everybody signed in |
 | G. Activities | Outings of the club that went to a place | belong to the intranet |
 | H. Offline use | Service worker, local copy, queue of changes | none; the largest |
@@ -164,6 +164,14 @@ only that text), and **D**: the list has search, filters, sort and map, and, whe
 where the person is, a column with the distance (and the order by it), the person on the map and
 the map starting on them. The maths of distance and bearing is in `static/js/shared/bearing.js`,
 used by the compass too.
+
+**F** is done: `/app/catalogos` (the types of place, the classes of cavity and the geologies:
+rename, delete if fixed or in use allows it, add) and `/app/zonas` (look a zone up, rename it or
+change its kind, move it, add one inside, delete it if empty). The routes that change them are
+for the admins of the trusted clients, as before, and now also for the moderators of the site,
+who are not members of a group (`ProtectTrustedOrModerators`); `can.manage_reference_data` of
+`/me` says who, and the list of places shows the two buttons only to them. Merging zones is not in
+the pages, on purpose (it cannot be undone), as in the intranet.
 
 **C** is done. The mirror (`GET /osm/…`) is open to every person who is signed in, and so are the
 links of a place (`PUT`, `DELETE` and `POST …/review` of `/places/{id}/links/osm`), which, like any

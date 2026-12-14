@@ -387,7 +387,7 @@ func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
 		for _, r := range []struct{ method, path string }{
 			{"GET", "/api/v1/places/refs?ids=1"},
 			{"GET", placePath(club, "/settings/grants")}, {"PUT", placePath(club, "/settings/grants")}, {"DELETE", placePath(club, "")},
-			{"POST", "/api/v1/places/types"}, {"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
+			{"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
 		} {
 			if rec := e.asSite(r.method, r.path, session, map[string]any{}); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
 				t.Errorf("%s %s with a session of the site: %d, want it refused", r.method, r.path, rec.Code)
@@ -478,6 +478,28 @@ func TestTheModeratorsOfTheSiteManageTheSystems(t *testing.T) {
 	}
 }
 
+// The moderators of the site look after the reference data (types, subtypes and geologies) as the admins of the clients do; a person
+// of the site who only registered does not.
+func TestTheModeratorsOfTheSiteManageTheReferenceData(t *testing.T) {
+	e := newEnv(t)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	moderator := e.site.Session(t, e.tx, "Moni", true)
+	for _, kind := range []string{"types", "subtypes", "geologies"} {
+		path := "/api/v1/places/" + kind
+		errorCode(t, e.asSite("POST", path, ana, map[string]any{"name": "Nueva"}), http.StatusForbidden, "forbidden")
+		rec := e.asSite("POST", path, moderator, map[string]any{"name": "Nueva " + kind, "has_state": false})
+		status(t, rec, http.StatusCreated)
+		made := decode[struct {
+			ID int64 `json:"id"`
+		}](t, rec)
+		one := fmt.Sprintf("%s/%d", path, made.ID)
+		errorCode(t, e.asSite("PUT", one, ana, map[string]any{"name": "Otra"}), http.StatusForbidden, "forbidden")
+		status(t, e.asSite("PUT", one, moderator, map[string]any{"name": "Renombrada " + kind}), http.StatusOK)
+		errorCode(t, e.asSite("DELETE", one, ana, nil), http.StatusForbidden, "forbidden")
+		status(t, e.asSite("DELETE", one, moderator, nil), http.StatusNoContent)
+	}
+}
+
 // The people of the site use OpenStreetMap as they use the places: they link a place to an element when the place
 // lets them edit it, and not otherwise.
 func TestThePeopleOfTheSiteLinkPlacesToOpenStreetMap(t *testing.T) {
@@ -534,7 +556,7 @@ func TestWhoAmI(t *testing.T) {
 		got.Limits["places_per_day"] != places.MaxCreationsPerDay {
 		t.Errorf("a person of the site: %+v", got)
 	}
-	if got := decode[me](t, e.asSite("GET", "/api/v1/me", e.site.Session(t, e.tx, "Moni", true), nil)); !got.Moderator || got.Can["manage_reference_data"] || !got.Can["moderate"] {
+	if got := decode[me](t, e.asSite("GET", "/api/v1/me", e.site.Session(t, e.tx, "Moni", true), nil)); !got.Moderator || !got.Can["manage_reference_data"] || !got.Can["moderate"] {
 		t.Errorf("a moderator of the site: %+v", got)
 	}
 	errorCode(t, e.json("GET", "/api/v1/me", "", nil), http.StatusUnauthorized, "unauthorized")

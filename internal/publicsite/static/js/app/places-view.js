@@ -36,7 +36,8 @@ async function mountPlaces(root, host, L) {
   }
 
   // Whoever may look at the mirror of OpenStreetMap has its points on the map (`can.manage_osm` of /me).
-  const manageOsm = Boolean((await host.api('GET', '/me').catch(() => null))?.can?.manage_osm);
+  const can = (await host.api('GET', '/me').catch(() => null))?.can ?? {};
+  const manageOsm = Boolean(can.manage_osm);
   const filters = { q: '', typeId: '', subtypeId: '', state: '' };
   let sortKey = 'name';
   let descending = false;
@@ -296,6 +297,17 @@ async function mountPlaces(root, host, L) {
       'p',
       { class: 'actions' },
       h('a', { class: 'button secondary small', href: host.link('systems'), text: 'Sistemas' }),
+      // The reference data and the zones, for whoever may change them.
+      can.manage_reference_data
+        ? [
+            h('a', { class: 'button secondary small', href: host.link('zones'), text: 'Zonas' }),
+            h('a', {
+              class: 'button secondary small',
+              href: host.link('catalogue'),
+              text: 'Tipos y geologías',
+            }),
+          ]
+        : null,
     ),
     h(
       'div',

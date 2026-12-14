@@ -73,6 +73,8 @@ func (h *Handler) registerEditingRoutes(mux *http.ServeMux, host string) {
 	mux.Handle("GET "+host+"/app/lugares", h.routeWith(h.appPlaces, appMapPolicy))
 	mux.Handle("GET "+host+"/app/lugares/nuevo", h.routeWith(h.appNewPlace, appPolicy))
 	mux.Handle("GET "+host+"/app/brujula", h.routeWith(h.appCompass, appPolicy))
+	mux.Handle("GET "+host+"/app/catalogos", h.routeWith(h.appSystems("Tipos, clases y geologías", "catalogue-page.js"), appPolicy))
+	mux.Handle("GET "+host+"/app/zonas", h.routeWith(h.appSystems("Zonas", "zones-page.js"), appPolicy))
 	mux.Handle("GET "+host+"/app/sistemas", h.routeWith(h.appSystems("Sistemas", "systems-page.js"), appPolicy))
 	mux.Handle("GET "+host+"/app/sistemas/{id}", h.routeWith(h.appSystems("Sistema", "system-page.js"), appMapPolicy))
 	app("", appPageSpec{script: "place-page.js", withMap: true})
@@ -770,7 +772,8 @@ func (h *Handler) appCompass(w http.ResponseWriter, r *http.Request) {
 	h.render(w, http.StatusOK, "app_place", data)
 }
 
-// appSystems is a page of the application about the systems of cavities, for the people who are signed in: the list of them, or one
+// appSystems is a page of the application with no place in it, for the people who are signed in (the systems of cavities: the list of them, or one;
+// the reference data; the zones)
 // (whose number is in the address, and which draws a map). Only the shell: the script asks the API, which says what each person may
 // know of them.
 func (h *Handler) appSystems(title, script string) http.HandlerFunc {

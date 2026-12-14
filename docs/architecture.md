@@ -3,15 +3,11 @@
 The catalogue is one Go server and one PostgreSQL database. It has three faces:
 
 ```
- clients (the intranet of the club…)         everybody
-   │  Authorization: Bearer <signed assertion>    │
-   ▼                                              ▼
- /api/v1/places, /systems, /areas, /osm     /api/v1/public/*   and the pages:  /  /lugares/{name}-{id}
-   │  who may see or change what             │   what a visitor may know, nothing else
-   ▼                                         ▼
- internal/places  ──  internal/access  ──  internal/publicplaces, internal/publicsite
-   │
-   ▼
+ clients (the intranet of the club…)         everybody │  Authorization: Bearer <signed assertion>
+ │ ▼                                              ▼ /api/v1/places, /systems, /areas, /osm
+ /api/v1/public/*   and the pages:  /  /lugares/{name}-{id} │  who may see or change what
+ │   what a visitor may know, nothing else ▼                                         ▼
+ internal/places  ──  internal/access  ──  internal/publicplaces, internal/publicsite │ ▼
  PostgreSQL, schema `catalogue`
 ```
 
@@ -132,15 +128,16 @@ work with no script), as far as the place says:
   (see "Moderation") removes the files they attached in that period. The files are served from the
   site with the cookie, as images or PDFs only, never as pages.
 - **One way of editing**: the API of the places edits the same way as the forms
-  (`places.Service.Edit` and `Patch`), for the clients and for the people of the site, so that an application over the API
-  works for both. Every edit may carry the revision it was made on (`base_revision`) and a note, and
-  the history, the restore, the reports and `GET /me` are routes too. The people of the site reach
-  those routes with the cookie of their session (`auth.Authenticator.WithSite`, wired in
-  `cmd/cuevasysimas` over `people.Service.Authenticate`), checked to come from the site on anything
-  that changes something and limited as above; an assertion is never taken for a person of the site,
-  and the routes of the clients (systems, zones, the mirror, references, settings, deleting) stay
-  for people in a group (`auth.Authenticator.ProtectPeople` is on the routes of the places only).
-  An edit that changes nothing writes no revision.
+  (`places.Service.Edit` and `Patch`), for the clients and for the people of the site, so that an
+  application over the API works for both. Every edit may carry the revision it was made on
+  (`base_revision`) and a note, and the history, the restore, the reports and `GET /me` are routes
+  too. The people of the site reach those routes with the cookie of their session
+  (`auth.Authenticator.WithSite`, wired in `cmd/cuevasysimas` over `people.Service.Authenticate`),
+  checked to come from the site on anything that changes something and limited as above; an
+  assertion is never taken for a person of the site, and the routes of the clients (systems, zones,
+  the mirror, references, settings, deleting) stay for people in a group
+  (`auth.Authenticator.ProtectPeople` is on the routes of the places only). An edit that changes
+  nothing writes no revision.
 - **The application** (`static/js/app`, `integration.md`): editing a place, its history (with
   restoring) and reporting it are also made as scripts over the API, at
   `/app/lugares/{slug}/editar`, `/historial` and `/avisar` (the scripts are served under the
@@ -160,6 +157,8 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
+  `catalogue.js`, `catalogue-view.js` and `zones-view.js` are the pages that look after the
+  reference data (`/app/catalogos`) and the zones (`/app/zonas`);
   `osm.js`, `osm-view.js` and `osm-layer.js` are what the application knows of OpenStreetMap (the
   candidates, the comparison with the place and the copy of a value; the section of the page of a
   place; the points on the map of the list); the editor starts from an element with `?osm=`;

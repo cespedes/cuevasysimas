@@ -36,8 +36,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/areas/geocode", a.Protect(h.geocode))
 	mux.Handle("GET /api/v1/areas/{id}", a.ProtectPeople(h.get))
 	mux.Handle("POST /api/v1/areas", a.ProtectPeople(h.create))
-	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrusted(h.update, "admin"))
-	mux.Handle("DELETE /api/v1/areas/{id}", a.ProtectTrusted(h.delete, "admin"))
+	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrustedOrModerators(h.update, "admin"))
+	mux.Handle("DELETE /api/v1/areas/{id}", a.ProtectTrustedOrModerators(h.delete, "admin"))
 	mux.Handle("POST /api/v1/areas/{id}/merge", a.ProtectTrusted(h.merge, "admin"))
 }
 

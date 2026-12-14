@@ -93,13 +93,14 @@ paths:
                   $ref: '#/components/schemas/PlaceType'
     post:
       summary: Add a type of place
-      description: 'Admin only. It is a general type: Cavidad and Cañón are fixed. The name is unique
+      description: 'Admin or moderator of the site only. It is a general type: Cavidad and Cañón are fixed. The name is unique
         ignoring case. Whether its places have a state (`has_state`, false if left out) is said now and
         does not change.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -128,9 +129,10 @@ paths:
         type: integer
     put:
       summary: Rename a type of place
-      description: Admin only, and only a general type.
+      description: Admin or moderator of the site only, and only a general type.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -154,9 +156,10 @@ paths:
           description: duplicate_place_type or fixed_place_type (Cueva, Sima and Cañón).
     delete:
       summary: Delete a type of place
-      description: Admin only. Only a general type no place has.
+      description: Admin or moderator of the site only. Only a general type no place has.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -189,9 +192,10 @@ paths:
                   $ref: '#/components/schemas/PlaceSubtype'
     post:
       summary: Add a subtype
-      description: Admin only. The name is unique ignoring case.
+      description: Admin or moderator of the site only. The name is unique ignoring case.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -220,9 +224,10 @@ paths:
         type: integer
     put:
       summary: Rename a subtype
-      description: Admin only. None is fixed.
+      description: Admin or moderator of the site only. None is fixed.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -246,9 +251,10 @@ paths:
           description: duplicate_subtype.
     delete:
       summary: Delete a subtype
-      description: Admin only. Only one no place has.
+      description: Admin or moderator of the site only. Only one no place has.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -282,9 +288,10 @@ paths:
                   $ref: '#/components/schemas/PlaceGeology'
     post:
       summary: Add a geology
-      description: Admin only. The name is unique ignoring case.
+      description: Admin or moderator of the site only. The name is unique ignoring case.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -313,9 +320,10 @@ paths:
         type: integer
     put:
       summary: Rename a geology
-      description: Admin only. None is fixed.
+      description: Admin or moderator of the site only. None is fixed.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -339,9 +347,10 @@ paths:
           description: duplicate_geology.
     delete:
       summary: Delete a geology
-      description: Admin only. Only one no place has.
+      description: Admin or moderator of the site only. Only one no place has.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -2118,13 +2127,14 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       summary: Rename a zone, change its kind and move it
-      description: 'Admin only. A country can be renamed. Without a kind, it stays. `parent_id` moves
+      description: 'Admin or moderator of the site only. A country can be renamed. Without a kind, it stays. `parent_id` moves
         the zone, with all that is below it, below another zone, or makes it a country if it is null;
         if it is left out the zone stays where it is. Nothing changes if any part is refused.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -2149,9 +2159,10 @@ paths:
           description: duplicate_area.
     delete:
       summary: Delete a zone
-      description: Admin only. Only a zone with no zones below it and no places in it (a country too).
+      description: Admin or moderator of the site only. Only a zone with no zones below it and no places in it (a country too).
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '204':
           description: Deleted
@@ -2371,6 +2382,7 @@ components:
               type: boolean
             manage_reference_data:
               type: boolean
+              description: An admin of a trusted client, or a moderator of the site.
             manage_systems:
               type: boolean
               description: A member of a group, or a moderator of the site.

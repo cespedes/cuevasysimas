@@ -77,17 +77,18 @@ says, and each place says to whom it is open.
   what is said of it) that are `private`, `registered` (anybody with an account) or `public`, and
   says whether any registered person may edit it.
 - **Moderators.** A person of a **trusted** issuer who holds the role `admin` or `board` moderates:
-  they see, change and manage every place, and (admins) manage the reference data. The same roles of
-  an issuer that is not trusted are theirs only. The rest of the API is open to any person in a
-  group, each place answering for itself (a place that a person may not see is a 404, one they see
-  and may not change a 403).
+  they see, change and manage every place, and (admins) manage the reference data and the zones. The
+  same roles of an issuer that is not trusted are theirs only. The rest of the API is open to any
+  person in a group, each place answering for itself (a place that a person may not see is a 404,
+  one they see and may not change a 403).
 - **Systems.** A system gathers cavities, so it follows them: a person sees the cavities of it that
-  they may see (a system with none of them is not there for them) and changes it, its files and
-  its cavities only if they may edit every one of its cavities. A cavity joins a system only if
-  its person may edit it and the system. Who may create, change and delete systems (and set their
-  cavities and files) is the members of the clients and the moderators of the site: a moderator
-  is not a member of a group, so the routes that change systems ask for either; the people of the
-  site only read them. **OpenStreetMap** is open to them: they read the mirror and link a place
+  they may see (a system with none of them is not there for them) and changes it, its files and its
+  cavities only if they may edit every one of its cavities. A cavity joins a system only if its
+  person may edit it and the system. Who may create, change and delete systems (and set their
+  cavities and files) is the members of the clients and the moderators of the site: a moderator is
+  not a member of a group, so the routes that change systems ask for either; the people of the site
+  only read them. The moderators of the site also manage the reference data and the zones, as the
+  admins of the clients do. **OpenStreetMap** is open to them: they read the mirror and link a place
   to an element where they may edit the place, like any other change of it.
 - **People of the site** are vouched for by the catalogue itself, as the issuer `cuevasysimas`, with
   no group: they are *registered*. Besides the places, they have three more things, each with its

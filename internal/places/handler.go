@@ -120,19 +120,19 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	edit, see := access.ActionWrite, access.ActionSee
 	mux.Handle("GET /api/v1/me", a.ProtectPeople(h.me))
 	mux.Handle("GET /api/v1/places/types", a.ProtectPeople(h.gate("GET", h.listTypes)))
-	mux.Handle("POST /api/v1/places/types", a.ProtectTrusted(h.gate("POST", h.createType), "admin"))
-	mux.Handle("PUT /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("PUT", h.renameType), "admin"))
-	mux.Handle("DELETE /api/v1/places/types/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteType), "admin"))
+	mux.Handle("POST /api/v1/places/types", a.ProtectTrustedOrModerators(h.gate("POST", h.createType), "admin"))
+	mux.Handle("PUT /api/v1/places/types/{id}", a.ProtectTrustedOrModerators(h.gate("PUT", h.renameType), "admin"))
+	mux.Handle("DELETE /api/v1/places/types/{id}", a.ProtectTrustedOrModerators(h.gate("DELETE", h.deleteType), "admin"))
 
 	mux.Handle("GET /api/v1/places/geologies", a.ProtectPeople(h.gate("GET", h.listGeologies)))
-	mux.Handle("POST /api/v1/places/geologies", a.ProtectTrusted(h.gate("POST", h.createGeology), "admin"))
-	mux.Handle("PUT /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("PUT", h.renameGeology), "admin"))
-	mux.Handle("DELETE /api/v1/places/geologies/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteGeology), "admin"))
+	mux.Handle("POST /api/v1/places/geologies", a.ProtectTrustedOrModerators(h.gate("POST", h.createGeology), "admin"))
+	mux.Handle("PUT /api/v1/places/geologies/{id}", a.ProtectTrustedOrModerators(h.gate("PUT", h.renameGeology), "admin"))
+	mux.Handle("DELETE /api/v1/places/geologies/{id}", a.ProtectTrustedOrModerators(h.gate("DELETE", h.deleteGeology), "admin"))
 
 	mux.Handle("GET /api/v1/places/subtypes", a.ProtectPeople(h.gate("GET", h.listSubtypes)))
-	mux.Handle("POST /api/v1/places/subtypes", a.ProtectTrusted(h.gate("POST", h.createSubtype), "admin"))
-	mux.Handle("PUT /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("PUT", h.renameSubtype), "admin"))
-	mux.Handle("DELETE /api/v1/places/subtypes/{id}", a.ProtectTrusted(h.gate("DELETE", h.deleteSubtype), "admin"))
+	mux.Handle("POST /api/v1/places/subtypes", a.ProtectTrustedOrModerators(h.gate("POST", h.createSubtype), "admin"))
+	mux.Handle("PUT /api/v1/places/subtypes/{id}", a.ProtectTrustedOrModerators(h.gate("PUT", h.renameSubtype), "admin"))
+	mux.Handle("DELETE /api/v1/places/subtypes/{id}", a.ProtectTrustedOrModerators(h.gate("DELETE", h.deleteSubtype), "admin"))
 
 	mux.Handle("GET /api/v1/places", a.ProtectPeople(h.gate("GET", h.list)))
 	mux.Handle("POST /api/v1/places", a.ProtectPeople(h.gate("POST", h.limited(true, h.create))))

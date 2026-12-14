@@ -612,13 +612,13 @@ func TestTheCompassIsAPageOfTheApplication(t *testing.T) {
 	}
 }
 
-// The systems of cavities are pages of the application: the list and one system, shells for the people who are signed in, the second
-// with the map.
+// The systems of cavities, the reference data and the zones are pages of the application: shells for the people who are signed in, the
+// page of a system with the map.
 func TestTheSystemsArePagesOfTheApplication(t *testing.T) {
 	e := newEnv(t)
 	e.loadIDs()
 	s := e.siteWithEditing()
-	for _, path := range []string{"/app/sistemas", "/app/sistemas/3"} {
+	for _, path := range []string{"/app/sistemas", "/app/sistemas/3", "/app/catalogos", "/app/zonas"} {
 		if rec := s.as("").get(path); rec.Code != http.StatusSeeOther || redirectedTo(rec) != "/entrar" {
 			t.Errorf("%s signed out: %d %q", path, rec.Code, redirectedTo(rec))
 		}
@@ -627,7 +627,7 @@ func TestTheSystemsArePagesOfTheApplication(t *testing.T) {
 	for path, c := range map[string]struct {
 		script string
 		map_   bool
-	}{"/app/sistemas": {"systems-page.js", false}, "/app/sistemas/3": {"system-page.js", true}} {
+	}{"/app/sistemas": {"systems-page.js", false}, "/app/sistemas/3": {"system-page.js", true}, "/app/catalogos": {"catalogue-page.js", false}, "/app/zonas": {"zones-page.js", false}} {
 		rec := ana.get(path)
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(body, `src="`+appJS(c.script)+`"`) || !strings.Contains(body, `<meta name="robots" content="noindex">`) {
@@ -640,7 +640,7 @@ func TestTheSystemsArePagesOfTheApplication(t *testing.T) {
 			t.Errorf("%s policy %q", path, csp)
 		}
 	}
-	for _, js := range []string{"systems-page.js", "systems-view.js", "systems.js", "system-page.js", "system-view.js", "details-view.js"} {
+	for _, js := range []string{"systems-page.js", "systems-view.js", "systems.js", "system-page.js", "system-view.js", "details-view.js", "catalogue-page.js", "catalogue-view.js", "catalogue.js", "zones-page.js", "zones-view.js"} {
 		if r := ana.get(appJS(js)); r.Code != http.StatusOK {
 			t.Errorf("%s: %d", js, r.Code)
 		}

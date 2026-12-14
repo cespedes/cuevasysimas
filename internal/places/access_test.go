@@ -112,7 +112,7 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 	about := regexp.MustCompile(`/api/v1/places/\{id\}`)
 	for _, line := range routes {
 		trimmed := strings.TrimSpace(line)
-		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectPeople(") && !strings.Contains(line, "a.ProtectMembersOrModerators(") {
+		if !strings.Contains(line, "a.Protect(") && !strings.Contains(line, "a.ProtectTrusted(") && !strings.Contains(line, "a.ProtectTrustedOrModerators(") && !strings.Contains(line, "a.ProtectPeople(") && !strings.Contains(line, "a.ProtectMembersOrModerators(") {
 			t.Errorf("a route that does not ask who is signed in: %s", trimmed)
 		}
 		if !strings.Contains(line, "h.gate(") && !isForClients(line) && !strings.Contains(line, `"GET /api/v1/me"`) {
@@ -144,6 +144,10 @@ func TestEveryRouteHasItsGate(t *testing.T) {
 			if !isSystem {
 				t.Errorf("a route open to the moderators of the site and should not be: %s", trimmed)
 			}
+		}
+		// The moderators of the site also pass for the reference data (and the zones, in their own package): nothing else.
+		if strings.Contains(line, "a.ProtectTrustedOrModerators(") && !regexp.MustCompile(`"(POST|PUT|DELETE) /api/v1/places/(types|subtypes|geologies)`).MatchString(line) {
+			t.Errorf("a route open to the moderators of the site and should not be: %s", trimmed)
 		}
 		if strings.Contains(line, "/api/v1/systems/{id}") && !strings.Contains(line, `"GET /api/v1/systems/{id}"`) && !strings.Contains(line, "h.guardSystem(") {
 			t.Errorf("a route about a system that does not ask the system: %s", trimmed)

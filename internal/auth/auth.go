@@ -328,6 +328,31 @@ func requirePerson(next http.Handler) http.Handler {
 	})
 }
 
+// ProtectTrustedOrModerators is ProtectTrusted that the moderators of the site also pass: the people of a trusted
+// issuer who belong to a group (the admins of the clients, with `roles`) and the people of the site who are
+// moderators, who are admins of the issuer `cuevasysimas` and in no group. It is for the reference data and the
+// zones, which the people who look after the whole catalogue change.
+func (a *Authenticator) ProtectTrustedOrModerators(next http.HandlerFunc, roles ...string) http.Handler {
+	var handler http.Handler = next
+	if len(roles) > 0 {
+		handler = RequireRole(roles...)(handler)
+	}
+	return a.RequireAuth(requireTrustedMemberOrModerator(handler))
+}
+
+// requireTrustedMemberOrModerator rejects the request unless the user is of a trusted issuer and belongs to a
+// group or is a person of the site (whose roles then say they are a moderator).
+func requireTrustedMemberOrModerator(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := UserFromContext(r.Context())
+		if !ok || !user.Trusted || (len(user.Groups) == 0 && !user.Site) {
+			httpapi.WriteError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ProtectTrusted is Protect for what only the people of the trusted issuers may do: the parts of the clients'
 // API that have no rules of their own per place (the reference data), which are therefore not for just any
 // organization. The roles, if given, are also asked.

@@ -116,46 +116,52 @@ metres above sea level.
   Cavidad, `canyon` for Cañón, `general` for the rest), whether its places have a state
   (`has_state`) and the number of places that have it.
   - returns: 200 `[PlaceType]`
-- **POST** `/places/types` — *Admin*. Adds a general type (Cavidad and Cañón are fixed).
+- **POST** `/places/types` — *Admin, or a moderator of the site*. Adds a general type (Cavidad and
+  Cañón are fixed).
   - body: `name*` (unique ignoring case), `has_state` (false if left out: whether its places have a
     state; it cannot be changed afterwards)
   - returns: 201 `PlaceType`
   - errors: 400 `invalid_body`, `place_type_name_required`; 409 `duplicate_place_type`
-- **PUT** `/places/types/{id}` — *Admin*. Renames a general type.
+- **PUT** `/places/types/{id}` — *Admin, or a moderator of the site*. Renames a general type.
   - body: `name*`
   - returns: 200 `PlaceType`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`; 409 `fixed_place_type`
-- **DELETE** `/places/types/{id}` — *Admin*. Deletes a general type no place has.
+- **DELETE** `/places/types/{id}` — *Admin, or a moderator of the site*. Deletes a general type no
+  place has.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `fixed_place_type`, `place_type_in_use`
 - **GET** `/places/subtypes` — *Any person in a group*. What a cavity is (Cueva, Sima, Torca, Mina,
   Abrigo and whatever has been added), in the order they were added, each with the number of places
   that have it.
   - returns: 200 `[PlaceSubtype]`
-- **POST** `/places/subtypes` — *Admin*. Adds a subtype.
+- **POST** `/places/subtypes` — *Admin, or a moderator of the site*. Adds a subtype.
   - body: `name*` (unique ignoring case)
   - returns: 201 `PlaceSubtype`
   - errors: 400 `invalid_body`, `subtype_name_required`; 409 `duplicate_subtype`
-- **PUT** `/places/subtypes/{id}` — *Admin*. Renames a subtype (none is fixed).
+- **PUT** `/places/subtypes/{id}` — *Admin, or a moderator of the site*. Renames a subtype (none is
+  fixed).
   - body: `name*`
   - returns: 200 `PlaceSubtype`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/places/subtypes/{id}` — *Admin*. Deletes a subtype no place has.
+- **DELETE** `/places/subtypes/{id}` — *Admin, or a moderator of the site*. Deletes a subtype no
+  place has.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `subtype_in_use`
 - **GET** `/places/geologies` — *Any person in a group*. What a cave can be formed in (Caliza, Yeso,
   Hielo, Lava, Dolomía, Mármol, Sal, Arenisca, Cuarcita, Conglomerado, Granito and whatever has been
   added), in the order they were added, each with the number of places that have it.
   - returns: 200 `[PlaceGeology]`
-- **POST** `/places/geologies` — *Admin*. Adds a geology.
+- **POST** `/places/geologies` — *Admin, or a moderator of the site*. Adds a geology.
   - body: `name*` (unique ignoring case)
   - returns: 201 `PlaceGeology`
   - errors: 400 `invalid_body`, `geology_name_required`; 409 `duplicate_geology`
-- **PUT** `/places/geologies/{id}` — *Admin*. Renames a geology (none is fixed).
+- **PUT** `/places/geologies/{id}` — *Admin, or a moderator of the site*. Renames a geology (none is
+  fixed).
   - body: `name*`
   - returns: 200 `PlaceGeology`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/places/geologies/{id}` — *Admin*. Deletes a geology no place has.
+- **DELETE** `/places/geologies/{id}` — *Admin, or a moderator of the site*. Deletes a geology no
+  place has.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `geology_in_use`
 - **GET** `/places` — *Any person in a group*. Every place, by name (ignoring case), unpaginated,
@@ -409,7 +415,7 @@ description and the files of a system are for whoever sees the content of every 
 cavities. A cavity can be put in a system only by whoever may edit it and the system: a cavity they
 may not know exists is an `unknown_place`, one they may not edit a 403, and a `system_id` of a place
 that they may not join is left as it was. The reference data is for the admins of the trusted
-issuers to change.
+issuers to change, and for the moderators of the site.
 
 - **GET** `/systems` — *Any person in a group, or of the site*. Every system by name (ignoring
   case), each with its cavities by name; whoever asks is given only the systems and the cavities
@@ -507,8 +513,8 @@ INE. A territory that is not a state (Gibraltar, Bermuda, Greenland…) is seede
 Taiwan, which no state administers or whose administrator is disputed, are zones of that kind with
 no zone above them. Nothing in the API knows the levels: each zone has a `kind`, a text that names
 its level ("Provincia"), and a place points at the most specific zone it is in. Any person in a
-group reads the zones and adds one below another when it is missing; renaming, merging and deleting
-them is for admin alone.
+group reads the zones and adds one below another when it is missing; renaming and deleting them
+is for admin and for the moderators of the site, and merging them for admin alone.
 
 - **GET** `/areas` — *Any person in a group, or of the site*. Three questions, by the query:
   - nothing: the countries, by name;
@@ -550,15 +556,17 @@ them is for admin alone.
   - errors: 400 `invalid_body`, `unknown_area`, `area_name_required`, `area_kind_required`,
     `area_text_too_long`; 403 `area_root_admin_only`, `area_spain_admin_only`; 409 `duplicate_area`;
     429 `too_many_zones` (a person of the site)
-- **PUT** `/areas/{id}` — *Admin*. Renames a zone, if a `kind` is given changes it (a country can be
-  renamed) and, if `parent_id` is in the body, moves it with all that is below it below another zone
-  (`null` makes it a country); without `parent_id` it stays where it is.
+- **PUT** `/areas/{id}` — *Admin, or a moderator of the site*. Renames a zone, if a `kind` is given
+  changes it (a country can be renamed) and, if `parent_id` is in the body, moves it with all that
+  is below it below another zone (`null` makes it a country); without `parent_id` it stays where it
+  is.
   - body: `name*`, `kind`, `parent_id`
   - returns: 200 `Area`
   - errors: 400 `invalid_id`, `invalid_body`, `unknown_area`, `area_name_required`,
     `area_text_too_long`; 404 `not_found`; 409 `duplicate_area` (the name is taken where it goes),
     `area_move_cycle` (into itself or into a zone below it)
-- **DELETE** `/areas/{id}` — *Admin*. Deletes a zone with no zones below it and no places in it.
+- **DELETE** `/areas/{id}` — *Admin, or a moderator of the site*. Deletes a zone with no zones below
+  it and no places in it.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `area_has_children`, `area_in_use`
 - **POST** `/areas/{id}/merge` — *Admin*. Moves the zones below this one and the places in it to

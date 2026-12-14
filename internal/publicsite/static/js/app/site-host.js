@@ -42,7 +42,7 @@ async function api(method, path, body) {
 const fileUrl = (ownerId, fileId, kind = 'places') =>
   `/api/v1/${kind}/${ownerId}/files/${fileId}/file`;
 
-// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `new` (a new place, from an element of OpenStreetMap or not), `systems`, `system` (`place` is then { id }), `moderation`, `compass` (the point to go to), or one of the pages of the
+// The address of a page of the site: `kind` is `place` (the page that anybody reads), `list`, `new` (a new place, from an element of OpenStreetMap or not), `catalogue` (the reference data) and `zones`, `systems`, `system` (`place` is then { id }), `moderation`, `compass` (the point to go to), or one of the pages of the
 // application about a place: `edit`, `history` and `report`. `flash` is the word of the notice that the page of a
 // place shows (it knows them).
 function link(kind, place, flash) {
@@ -64,6 +64,10 @@ function link(kind, place, flash) {
         ? `/app/lugares/nuevo?osm=${encodeURIComponent(place.osm)}`
         : '/app/lugares/nuevo';
     }
+    case 'catalogue':
+      return '/app/catalogos';
+    case 'zones':
+      return '/app/zonas';
     case 'systems':
       return '/app/sistemas';
     case 'system':
