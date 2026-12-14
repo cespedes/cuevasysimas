@@ -217,7 +217,7 @@ then it is read only and has no «Entrar».
 A phone can have one account, and so can a Telegram account and an email. The bot runs inside the
 server, by long polling: it needs no address of its own, only to reach `api.telegram.org`.
 
-## 9. The OpenStreetMap mirror (optional, production)
+## 9. The OpenStreetMap mirror (optional)
 
 `deploy/systemd/cuevasysimas-osm-sync.service` and its timer load, once a week, the elements of
 OpenStreetMap that matter into the mirror (`cmd/osmsync`; it needs `osmium-tool`). Its settings are
@@ -226,6 +226,14 @@ a download again by itself when the network fails or the server is busy (four at
 five and fifteen minutes apart); a run that still fails is started again by systemd six hours later,
 twice at most, and if the third also fails the unit stays failed and is told by Telegram (see
 "Alerts when something fails").
+
+Testing does not run its own timer and nothing is copied to it from production: put its
+`DATABASE_URL` in `OSM_ALSO_DATABASE_URLS` of the same `osm-sync.env` and each run loads the same
+extract into both databases (it is downloaded once). A copy of the tables would not do: the zone
+of each element is an id of the zones of its own database, and the places of testing point at
+elements by type and id. The first load of testing can be made at once with
+`systemctl start cuevasysimas-osm-sync`, since an extract that is already loaded into the main
+database is still loaded into one that does not have it yet.
 
 ```sh
 install -m 0640 -o root -g cuevasysimas deploy/systemd/osm-sync.env.example \
