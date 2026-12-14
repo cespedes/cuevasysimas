@@ -56,6 +56,8 @@ type Ref struct {
 	ID   int64  `json:"id"`
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// Code is the official code of the zone, if it has one: it tells a client which country a zone is in.
+	Code *string `json:"code,omitempty"`
 }
 
 // TerritoryKind is the kind of a territory that ISO 3166-1 has a code for but that is not a state (Gibraltar,

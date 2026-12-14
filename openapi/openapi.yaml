@@ -2395,6 +2395,11 @@ components:
             manage_osm:
               type: boolean
               description: True for everybody who is signed in.
+            add_zones_anywhere:
+              type: boolean
+              description: An admin of a trusted client, or a moderator of the site. Anybody
+                else adds a zone below another, except in Spain (whose zones are loaded) and
+                except a country.
             moderate:
               type: boolean
         limits:
@@ -2422,6 +2427,9 @@ components:
           type: string
         name:
           type: string
+        code:
+          type: string
+          description: The official code of the zone, if it has one (ES for Spain).
     AreaInput:
       type: object
       required:

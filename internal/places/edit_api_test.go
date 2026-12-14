@@ -491,6 +491,17 @@ func TestThePeopleOfTheSiteManageTheSystemsAsTheClientsDo(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
+	// Adding a zone anywhere (in Spain, where they are loaded) is for admins: a moderator of the site is one, Ana and the member are not.
+	for name, want := range map[string]bool{"Ana": false, "moderator": true, "member": false} {
+		session := map[string]string{"Ana": ana, "moderator": moderator}[name]
+		rec := e.asSite("GET", "/api/v1/me", session, nil)
+		if name == "member" {
+			rec = e.json("GET", "/api/v1/me", e.member.token, nil)
+		}
+		if got := decode[me](t, rec); got.Can["add_zones_anywhere"] != want {
+			t.Errorf("%s: add_zones_anywhere %v, want %v", name, got.Can["add_zones_anywhere"], want)
+		}
+	}
 }
 
 // The moderators of the site look after the reference data (types, subtypes and geologies) as the admins of the clients do; a person

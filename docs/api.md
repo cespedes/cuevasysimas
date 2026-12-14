@@ -249,8 +249,9 @@ metres above sea level.
 - **GET** `/me` — *Any person in a group, or of the site*. Who is asking and what they may do, so
   that an application shows only what works: `name`, `issuer`, `kind` (`member` or `registered`),
   `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `manage_systems`,
-  `manage_osm`, `moderate`) and, for a person of the site, `limits` (`changes_per_hour`,
-  `places_per_day`, `reports_per_day`, `files_per_day`, `points_per_place`, `zones_per_day`).
+  `manage_osm`, `add_zones_anywhere`, `moderate`) and, for a person of the site, `limits`
+  (`changes_per_hour`, `places_per_day`, `reports_per_day`, `files_per_day`, `points_per_place`,
+  `zones_per_day`).
   - returns: 200 `Me`
 - **DELETE** `/places/{id}` — *Whoever manages the place*. Deletes a place with its points, its
   history and its files, unless a client uses it (see "Clients: references and names").
@@ -707,6 +708,7 @@ zones below one.
 | `id` | integer |
 | `kind` | text |
 | `name` | text |
+| `code` | text, optional: the official code of the zone (`ES` for Spain) |
 
 ### `PlaceType`
 
@@ -805,7 +807,7 @@ Gives a principal a level of access to a place:
 | `kind` | `member` (in a group) or `registered` (a person of the site) |
 | `groups`, `roles` | `[text]`, as the assertion says them |
 | `moderator` | boolean |
-| `can` | `{create_places, manage_reference_data, manage_systems, manage_osm, moderate}`, booleans |
+| `can` | `{create_places, manage_reference_data, manage_systems, manage_osm, add_zones_anywhere, moderate}`, booleans |
 | `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place, zones_per_day}`; only for a person of the site |
 
 ### `Place`

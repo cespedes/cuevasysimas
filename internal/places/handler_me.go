@@ -35,6 +35,8 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 			"moderate":              viewer.Moderator(now),
 			"manage_systems":        true,
 			"manage_osm":            true,
+			// Anybody adds a zone below another, except in Spain, whose zones are loaded, and except a country.
+			"add_zones_anywhere": user.IsAdmin(),
 		},
 	}
 	if kind == access.KindRegistered {

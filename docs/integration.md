@@ -128,7 +128,9 @@ of refusal and its piece in the application:
 
 - **Zones**: the registered read the tree and add a zone below another (not a country, nothing in
   Spain, ten a day). The editor has a field that looks for the zones that match as the person
-  types, each shown with what it is in, as the intranet does, and «¿Falta tu zona?» to add one.
+  types, each shown with what it is in, as the intranet does, and «¿Falta tu zona?» to add one,
+  offered only where the person may (not in Spain, unless `can.add_zones_anywhere` of `/me` is
+  true).
 - **Systems**: they read the list (only what they may know exists) and put a cavity in a system by
   editing it, which takes only if they may edit it and the whole system. The editor has the
   selector. Making and changing a system is open to them too, as to anybody (block B, below).

@@ -806,6 +806,9 @@ func TestLocate(t *testing.T) {
 	got := decode[answer](t, rec)
 	if got.Area == nil || got.Area.ID != e.valdemanco || len(got.Area.Ancestors) != 3 {
 		t.Errorf("the municipality, with its ancestors: %+v", got.Area)
+	} else if root := got.Area.Ancestors[0]; root.Code == nil || *root.Code != "ES" {
+		// The code of the country tells a client that the zone is in Spain, where not everybody adds zones.
+		t.Errorf("the country of the ancestors: %+v", root)
 	}
 
 	// Ceuta and Melilla are autonomous cities with nothing below them: the municipality that the geocoder

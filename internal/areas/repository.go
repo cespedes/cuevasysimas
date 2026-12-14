@@ -111,7 +111,7 @@ func (r *Repository) addAncestors(ctx context.Context, list []Area) error {
 			UNION ALL
 			SELECT up.leaf, a.parent_id, up.depth + 1 FROM up JOIN catalogue.areas a ON a.id = up.id WHERE a.parent_id IS NOT NULL
 		)
-		SELECT up.leaf, z.id, z.kind, z.name
+		SELECT up.leaf, z.id, z.kind, z.name, z.code
 		FROM up JOIN catalogue.areas z ON z.id = up.id
 		ORDER BY up.leaf, up.depth DESC`, ids)
 	if err != nil {
@@ -122,7 +122,7 @@ func (r *Repository) addAncestors(ctx context.Context, list []Area) error {
 	for rows.Next() {
 		var leaf int64
 		var ref Ref
-		if err := rows.Scan(&leaf, &ref.ID, &ref.Kind, &ref.Name); err != nil {
+		if err := rows.Scan(&leaf, &ref.ID, &ref.Kind, &ref.Name, &ref.Code); err != nil {
 			return err
 		}
 		byLeaf[leaf] = append(byLeaf[leaf], ref)

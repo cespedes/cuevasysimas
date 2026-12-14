@@ -38,14 +38,17 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   let subtypes;
   let geologies;
   let systems;
+  let me;
   try {
-    [place, types, subtypes, geologies, systems] = await Promise.all([
+    [place, types, subtypes, geologies, systems, me] = await Promise.all([
       isNew ? null : load(),
       host.api('GET', '/places/types'),
       host.api('GET', '/places/subtypes'),
       host.api('GET', '/places/geologies'),
       // The systems that the person may know of, to say which one a cavity is in; without them the cavity is just not put in one.
       host.api('GET', '/systems').catch(() => []),
+      // What the person may do, to offer only what is allowed (here, adding a zone in Spain); without it, the usual rules.
+      host.api('GET', '/me').catch(() => null),
     ]);
   } catch (e) {
     fill(root, h('p', { class: 'error', role: 'alert', text: messageFor(e) }));
@@ -98,6 +101,25 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   // What is said of the chosen zone, to name it: "Valdemanco, Madrid, España".
   const zoneLabel = () => (picker.area ? (picker.area.line ?? zonePath(picker.area)) : '');
   let proposing = false;
+  // A zone is added below the chosen one except in Spain (its zones are loaded), unless the person is an admin.
+  const canAddHere = () => {
+    const area = picker.area;
+    if (!area?.kind) return false; // Not known yet (a place that exists has its zone loaded below).
+    const root = area.ancestors?.[0] ?? area;
+    return Boolean(me?.can?.add_zones_anywhere) || root.code !== 'ES';
+  };
+  // The zone of a place that exists comes as a path: the zone itself says what it is in and its kind.
+  if (values.area_id) {
+    host
+      .api('GET', `/areas/${values.area_id}`)
+      .then((full) => {
+        if (picker.area?.id === full.id) {
+          picker.setArea(full);
+          showZoneExtras();
+        }
+      })
+      .catch(() => {});
+  }
   let zoneProblem = '';
   let zoneNote = '';
   // The zone that was proposed from the coordinates (its id, and what is said of it): it is replaced by the next proposal, but a zone that
@@ -439,7 +461,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
       zoneNote ? h('p', { class: 'flash', role: 'status', text: zoneNote }) : null,
       zoneProposal ? h('p', { class: 'flash', role: 'status', text: zoneProposal }) : null,
-      values.area_id ? zoneAdder() : null,
+      values.area_id && canAddHere() ? zoneAdder() : null,
     ];
   }
   function showZoneExtras() {
