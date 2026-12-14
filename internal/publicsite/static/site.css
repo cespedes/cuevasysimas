@@ -186,3 +186,6 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .compass-key { display: inline-block; margin-right: .4rem; vertical-align: middle; }
 .compass-key-north { width: 0; height: 0; border-right: 6px solid transparent; border-bottom: 11px solid #a1453d; border-left: 6px solid transparent; }
 .compass-key-target { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+/* The way to the compass is for a phone, where somebody can walk with it: a screen that is touched. */
+.guide { display: none; }
+@media (pointer: coarse) { .guide { display: inline; } }

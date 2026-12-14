@@ -108,6 +108,7 @@ func NewHandler(catalogue Catalogue, siteURL string, legal Legal, limit int, win
 		"pointKind":   pointKindLabel,
 		"placeURL":    func(id int64, name string) string { return placePath(id, name) },
 		"osmLink":     osmLink,
+		"compassLink": compassLink,
 		"coordinates": formatCoordinates,
 	}
 	h.pages = map[string]*template.Template{}
@@ -656,6 +657,18 @@ func formatCoordinates(lat, lon float64) string {
 }
 
 // osmLink is the address that opens a point in OpenStreetMap (a link, not a map of ours).
+// compassLink is the address of the page of the application that says how far a point is and which way: the point, what to call
+// it and the place it belongs to, which the page goes back to.
+func compassLink(lat, lon float64, placeID int64, name string) string {
+	q := url.Values{
+		"lat":    {strconv.FormatFloat(lat, 'f', 5, 64)},
+		"lon":    {strconv.FormatFloat(lon, 'f', 5, 64)},
+		"nombre": {name},
+		"lugar":  {strconv.FormatInt(placeID, 10)},
+	}
+	return "/app/brujula?" + q.Encode()
+}
+
 func osmLink(lat, lon float64) string {
 	la, lo := strconv.FormatFloat(lat, 'f', 5, 64), strconv.FormatFloat(lon, 'f', 5, 64)
 	return "https://www.openstreetmap.org/?mlat=" + la + "&mlon=" + lo + "#map=16/" + la + "/" + lo

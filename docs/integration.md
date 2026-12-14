@@ -57,7 +57,7 @@ stays until the application is as good:
 | The page of a place, with its photos and files | `/app/lugares/{slug}` | `/lugares/{slug}` (a document, which stays) |
 | Adding a place (the editor with no place, and the zone picked by a search) | `/app/lugares/nuevo` | `/lugares/nuevo` |
 | Moderation (reports, latest changes, one person) | `/app/moderacion` | `/moderacion` |
-| The compass: how far a point is and which way (on a phone) | `/app/brujula?lat=…&lon=…` | none |
+| The compass: how far a point is and which way | `/app/brujula?lat=…&lon=…` | none |
 
 With the zones open to read for the people of the site, the editor also changes the zone of a
 place, so the slices above are the whole of step 1: what is left before the plain
@@ -166,8 +166,10 @@ used by the compass too.
 **E** is done: `/app/brujula` takes the point in the address (`lat`, `lon`, `nombre`, `lugar`),
 watches the GPS and the phone's compass (or, with no compass, the direction of movement) and
 shows the distance, a dial and the speed of approach. The page of a place offers «Rumbo» for its
-coordinates and for each other point, only on a phone (a touch screen with GPS, on a secure
-connection). The page needs no API, so nothing else is asked of the host.
+coordinates and for each other point, only on a phone (a touch screen; the application also asks
+for a GPS and a secure connection), in the page of the application and in the page of the site
+for whoever is signed in (there it is hidden by the stylesheet unless the screen is touched). It
+needs no API, so nothing else is asked of the host.
 
 ### 4. The intranet uses the application
 

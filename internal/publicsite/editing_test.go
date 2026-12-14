@@ -219,6 +219,8 @@ func TestMakingAPlace(t *testing.T) {
 		t.Errorf("the page for her: %s", got)
 	} else if !strings.Contains(got, "<td>Aparcamiento</td>") || strings.Contains(got, "<td>parking</td>") {
 		t.Errorf("a point says what it is in words: %s", got)
+	} else if strings.Count(got, `>Rumbo</a>`) != 2 || !strings.Contains(got, `href="/app/brujula?lat=40.86000&amp;lon=-3.66000`) {
+		t.Errorf("the place and its other point have the way to the compass: %s", got)
 	}
 	// Anybody sees the place and its description; where it is, only the registered.
 	anon := s.as("").get(path).Body.String()
@@ -376,6 +378,13 @@ func TestWhatTheRegisteredMayDo(t *testing.T) {
 	// The links of a person who is signed in go to the application, whose own page sends to the plain one if there is no script.
 	if !strings.Contains(page, `href="/app`+path+`/historial"`) || !strings.Contains(page, `href="/app`+path+`/avisar"`) {
 		t.Errorf("the links go to the application: %s", page)
+	}
+	// The compass is offered next to the coordinates, to whoever is signed in (the page is for them), and not to anybody else.
+	if !strings.Contains(page, `href="/app/brujula?lat=`) || !strings.Contains(page, `&amp;lugar=`) {
+		t.Errorf("the coordinates have the way to the compass: %s", page)
+	}
+	if anonymous := s.as("").get(path).Body.String(); strings.Contains(anonymous, "/app/brujula") {
+		t.Errorf("the compass is not offered to somebody who is not signed in: %s", anonymous)
 	}
 	if strings.Contains(page, "/editar") || !strings.Contains(page, "/historial") || !strings.Contains(page, "/avisar") {
 		t.Errorf("the page offers the history and the report, not editing: %s", page)

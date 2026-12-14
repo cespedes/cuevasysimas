@@ -45,7 +45,7 @@ function mountCompass(root, host, search) {
       h('p', {
         class: 'muted',
         role: 'alert',
-        text: 'Falta el punto al que ir. Abre esta página desde el botón «Rumbo» de un lugar.',
+        text: 'Falta el punto al que ir. Abre esta página desde el botón «Rumbo» que hay junto a las coordenadas de un lugar, en un móvil.',
       }),
     );
     return;

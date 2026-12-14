@@ -17,7 +17,7 @@
     {{with .HorizontalLengthM}}<div><dt>Desarrollo horizontal</dt><dd>{{.}} m</dd></div>{{end}}
   {{end}}
   {{with .Coordinates}}
-    <div><dt>Coordenadas</dt><dd>{{coordinates .Lat .Lon}} · <a href="{{osmLink .Lat .Lon}}" target="_blank" rel="noopener noreferrer nofollow">ver en OpenStreetMap</a></dd></div>
+    <div><dt>Coordenadas</dt><dd>{{coordinates .Lat .Lon}} · <a href="{{osmLink .Lat .Lon}}" target="_blank" rel="noopener noreferrer nofollow">ver en OpenStreetMap</a>{{if and $.EditingOn $.Person}}<span class="guide"> · <a href="{{compassLink .Lat .Lon $.Place.ID $.Place.Name}}">Rumbo</a></span>{{end}}</dd></div>
     {{with .AltitudeM}}<div><dt>Altitud</dt><dd>{{.}} m sobre el nivel del mar</dd></div>{{end}}
   {{end}}
 </dl>
@@ -36,7 +36,7 @@
           <tr>
             <td>{{pointKind .Kind}}</td>
             <td>{{with .Name}}{{.}}{{end}}</td>
-            <td>{{coordinates .Lat .Lon}} · <a href="{{osmLink .Lat .Lon}}" target="_blank" rel="noopener noreferrer nofollow">ver</a></td>
+            <td>{{coordinates .Lat .Lon}} · <a href="{{osmLink .Lat .Lon}}" target="_blank" rel="noopener noreferrer nofollow">ver</a>{{if and $.EditingOn $.Person}}<span class="guide"> · <a href="{{compassLink .Lat .Lon $.Place.ID $.Place.Name}}">Rumbo</a></span>{{end}}</td>
           </tr>
         {{end}}
         </tbody>
