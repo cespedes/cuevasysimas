@@ -189,3 +189,10 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 /* The way to the compass is for a phone, where somebody can walk with it: a screen that is touched. */
 .guide { display: none; }
 @media (pointer: coarse) { .guide { display: inline; } }
+
+/* The points of OpenStreetMap: the elements to link a place to, and the popup that makes a place of one. */
+.osm-candidates { list-style: none; margin: .5rem 0; padding: 0; }
+.osm-candidates li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .4rem 0; border-top: 1px solid var(--line); }
+.osm-changes { border: 1px solid #e0c36a; background: #fdf6dc; padding: .6rem .9rem; margin: .8rem 0; }
+.osm-popup-actions { margin-top: .5rem; }
+.osm-data dd button.small { font-size: .85em; padding: .1rem .5rem; }

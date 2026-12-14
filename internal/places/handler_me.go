@@ -34,6 +34,7 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 			"manage_reference_data": kind == access.KindMember && user.IsAdmin(),
 			"moderate":              viewer.Moderator(now),
 			"manage_systems":        kind == access.KindMember || viewer.Moderator(now),
+			"manage_osm":            true,
 		},
 	}
 	if kind == access.KindRegistered {

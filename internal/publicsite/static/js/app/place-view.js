@@ -17,6 +17,7 @@ import {
   textSections,
 } from './place-info.js';
 import { canGuide } from './position.js';
+import { mountOsm } from './osm-view.js';
 import { mountText } from './text-edit-view.js';
 
 // The page of a place, for a person who is signed in: it asks the API for the place and draws what the person may see of
@@ -63,6 +64,9 @@ async function mountPlace(root, host, L, placeId) {
   // Whoever manages the place (the moderators, for what the people of the site made) says how open it is.
   const visibilityBox = place.manageable ? h('div', { class: 'visibility-box' }) : null;
   const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
+  // OpenStreetMap, for whoever may look at its mirror (`can.manage_osm`).
+  const manageOsm = Boolean((await host.api('GET', '/me').catch(() => null))?.can?.manage_osm);
+  const osmBox = manageOsm && place.lat != null ? h('section', { class: 'osm-box' }) : null;
   const points = pointRows(place);
   const section = (title, body) => h('section', null, h('h2', { text: title }), body);
   // The long texts are each in a box of their own, which shows it and lets whoever may change it do so there.
@@ -148,6 +152,7 @@ async function mountPlace(root, host, L, placeId) {
         )
       : null,
     after.map((t) => t.box),
+    osmBox,
     filesBox,
     visibilityBox,
     h(
@@ -168,6 +173,7 @@ async function mountPlace(root, host, L, placeId) {
   );
   for (const t of [...before, ...after]) mountText(t.box, host, place, t.spec);
   if (map && mapBox) drawMap(L, mapBox, map);
+  if (osmBox) mountOsm(osmBox, host, place);
   if (filesBox) await mountFiles(filesBox, host, place);
   if (visibilityBox) mountVisibility(visibilityBox, host, place);
 }

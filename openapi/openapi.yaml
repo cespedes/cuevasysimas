@@ -762,13 +762,14 @@ paths:
         type: integer
     put:
       summary: Say which OpenStreetMap element a place is
-      description: 'Any person in a group. Makes the place the element of the mirror named by osm_type
+      description: 'Any person in a group, or of the site. Makes the place the element of the mirror named by osm_type
         and osm_id, instead of the one it was; nothing else of the place changes. The element stops being
         a candidate.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       requestBody:
         required: true
         content:
@@ -804,10 +805,11 @@ paths:
           description: osm_element_in_use — another place already is that element.
     delete:
       summary: Say a place is not an OpenStreetMap element any more
-      description: Any person in a group. The element stays in the mirror and is a candidate again. A
+      description: Any person in a group, or of the site. The element stays in the mirror and is a candidate again. A
         place with no element is not an error.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The place
@@ -828,13 +830,14 @@ paths:
         type: integer
     post:
       summary: Say that what changed in the OpenStreetMap element of a place has been looked at
-      description: 'Any person in a group. What the element is now becomes what the place has seen of
+      description: 'Any person in a group, or of the site. What the element is now becomes what the place has seen of
         it, so osm_changes is empty until it changes again. Nothing else of the place changes, not even
         updated_at.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       responses:
         '200':
           description: The place
@@ -1747,7 +1750,7 @@ paths:
   /osm/elements:
     get:
       summary: Elements of the OpenStreetMap mirror inside a box
-      description: 'Any person in a group. Reads the local mirror loaded by cmd/osmsync, never OpenStreetMap:
+      description: 'Any person in a group, or of the site. Reads the local mirror loaded by cmd/osmsync, never OpenStreetMap:
         the elements not marked as gone inside the box, caves, canyons and mines first, then huts and
         via ferratas, at most 1500 (`truncated` says there were more). A `west` greater than `east` is
         a box across the antimeridian.
@@ -1755,6 +1758,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: bbox
         in: query
@@ -1810,7 +1814,7 @@ paths:
   /osm/search:
     get:
       summary: Search the elements of the OpenStreetMap mirror by name
-      description: 'Any person in a group. The elements, not yet a place and not gone from OpenStreetMap,
+      description: 'Any person in a group, or of the site. The elements, not yet a place and not gone from OpenStreetMap,
         whose name (or other name) holds the words of `q`, whatever the case, the accents and the punctuation:
         the same name first, then those that start with it, then those with all its words, then the rest,
         and in each the club''s activity first and the shorter name; at most 20.
@@ -1818,6 +1822,7 @@ paths:
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: q
         in: query
@@ -1875,13 +1880,14 @@ paths:
   /osm/nearby:
     get:
       summary: Elements of the OpenStreetMap mirror near a point, to link a place
-      description: 'Any person in a group. The elements within `radius` metres (500 by default, 2000 at
+      description: 'Any person in a group, or of the site. The elements within `radius` metres (500 by default, 2000 at
         most) of the point that are not yet a place, those whose name looks like `name` first (exact,
         then similar), then the nearest, at most 30.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: lat
         in: query
@@ -1960,10 +1966,11 @@ paths:
   /osm/elements/{type}/{id}:
     get:
       summary: One element of the OpenStreetMap mirror
-      description: Any person in a group. All the tags and the outline of the element, marked as gone
+      description: Any person in a group, or of the site. All the tags and the outline of the element, marked as gone
         or not.
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: type
         in: path
@@ -2367,6 +2374,9 @@ components:
             manage_systems:
               type: boolean
               description: A member of a group, or a moderator of the site.
+            manage_osm:
+              type: boolean
+              description: True for everybody who is signed in.
             moderate:
               type: boolean
         limits:

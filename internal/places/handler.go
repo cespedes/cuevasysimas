@@ -146,9 +146,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("GET", h.getGrants))))
 	mux.Handle("PUT /api/v1/places/{id}/settings/grants", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("PUT", h.setGrants))))
 	mux.Handle("DELETE /api/v1/places/{id}", a.Protect(h.guard(access.ActionManage, access.PartPlace, h.gate("DELETE", h.delete))))
-	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.Protect(h.guard(edit, access.PartPlace, h.gate("PUT", h.linkOsm))))
-	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.Protect(h.guard(edit, access.PartPlace, h.gate("DELETE", h.unlinkOsm))))
-	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.Protect(h.guard(edit, access.PartPlace, h.gate("POST", h.reviewOsm))))
+	mux.Handle("PUT /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("PUT", h.limited(false, h.linkOsm)))))
+	mux.Handle("DELETE /api/v1/places/{id}/links/osm", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("DELETE", h.limited(false, h.unlinkOsm)))))
+	mux.Handle("POST /api/v1/places/{id}/links/osm/review", a.ProtectPeople(h.guard(edit, access.PartPlace, h.gate("POST", h.limited(false, h.reviewOsm)))))
 
 	// What a client that uses places asks and says: the names of the places it keeps the ids of, and which it uses.
 	mux.Handle("GET /api/v1/places/refs", a.Protect(h.refs))

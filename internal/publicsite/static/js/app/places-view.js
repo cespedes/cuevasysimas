@@ -13,6 +13,7 @@ import {
   isLocated,
   sortPlaces,
 } from './places-list.js';
+import { createOsmLayer } from './osm-layer.js';
 import { showPosition, userPosition } from './position.js';
 
 // The list of places and their map, for a person who is signed in: it asks the API for the places that the person may
@@ -34,6 +35,8 @@ async function mountPlaces(root, host, L) {
     return;
   }
 
+  // Whoever may look at the mirror of OpenStreetMap has its points on the map (`can.manage_osm` of /me).
+  const manageOsm = Boolean((await host.api('GET', '/me').catch(() => null))?.can?.manage_osm);
   const filters = { q: '', typeId: '', subtypeId: '', state: '' };
   let sortKey = 'name';
   let descending = false;
@@ -66,6 +69,7 @@ async function mountPlaces(root, host, L) {
     h('div', { class: 'field' }, h('label', { for: id, text: label }), control);
   const count = h('p', { class: 'count', role: 'status', 'aria-live': 'polite' });
   const tableHolder = h('div', { class: 'table-wrap' });
+  const osmNote = h('p', { class: 'muted', role: 'status', hidden: true });
   const mapBox = h('div', {
     id: 'places-map',
     class: 'places-map',
@@ -157,7 +161,16 @@ async function mountPlaces(root, host, L) {
 
   function drawMap(shown) {
     if (!map) {
-      map = createBaseMap(L, mapBox).map;
+      const base = createBaseMap(L, mapBox);
+      map = base.map;
+      // The points of OpenStreetMap, for whoever may look at its mirror: each one can become a place of the catalogue.
+      if (manageOsm) {
+        createOsmLayer(L, map, host, {
+          note: osmNote,
+          layersControl: base.layersControl,
+          onUse: (element) => host.go(host.link('new', { osm: `${element.type}/${element.id}` })),
+        }).refresh();
+      }
       for (const type of ['pointerdown', 'wheel', 'keydown']) {
         mapBox.addEventListener(type, () => (settled = true), { once: true, passive: true });
       }
@@ -293,6 +306,7 @@ async function mountPlaces(root, host, L) {
     count,
     tableHolder,
     mapBox,
+    osmNote,
   );
   show('list');
   locate();

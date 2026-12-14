@@ -42,7 +42,8 @@ by the application, which only hides what `GET /api/v1/me` says does not work.
   popup of a place (`map-places.js`) and the reading and writing of coordinates
   (`coordinates.js`), used by the home page, the pages of a place and the forms.
 - **Both homes already use the catalogue.** The intranet forwards `/api/v1/places…` with signed
-  assertions; systems and the mirror of OpenStreetMap are open to any client.
+  assertions; systems and the mirror of OpenStreetMap are open to any client (and, to change a
+  system, to the moderators of the site).
 
 ## Where it stands
 
@@ -134,8 +135,8 @@ of refusal and its piece in the application:
   makes is granted to nobody, only the moderators do, and the page of a place has the panel for
   whoever `manageable` says. The grants stay for the clients.
 
-The ones that stay for clients (references, the mirror, links to OpenStreetMap, the grants) never
-reach the application of the site.
+The ones that stay for clients (references, the grants) never reach the application of the site.
+The mirror and the links to OpenStreetMap are open to them too (block C, below).
 
 ### 3b. The application grows until it does what the intranet does with the places
 
@@ -150,7 +151,7 @@ intranet uses it nothing is lost. The blocks, in the order they are done:
 | E. Compass | Bearing and distance to a place | none (in the browser) |
 | B. Systems | List, page of a system, its cavities and files | decided: members and moderators |
 | F. Reference data | Types, subtypes, geologies and zones, for admins | a decision |
-| C. OpenStreetMap | Link a place to an element, layer of candidates | a decision |
+| C. OpenStreetMap | Link a place to an element, layer of points | decided: everybody signed in |
 | G. Activities | Outings of the club that went to a place | belong to the intranet |
 | H. Offline use | Service worker, local copy, queue of changes | none; the largest |
 
@@ -163,6 +164,18 @@ only that text), and **D**: the list has search, filters, sort and map, and, whe
 where the person is, a column with the distance (and the order by it), the person on the map and
 the map starting on them. The maths of distance and bearing is in `static/js/shared/bearing.js`,
 used by the compass too.
+
+**C** is done. The mirror (`GET /osm/…`) is open to every person who is signed in, and so are the
+links of a place (`PUT`, `DELETE` and `POST …/review` of `/places/{id}/links/osm`), which, like any
+change of a place, take only where the person may edit it and count in their limit of changes.
+`can.manage_osm` of `/me` is true for everybody. The page of a place has an OpenStreetMap section
+with the link (or the way to make one, with the candidates near the place), what OpenStreetMap says
+next to what the place says, a button to copy each value that differs (only if the person may change
+that part of the place) and, when the element changed after it was linked, what changed and the way
+to mark it as reviewed. The map of the list has a layer for each category of element, from a zoom
+where a few kilometres are on screen, and its popup has «Añadir al catálogo», which opens the form
+of a new place (`/app/lugares/nuevo?osm=node/42`) filled with what the element says; the place is
+made as that element.
 
 **B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
 one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of

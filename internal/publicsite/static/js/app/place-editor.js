@@ -13,6 +13,7 @@ import {
 } from './place-form.js';
 import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
+import { defaultsFromElement } from './osm.js';
 
 // The form that edits a place. It reads the place, the types and the person from the API through the host, draws the
 // fields that the place lets the person change, and sends the edit with the revision that it was made on. If the place
@@ -25,7 +26,7 @@ const listOf = (fields) => fields.map((f) => FIELD_LABELS[f] || f).join(', ');
 const ALL_PARTS = ['place', 'measures', 'coordinates', 'points', 'access', 'sheet'];
 
 // With a `placeId` it edits that place; without one it adds a new place (and the form starts empty, with every part).
-async function mountPlaceEditor(root, host, placeId, cancelUrl) {
+async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } = {}) {
   const isNew = !placeId;
   const load = () => host.api('GET', `/places/${placeId}`);
   let place;
@@ -48,17 +49,35 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   }
   if (isNew) place = { id: 0, name: '', editable: ALL_PARTS, points: [], revision: 1 };
 
+  // A place that starts from an element of OpenStreetMap: what the mirror says of it is in the form for the person to check, and
+  // the place is made as that element. If the mirror cannot say, it is an empty form, and the person is told.
+  let fromOsm = null;
+  let osmNote = '';
+  if (isNew && osm) {
+    try {
+      const element = await host.api('GET', `/osm/elements/${osm}`);
+      fromOsm = defaultsFromElement(element, types, subtypes);
+      osmNote = 'Datos tomados de OpenStreetMap: revísalos y completa lo que falte.';
+      place.osm_type = element.type;
+      place.osm_id = element.id;
+    } catch (e) {
+      osmNote = `No se han podido leer los datos del elemento de OpenStreetMap (${messageFor(e)}): el formulario empieza vacío.`;
+    }
+  }
+
   // base is what the person started from (the values of the place when it was read), and values what is in the form.
-  let base = isNew ? blankValues(types) : valuesOf(place);
-  let values = isNew ? blankValues(types) : valuesOf(place);
+  const { where: osmWhere, ...osmValues } = fromOsm || {};
+  const start = () => (isNew ? { ...blankValues(types), ...osmValues } : valuesOf(place));
+  let base = start();
+  let values = start();
   // The zone that is chosen, said as a path, and the zones that the last search found.
-  let zoneName = place.where || '';
+  let zoneName = osmWhere || place.where || '';
   let zoneQuery = '';
   let zoneOptions = null;
   let zoneProblem = '';
   let zoneNote = '';
   let problems = [];
-  let notes = [];
+  let notes = osmNote ? [osmNote] : [];
   let saving = false;
   const editable = () => place.editable || [];
   const may = (part) => editable().includes(part);
@@ -192,7 +211,10 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl) {
   // server. If they fail the place is there anyway, and the person is told.
   async function create(body) {
     const { points, ...rest } = body;
-    const created = await host.api('POST', '/places', rest);
+    // A place that starts from an element of OpenStreetMap is made as that element.
+    const asElement =
+      fromOsm && place.osm_type ? { osm_type: place.osm_type, osm_id: place.osm_id } : {};
+    const created = await host.api('POST', '/places', { ...rest, ...asElement });
     let flash = 'creado';
     if (points?.length) {
       try {

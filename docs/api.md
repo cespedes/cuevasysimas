@@ -28,28 +28,28 @@ Contents:
   person has principals that their assertion gives them, named with the issuer:
   `person:<issuer>:<subject>`, `org:<issuer>` (everybody the issuer vouches for),
   `group:<issuer>/<group>` and `role:<issuer>/<role>` (two organizations that call a group the same
-  do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has levels
-  of visibility (`PlaceVisibility`).
+  do not mix). A place is *granted* to principals (`PUT /places/{id}/settings/grants`) and has
+  levels of visibility (`PlaceVisibility`).
 - **People of the site** (who registered in the site itself) use the routes of the places, of `/me`
   of the reference data (`GET` only), of the zones (they read the tree and add a zone where it is
-  missing), of the systems (they read them), and of how open a place is (for whoever manages it) with the
-  cookie of their session instead of an assertion. The moderators of the site also change the
-  systems.
-  A request with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to
-  say that it comes from the site (its `Origin`, or else its `Referer`): another origin is `403
-  forbidden`, an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins
-  over the cookie. They are *registered* (in no group): they see and edit what a place leaves open
-  to the registered, and the rest of the API (creating or changing a system, changing or deleting
-  a zone, locating or geocoding, the mirror of OpenStreetMap, references, the grants of a place,
-  deleting) is `403 forbidden` to them. How open a place is can only be changed by whoever
-  manages it, which for them is the moderators: a place that a person of the site makes is granted
-  to nobody. Their changes are limited (`/me` says the numbers):
-  `429 too_many_changes` (changes of places and creations), `too_many_uploads`, `too_many_reports`,
-  `too_many_zones`;
-  texts and points are limited (`400 text_too_long`, `too_many_points`) and they attach only images
-  and PDFs (`400 file_type_not_allowed`). The members of a client are not limited, and the places
-  they make start private as always; those that a person of the site makes start open to the
-  registered, to see and to edit, and granted to nobody.
+  missing), of the systems (they read them), and of how open a place is (for whoever manages it)
+  with the cookie of their session instead of an assertion. The moderators of the site also change
+  the systems. They read the mirror of OpenStreetMap and link a place to an element of it where they
+  may edit the place. A request
+  with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to say that
+  it comes from the site (its `Origin`, or else its `Referer`): another origin is `403 forbidden`,
+  an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins over the
+  cookie. They are *registered* (in no group): they see and edit what a place leaves open to the
+  registered, and the rest of the API (creating or changing a system, changing or deleting a zone,
+  locating or geocoding, references, the grants of a place, deleting)
+  is `403 forbidden` to them. How open a place is can only be changed by whoever manages it, which
+  for them is the moderators: a place that a person of the site makes is granted to nobody. Their
+  changes are limited (`/me` says the numbers): `429 too_many_changes` (changes of places and
+  creations), `too_many_uploads`, `too_many_reports`, `too_many_zones`; texts and points are limited
+  (`400 text_too_long`, `too_many_points`) and they attach only images and PDFs (`400
+  file_type_not_allowed`). The members of a client are not limited, and the places they make start
+  private as always; those that a person of the site makes start open to the registered, to see and
+  to edit, and granted to nobody.
 - **Trusted issuers** are those that look after the catalogue (`issuer register -trusted`). Their
   admins manage the reference data, and their admins and board members (the roles `admin` and
   `board`) *moderate*: they see, change and manage every place. The same roles of an issuer that is
@@ -241,9 +241,9 @@ metres above sea level.
     `too_many_reports`
 - **GET** `/me` — *Any person in a group, or of the site*. Who is asking and what they may do, so
   that an application shows only what works: `name`, `issuer`, `kind` (`member` or `registered`),
-  `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `manage_systems`, `moderate`) and,
-  for a person of the site, `limits` (`changes_per_hour`, `places_per_day`, `reports_per_day`,
-  `files_per_day`, `points_per_place`, `zones_per_day`).
+  `groups`, `roles`, `moderator`, `can` (`create_places`, `manage_reference_data`, `manage_systems`,
+  `manage_osm`, `moderate`) and, for a person of the site, `limits` (`changes_per_hour`,
+  `places_per_day`, `reports_per_day`, `files_per_day`, `points_per_place`, `zones_per_day`).
   - returns: 200 `Me`
 - **DELETE** `/places/{id}` — *Whoever manages the place*. Deletes a place with its points, its
   history and its files, unless a client uses it (see "Clients: references and names").
@@ -276,24 +276,25 @@ metres above sea level.
   - errors: 400 `invalid_id`, `invalid_body` (not a list), `invalid_grant` (a principal that is not
     one, or a level that is not `see`, `edit` or `manage`), `duplicate_grant`, `too_many_grants`;
     403 `forbidden`; 404 `not_found`
-- **PUT** `/places/{id}/links/osm` — *Any person in a group*. Says which element of the
-  OpenStreetMap mirror the place is, instead of the one it was, if any: nothing else of the place
-  changes (but `updated_by` and `updated_at`). The element stops being a candidate on the map. (The
-  path is not `/places/{id}/osm`, which would clash with `/places/types/{id}` in the router.)
+- **PUT** `/places/{id}/links/osm` — *Any person in a group, or of the site*. Says which
+  element of the OpenStreetMap mirror the place is, instead of the one it was, if any: nothing else
+  of the place changes (but `updated_by` and `updated_at`). The element stops being a candidate on
+  the map. (The path is not `/places/{id}/osm`, which would clash with `/places/types/{id}` in the
+  router.)
   - body: `osm_type*` (`node`, `way` or `relation`), `osm_id*`
   - returns: 200 `Place`
   - errors: 400 `invalid_id`, `invalid_body`, `unknown_osm_element` (not in the mirror, or a type
     that is not one, or an id that is not positive); 404 `not_found`; 409 `osm_element_in_use`
     (another place already is that element)
-- **DELETE** `/places/{id}/links/osm` — *Any person in a group*. Says the place is not an element of
-  OpenStreetMap any more; the element stays in the mirror, and is a candidate again. Doing it on a
-  place that has none is no error.
+- **DELETE** `/places/{id}/links/osm` — *Any person in a group, or of the site*. Says
+  the place is not an element of OpenStreetMap any more; the element stays in the mirror, and is a
+  candidate again. Doing it on a place that has none is no error.
   - returns: 200 `Place`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **POST** `/places/{id}/links/osm/review` — *Any person in a group*. Says that somebody has looked
-  at what changed in the element of the place: what the element is now becomes what the place has
-  seen of it, so `osm_changes` is empty until it changes again. Nothing else changes, not even
-  `updated_at`.
+- **POST** `/places/{id}/links/osm/review` — *Any person in a group, or a moderator of the site*.
+  Says that somebody has looked at what changed in the element of the place: what the element is now
+  becomes what the place has seen of it, so `osm_changes` is empty until it changes again. Nothing
+  else changes, not even `updated_at`.
   - returns: 200 `Place`
   - errors: 400 `invalid_id`; 404 `not_found`; 409 `place_not_linked`
 - **POST** `/places/{id}/points` — *Any person in a group*. Adds one of the other points of a place.
@@ -421,22 +422,23 @@ issuers to change.
   - returns: 201 `System`
   - errors: 400 `invalid_body`, `system_name_required`, `system_name_too_long`; 409
     `duplicate_system`
-- **GET** `/systems/{id}` — *Any person in a group, or of the site*. One system with its cavities, each with
-  everything about it (what `GET /places` has of a place and its `access`, `description`,
+- **GET** `/systems/{id}` — *Any person in a group, or of the site*. One system with its cavities,
+  each with everything about it (what `GET /places` has of a place and its `access`, `description`,
   `technical_sheet`, its own `files` and its other `points`).
   - returns: 200 `System`
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}` — *Any person in a group, or a moderator of the site*. Replaces the name and the description.
+- **PUT** `/systems/{id}` — *Any person in a group, or a moderator of the site*. Replaces the name
+  and the description.
   - body: the same as creating
   - returns: 200 `System`
   - errors: as creating, plus 400 `invalid_id`; 404 `not_found`
-- **DELETE** `/systems/{id}` — *Admin or board (or a moderator of the site)*, who may edit the system. Deletes a system with its
-  files; its cavities stay, in no system.
+- **DELETE** `/systems/{id}` — *Admin or board (or a moderator of the site)*, who may edit the
+  system. Deletes a system with its files; its cavities stay, in no system.
   - returns: 204
   - errors: 400 `invalid_id`; 404 `not_found`
-- **PUT** `/systems/{id}/places` — *Any person in a group, or a moderator of the site*. Makes the cavities of the system exactly
-  the given ones: the others are left in no system, and one that was in another system moves to
-  this. A repeated id counts once, and a refused change changes nothing.
+- **PUT** `/systems/{id}/places` — *Any person in a group, or a moderator of the site*. Makes the
+  cavities of the system exactly the given ones: the others are left in no system, and one that was
+  in another system moves to this. A repeated id counts once, and a refused change changes nothing.
   - body: `place_ids*`
   - returns: 200 `[SystemPlaceRef]`, the cavities as they are now
   - errors: 400 `invalid_id`, `invalid_body`, `unknown_place`, `not_a_cavity`; 404 `not_found`
@@ -454,42 +456,42 @@ A cavity says which system it is in with `system_id` when it is created or edite
 
 Read-only access to the local mirror of OpenStreetMap (`docs/osm-integration.md`): the caves,
 canyons, mines, huts and via ferratas that `cmd/osmsync` loads from Geofabrik's extracts. Any person
-in a group reads; nothing here changes the mirror, and nothing in these requests goes to
-OpenStreetMap.
+in a group, and any person of the site, reads; nothing here changes the mirror, and nothing in
+these requests goes to OpenStreetMap.
   - errors: 400 `invalid_id`
 
-- **GET** `/osm/elements` — *Any person in a group*. The elements inside a box, for a map: those not
-  marked as gone, the catalogue's own subject first (caves, canyons and mines, then huts and via
-  ferratas), at most 1,500; `truncated` says there were more, so the box is too wide. The answer is
-  kept by the browser for five minutes.
+- **GET** `/osm/elements` — *Any person in a group, or of the site*. The elements inside
+  a box, for a map: those not marked as gone, the catalogue's own subject first (caves, canyons and
+  mines, then huts and via ferratas), at most 1,500; `truncated` says there were more, so the box is
+  too wide. The answer is kept by the browser for five minutes.
   - query: `bbox*` (`south,west,north,east`, in degrees; a `west` greater than `east` is a box
     across the antimeridian), `category` (a comma-separated list of `cave`, `canyon`, `mine`, `hut`,
     `via_ferrata`; all if left out)
   - returns: 200 `{elements: [OsmPoint], truncated}`, an empty list when there is nothing
   - errors: 400 `invalid_bbox` (missing, not four numbers, out of range, or south above north); 400
     `invalid_osm_category`
-- **GET** `/osm/elements/{type}/{id}` — *Any person in a group*. One element with all its tags and
-  its outline, which a map asks for when the point is chosen.
+- **GET** `/osm/elements/{type}/{id}` — *Any person in a group, or of the site*. One
+  element with all its tags and its outline, which a map asks for when the point is chosen.
   - returns: 200 `OsmElement`
   - errors: 400 `invalid_osm_element` (a type that is not `node`, `way` or `relation`), 400
     `invalid_id`; 404 `not_found`
-- **GET** `/osm/nearby` — *Any person in a group*. The elements near a point that are not yet a
-  place, for linking a place of the catalogue to one (`PUT /places/{id}/links/osm`): those whose
-  name looks like `name` first (`exact`: the same name ignoring case, accents and punctuation;
-  `similar`: one holds the other, or they share a word that is not a generic one like "cueva" or
-  "sima"), then the nearest, at most 30.
+- **GET** `/osm/nearby` — *Any person in a group, or of the site*. The elements near a
+  point that are not yet a place, for linking a place of the catalogue to one (`PUT
+  /places/{id}/links/osm`): those whose name looks like `name` first (`exact`: the same name
+  ignoring case, accents and punctuation; `similar`: one holds the other, or they share a word that
+  is not a generic one like "cueva" or "sima"), then the nearest, at most 30.
   - query: `lat*`, `lon*`, `radius` (metres, 500 by default, 2000 at most), `name`, `category` (as
     in `/osm/elements`, all if left out)
   - returns: 200 `{elements: [OsmCandidate]}`
   - errors: 400 `invalid_bbox` (the point is not valid), `invalid_radius`, `invalid_osm_category`
-- **GET** `/osm/search` — *Any person in a group*. The elements whose name holds the words of a
-  text, to find the one a person knows the name of and make a place of it. Case, accents and
-  punctuation do not count ("Cova d'Arta" is "cova d arta"), the words may come in any order, and
-  the other names of an element (`alt_name`, `name:es`) count too. The best come first: the same
-  name, then those that start with the text, then those that have all its words, then those that
-  only hold them inside another word, and in each the catalogue's own subject first (caves, canyons,
-  mines, huts, via ferratas) and the shorter name; at most 20. The elements that are already a place
-  are left out, and so are those gone from OpenStreetMap.
+- **GET** `/osm/search` — *Any person in a group, or of the site*. The elements whose
+  name holds the words of a text, to find the one a person knows the name of and make a place of it.
+  Case, accents and punctuation do not count ("Cova d'Arta" is "cova d arta"), the words may come in
+  any order, and the other names of an element (`alt_name`, `name:es`) count too. The best come
+  first: the same name, then those that start with the text, then those that have all its words,
+  then those that only hold them inside another word, and in each the catalogue's own subject first
+  (caves, canyons, mines, huts, via ferratas) and the shorter name; at most 20. The elements that
+  are already a place are left out, and so are those gone from OpenStreetMap.
   - query: `q*` (at most 200 characters; one letter, or nothing, finds nothing), `category` (as in
     `/osm/elements`, all if left out)
   - returns: 200 `{elements: [OsmPoint]}`
@@ -532,7 +534,8 @@ them is for admin alone.
   - returns: 200 `[{name, lat, lon, bounds}]`, `bounds` being `{south, west, north, east}` or
     `null`; an empty list when nothing is found or the lookup is off (`NOMINATIM_URL=off`)
   - errors: 400 `area_text_too_long`; 502 `search_unavailable` (the instance did not answer)
-- **GET** `/areas/{id}` — *Any person in a group, or of the site*. One zone with its `ancestors`, the country first.
+- **GET** `/areas/{id}` — *Any person in a group, or of the site*. One zone with its `ancestors`,
+  the country first.
   - returns: 200 `Area`
   - errors: 400 `invalid_id`; 404 `not_found`
 - **POST** `/areas` — *Any person in a group or of the site; admin to add a country or a zone in
@@ -792,7 +795,7 @@ Gives a principal a level of access to a place:
 | `kind` | `member` (in a group) or `registered` (a person of the site) |
 | `groups`, `roles` | `[text]`, as the assertion says them |
 | `moderator` | boolean |
-| `can` | `{create_places, manage_reference_data, manage_systems, moderate}`, booleans |
+| `can` | `{create_places, manage_reference_data, manage_systems, manage_osm, moderate}`, booleans |
 | `limits` | `{changes_per_hour, places_per_day, reports_per_day, files_per_day, points_per_place, zones_per_day}`; only for a person of the site |
 
 ### `Place`

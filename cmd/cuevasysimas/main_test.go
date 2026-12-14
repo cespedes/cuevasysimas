@@ -465,4 +465,7 @@ func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
 	if rec := do(http.MethodPost, "/api/v1/systems", session, "https://cuevasysimas.es", map[string]any{"name": "Uno"}); rec.Code != http.StatusForbidden {
 		t.Errorf("creating a system is for the clients: %d", rec.Code)
 	}
+	if rec := do(http.MethodGet, "/api/v1/osm/search?q=honda", session, "", nil); rec.Code != http.StatusOK {
+		t.Errorf("the mirror of OpenStreetMap is open to them: %d", rec.Code)
+	}
 }

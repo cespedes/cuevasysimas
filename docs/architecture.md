@@ -160,26 +160,27 @@ work with no script), as far as the place says:
   place, with the form to attach one and the button to remove those that the API says
   `removable`; the free texts go through `rich-text.js`, which has the rules of the server's
   `richtext.go` and is tested with the same cases, and turns them into nodes, never markup;
-  `systems.js`, `systems-view.js` and `system-view.js` are the list of systems, at `/app/sistemas`, and
-  the page of one, at `/app/sistemas/{id}` (the same logic with no page in it, and the file box of
-  the place for the files of a system; `details-view.js` draws the lines of details that the page
-  of a place and the cavities of a system share);
-  `compass.js` and `compass-view.js` are the compass page, at `/app/brujula` (the point comes in
-  the address; `compass.js` works out the heading, the distance and the words with no page in it,
-  and the view draws the dial and listens to the GPS and the compass);
-  `position.js` asks the browser where the person is (only the pages of the application do, never
-  the public ones) and draws them on a map, `places-list.js` orders by the distance from there
-  using `shared/bearing.js`;
-  `text-edit.js` and `text-edit-view.js` change one long text of the place on its own (access,
-  description, sheet) with a PATCH on the revision the page has;
-  `visibility.js` and `visibility-view.js` are the panel that says how open a place is, drawn only
-  where the place says the person manages it).
-  `place-form.js` and `place-history.js` are the logic with no page in it (values, the body of the
-  API, the merge of an edit made on a place that changed, what a revision says), `place-editor.js`,
-  `history-view.js` and `report-view.js` draw it, `dom.js` builds the page with text only, and
-  `site-host.js` is what the pieces ask of the page they run in. `GET /places/{id}` says in `editable` which parts the
-  person may change, so that only those fields are drawn. The plain form stays beside it until the
-  application equals the other pages that the forms make.
+  `osm.js`, `osm-view.js` and `osm-layer.js` are what the application knows of OpenStreetMap (the
+  candidates, the comparison with the place and the copy of a value; the section of the page of a
+  place; the points on the map of the list); the editor starts from an element with `?osm=`;
+  `systems.js`, `systems-view.js` and `system-view.js` are the list of systems, at `/app/sistemas`,
+  and the page of one, at `/app/sistemas/{id}` (the same logic with no page in it, and the file box
+  of the place for the files of a system; `details-view.js` draws the lines of details that the page
+  of a place and the cavities of a system share); `compass.js` and `compass-view.js` are the compass
+  page, at `/app/brujula` (the point comes in the address; `compass.js` works out the heading, the
+  distance and the words with no page in it, and the view draws the dial and listens to the GPS and
+  the compass); `position.js` asks the browser where the person is (only the pages of the
+  application do, never the public ones) and draws them on a map, `places-list.js` orders by the
+  distance from there using `shared/bearing.js`; `text-edit.js` and `text-edit-view.js` change one
+  long text of the place on its own (access, description, sheet) with a PATCH on the revision the
+  page has; `visibility.js` and `visibility-view.js` are the panel that says how open a place is,
+  drawn only where the place says the person manages it). `place-form.js` and `place-history.js` are
+  the logic with no page in it (values, the body of the API, the merge of an edit made on a place
+  that changed, what a revision says), `place-editor.js`, `history-view.js` and `report-view.js`
+  draw it, `dom.js` builds the page with text only, and `site-host.js` is what the pieces ask of the
+  page they run in. `GET /places/{id}` says in `editable` which parts the person may change, so that
+  only those fields are drawn. The plain form stays beside it until the application equals the other
+  pages that the forms make.
 - **Not yet**: systems and the visibility from the site (`roadmap.md`).
 
 ## Moderation

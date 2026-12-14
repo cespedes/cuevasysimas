@@ -87,7 +87,8 @@ says, and each place says to whom it is open.
   its person may edit it and the system. Who may create, change and delete systems (and set their
   cavities and files) is the members of the clients and the moderators of the site: a moderator
   is not a member of a group, so the routes that change systems ask for either; the people of the
-  site only read them.
+  site only read them. **OpenStreetMap** is open to them: they read the mirror and link a place
+  to an element where they may edit the place, like any other change of it.
 - **People of the site** are vouched for by the catalogue itself, as the issuer `cuevasysimas`, with
   no group: they are *registered*. Besides the places, they have three more things, each with its
   rule: **(1) Zones.** They read the tree and add a zone below another where it is missing, as a

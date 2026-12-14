@@ -385,8 +385,7 @@ func TestThePeopleOfTheSiteDoNotGetMoreThanTheirs(t *testing.T) {
 
 	for _, session := range []string{ana, moderator} {
 		for _, r := range []struct{ method, path string }{
-			{"GET", "/api/v1/osm/elements"},
-			{"GET", "/api/v1/places/refs?ids=1"}, {"PUT", placePath(club, "/links/osm")},
+			{"GET", "/api/v1/places/refs?ids=1"},
 			{"GET", placePath(club, "/settings/grants")}, {"PUT", placePath(club, "/settings/grants")}, {"DELETE", placePath(club, "")},
 			{"POST", "/api/v1/places/types"}, {"PUT", placePath(club, "/references/x")}, {"GET", "/api/v1/areas"},
 		} {
@@ -476,6 +475,39 @@ func TestTheModeratorsOfTheSiteManageTheSystems(t *testing.T) {
 	}
 	if got := decode[me](t, e.json("GET", "/api/v1/me", e.member.token, nil)); !got.Can["manage_systems"] {
 		t.Errorf("a member: %+v", got)
+	}
+}
+
+// The people of the site use OpenStreetMap as they use the places: they link a place to an element when the place
+// lets them edit it, and not otherwise.
+func TestThePeopleOfTheSiteLinkPlacesToOpenStreetMap(t *testing.T) {
+	e := newEnv(t)
+	mirror(t, e, 1)
+	ana := e.site.Session(t, e.tx, "Ana", false)
+	open := e.newPlace(e.cavidad, "Cueva abierta", nil)
+	e.openForTheRegistered(open)
+	closed := e.newPlace(e.cavidad, "Cueva cerrada", nil)
+	link := map[string]any{"osm_type": "node", "osm_id": 1}
+
+	rec := e.asSite("PUT", placePath(open, "/links/osm"), ana, link)
+	status(t, rec, http.StatusOK)
+	if got := decode[places.Place](t, rec); got.OsmType == nil || *got.OsmType != "node" {
+		t.Errorf("the place is linked: %+v", got.OsmType)
+	}
+	status(t, e.asSite("POST", placePath(open, "/links/osm/review"), ana, nil), http.StatusOK)
+	status(t, e.asSite("DELETE", placePath(open, "/links/osm"), ana, nil), http.StatusOK)
+	for _, c := range []struct{ method, path string }{
+		{"PUT", placePath(closed, "/links/osm")}, {"POST", placePath(closed, "/links/osm/review")}, {"DELETE", placePath(closed, "/links/osm")},
+	} {
+		if got := e.asSite(c.method, c.path, ana, link).Code; got != http.StatusNotFound && got != http.StatusForbidden {
+			t.Errorf("%s %s on a place that is not open to them: %d", c.method, c.path, got)
+		}
+	}
+	type me struct {
+		Can map[string]bool `json:"can"`
+	}
+	if got := decode[me](t, e.asSite("GET", "/api/v1/me", ana, nil)); !got.Can["manage_osm"] {
+		t.Errorf("a person of the site: %+v", got)
 	}
 }
 
