@@ -112,8 +112,17 @@ button.link { background: none; padding: 0; color: #fff; text-decoration: underl
 .place-form .muted { font-weight: 400; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .3rem 1rem; }
 .inline { display: flex; gap: .5rem; }
-.zone-options { margin: .5rem 0; display: grid; gap: .2rem; }
-.zone-options .choice { font-weight: 400; margin: 0; }
+/* The field to choose a zone: the list of what is found, under the text. */
+.zone-combo { position: relative; }
+.zone-results {
+  list-style: none; margin: 2px 0 0; padding: 4px; position: absolute; top: 100%; left: 0; right: 0; z-index: 5;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(28, 33, 30, .2);
+  max-height: 16rem; overflow-y: auto;
+}
+.zone-results li { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.zone-results li[aria-selected='true'], .zone-results li:hover { background: var(--soft); }
+.zone-results li.zone-none { cursor: default; color: var(--muted); }
+.zone-chosen { min-height: 1.2em; margin: .25rem 0 0; }
 .point { display: grid; grid-template-columns: 9rem 1fr 7rem 7rem 5rem 1fr auto; gap: .4rem; margin: .4rem 0; align-items: center; }
 .point .remove { margin: 0; font-weight: 400; white-space: nowrap; }
 .actions { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }

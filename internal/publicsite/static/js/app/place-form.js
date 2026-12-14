@@ -223,6 +223,34 @@ function zonePath(area) {
   return [area.name, ...above].join(', ');
 }
 
+// The ancestors of a zone that are shown, the country first: all of them but the autonomous community when there is a province (in Spain
+// the province says it already).
+function shownAncestors(area) {
+  const above = area.ancestors ?? [];
+  return above.some((a) => a.kind === 'Provincia')
+    ? above.filter((a) => a.kind !== 'Comunidad autónoma')
+    : above;
+}
+
+// What a zone is in, the nearest first: "Madrid, España".
+function zoneAbove(area) {
+  return [...shownAncestors(area)]
+    .reverse()
+    .map((a) => a.name)
+    .join(', ');
+}
+
+// What is said of a zone in a list, besides its name: "Municipio · Madrid, España".
+function zoneDetail(area) {
+  const above = zoneAbove(area);
+  return [area.kind, above].filter(Boolean).join(' · ');
+}
+
+// The chain from the country to the zone: "España › Madrid › Valdemanco".
+function zoneChain(area) {
+  return [...shownAncestors(area), area].map((a) => a.name).join(' › ');
+}
+
 // What is wrong with a zone that is to be added, said to the person, or '' if it may be sent.
 function checkZone(name, kind) {
   const n = [...String(name ?? '').trim()].length;
@@ -285,5 +313,8 @@ export {
   readCoordinates,
   valuesOf,
   zoneBody,
+  zoneAbove,
+  zoneChain,
+  zoneDetail,
   zonePath,
 };

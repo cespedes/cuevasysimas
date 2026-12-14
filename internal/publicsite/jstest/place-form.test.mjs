@@ -240,3 +240,20 @@ test('a zone to be added is checked, and its body has the kind only if it was sa
   assert.deepEqual(f.zoneBody('7', ' Algarve ', ''), { parent_id: 7, name: 'Algarve' });
   assert.deepEqual(f.zoneBody(7, 'Algarve', ' Región '), { parent_id: 7, name: 'Algarve', kind: 'Región' });
 });
+
+test('a zone is told with what it is in, without the community when there is a province', async () => {
+  const { zoneAbove, zoneChain, zoneDetail } = await import('../static/js/app/place-form.js');
+  const area = {
+    name: 'Valdemanco',
+    kind: 'Municipio',
+    ancestors: [
+      { name: 'España', kind: 'País' },
+      { name: 'Comunidad de Madrid', kind: 'Comunidad autónoma' },
+      { name: 'Madrid', kind: 'Provincia' },
+    ],
+  };
+  assert.equal(zoneAbove(area), 'Madrid, España');
+  assert.equal(zoneDetail(area), 'Municipio · Madrid, España');
+  assert.equal(zoneChain(area), 'España › Madrid › Valdemanco');
+  assert.equal(zoneDetail({ name: 'España', kind: 'País', ancestors: [] }), 'País');
+});

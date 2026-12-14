@@ -15,6 +15,7 @@ import { fill, h } from './dom.js';
 import { parseCoordinates } from '../shared/coordinates.js';
 import { canLocate, degrees, locate } from './locate.js';
 import { messageFor } from './messages.js';
+import { createZonePicker } from './zone-picker.js';
 import { copyIntoValues, defaultsFromElement } from './osm.js';
 import { mountOsm } from './osm-view.js';
 
@@ -77,10 +78,26 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
     isNew ? { ...blankValues(types), ...osmValues, ...atValues } : valuesOf(place);
   let base = start();
   let values = start();
-  // The zone that is chosen, said as a path, and the zones that the last search found.
-  let zoneName = osmWhere || place.where || '';
-  let zoneQuery = '';
-  let zoneOptions = null;
+  // The zone: a field that searches as the person types (see zone-picker.js). values.area_id follows its choice.
+  const whereText = osmWhere || place.where || '';
+  const picker = createZonePicker(host, {
+    initial: values.area_id
+      ? { id: Number(values.area_id), name: whereText.split(', ')[0], line: whereText }
+      : null,
+    onChange: (area) => {
+      values.area_id = area ? String(area.id) : '';
+      if (!proposing) {
+        proposedZone = null;
+        zoneProposal = '';
+      }
+      zoneNote = '';
+      zoneProblem = '';
+      showZoneExtras();
+    },
+  });
+  // What is said of the chosen zone, to name it: "Valdemanco, Madrid, España".
+  const zoneLabel = () => (picker.area ? (picker.area.line ?? zonePath(picker.area)) : '');
+  let proposing = false;
   let zoneProblem = '';
   let zoneNote = '';
   // The zone that was proposed from the coordinates (its id, and what is said of it): it is replaced by the next proposal, but a zone that
@@ -108,7 +125,6 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   // collect reads the form into `values`.
   function collect(form) {
     // namedItem, not form.elements[name]: a field called "length" would be the number of fields.
-    zoneQuery = form.elements.namedItem('zone_query')?.value ?? zoneQuery;
     for (const name of Object.keys(values)) {
       if (name === 'points' || name === 'area_id') continue;
       const control = form.elements.namedItem(name);
@@ -240,7 +256,9 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
   async function save(form) {
     collect(form);
     const result = bodyOf(values, { place, types, editable: editable(), isNew });
-    problems = result.problems;
+    problems = picker.typing
+      ? [...result.problems, 'Elige una zona de la lista de zonas, o borra lo que escribiste.']
+      : result.problems;
     notes = [];
     if (problems.length) {
       render();
@@ -291,24 +309,6 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
     host.go(host.link('place', created, flash));
   }
 
-  async function searchZones(form) {
-    collect(form);
-    zoneProblem = '';
-    const query = zoneQuery.trim();
-    if (!query) {
-      zoneProblem = 'Escribe el nombre de la zona: un pueblo, una provincia, un país…';
-      render();
-      return;
-    }
-    try {
-      zoneOptions = await host.api('GET', `/areas?search=${encodeURIComponent(query)}&limit=15`);
-      if (!zoneOptions.length) zoneProblem = 'No hay ninguna zona con ese nombre.';
-    } catch (e) {
-      zoneProblem = messageFor(e);
-    }
-    render();
-  }
-
   // The place has changed while the person was writing: take what the other changed and they did not, keep what they
   // wrote, and say both.
   async function conflict() {
@@ -318,7 +318,14 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       values = merged.values;
       base = valuesOf(fresh);
       place = fresh;
-      if (values.area_id === String(fresh.area_id)) zoneName = fresh.where || zoneName;
+      const where = fresh.where || '';
+      if (!values.area_id || values.area_id === String(fresh.area_id)) {
+        picker.setArea(
+          values.area_id
+            ? { id: Number(values.area_id), name: where.split(', ')[0], line: where }
+            : null,
+        );
+      }
       problems = [];
       notes = ['Otra persona ha guardado cambios en este lugar mientras escribías.'];
       if (merged.taken.length)
@@ -344,43 +351,41 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       `${form.elements.namedItem('lat')?.value}, ${form.elements.namedItem('lon')?.value}`,
     );
     const mine = ++lookup;
-    const free = () => {
-      if (values.area_id) return values.area_id === proposedZone;
-      return !form.elements.namedItem('zone_query')?.value.trim();
-    };
+    const free = () => (values.area_id ? values.area_id === proposedZone : !picker.typing);
     if (!found || !free()) return;
     try {
       const { area } = await host.api('GET', `/areas/locate?lat=${found.lat}&lon=${found.lon}`);
       const now = root.querySelector('form');
       if (mine !== lookup || !now || !free()) return;
       if (area) {
-        values.area_id = String(area.id);
-        zoneName = zonePath(area);
+        proposing = true;
+        picker.setArea(area);
+        proposing = false;
         proposedZone = values.area_id;
         zoneProposal = `Zona propuesta a partir de las coordenadas: ${zonePath(area)}. Cámbiala si no es esa.`;
       } else if (proposedZone) {
-        values.area_id = '';
-        zoneName = '';
+        proposing = true;
+        picker.setArea(null);
+        proposing = false;
         proposedZone = null;
         zoneProposal = '';
       } else {
         return;
       }
-      now.querySelector('.zone')?.replaceWith(zoneField(now));
+      showZoneExtras();
     } catch {
       // The lookup is only a help.
     }
   }
 
   // A zone that is missing is added below the one that is chosen, and becomes the chosen one.
-  async function addZone(form, nameInput, kindInput) {
-    collect(form);
+  async function addZone(nameInput, kindInput) {
     zoneProblem = '';
     zoneNote = '';
     const wrong = checkZone(nameInput.value, kindInput.value);
     if (wrong) {
       zoneProblem = wrong;
-      render();
+      showZoneExtras();
       return;
     }
     try {
@@ -389,20 +394,18 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
         '/areas',
         zoneBody(values.area_id, nameInput.value, kindInput.value),
       );
-      values.area_id = String(created.id);
-      proposedZone = null;
-      zoneProposal = '';
-      zoneName = `${created.name}, ${zoneName}`;
-      zoneOptions = null;
+      picker.setArea(
+        created.ancestors ? created : { ...created, line: `${created.name}, ${zoneLabel()}` },
+      );
       zoneNote = 'Zona añadida.';
     } catch (e) {
       zoneProblem = messageFor(e);
     }
-    render();
+    showZoneExtras();
   }
 
   // «Add a zone inside the chosen one», for the place whose zone is not in the tree yet.
-  function zoneAdder(form) {
+  function zoneAdder() {
     const name = h('input', { id: 'zone_new_name', type: 'text', maxlength: '200' });
     const kind = h('input', {
       id: 'zone_new_kind',
@@ -416,7 +419,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
       h('summary', { text: '¿Falta tu zona? Añádela dentro de la elegida' }),
       h('label', {
         for: 'zone_new_name',
-        text: `Nombre de la zona nueva (dentro de «${zoneName}»)`,
+        text: `Nombre de la zona nueva (dentro de «${zoneLabel()}»)`,
       }),
       name,
       h('label', { for: 'zone_new_kind', text: 'Qué clase de zona es' }),
@@ -425,80 +428,33 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
         type: 'button',
         class: 'secondary',
         text: 'Añadir la zona',
-        onclick: () => addZone(form, name, kind),
+        onclick: () => addZone(name, kind),
       }),
     );
   }
 
-  // The zone: the one chosen, and a search for another (a zone is told by a name, found among those that exist).
-  function zoneField(form) {
-    const pick = (id) => {
-      const area = zoneOptions.find((a) => String(a.id) === id);
-      if (!area) return;
-      collect(form);
-      values.area_id = String(area.id);
-      zoneName = zonePath(area);
-      proposedZone = null;
-      zoneProposal = '';
-      zoneOptions = null;
-      render();
-    };
+  // What goes under the field of the zone: what went wrong, what was done, what was proposed, and the way to add a zone.
+  function zoneExtras() {
+    return [
+      zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
+      zoneNote ? h('p', { class: 'flash', role: 'status', text: zoneNote }) : null,
+      zoneProposal ? h('p', { class: 'flash', role: 'status', text: zoneProposal }) : null,
+      values.area_id ? zoneAdder() : null,
+    ];
+  }
+  function showZoneExtras() {
+    const box = root.querySelector('.zone-extras');
+    if (box) fill(box, zoneExtras());
+  }
+
+  // The zone: a field that looks for the zones that match as the person types, and what goes with it.
+  function zoneField() {
     return h(
       'div',
       { class: 'zone' },
       h('label', { for: 'zone_query', text: 'Zona' }),
-      h(
-        'p',
-        null,
-        zoneName
-          ? h('strong', { text: zoneName })
-          : h('em', { text: 'Todavía no has elegido la zona.' }),
-      ),
-      h(
-        'div',
-        { class: 'actions' },
-        h('input', {
-          id: 'zone_query',
-          name: 'zone_query',
-          type: 'search',
-          value: zoneQuery,
-          placeholder: 'Busca una zona por su nombre',
-          onkeydown: (ev) => {
-            if (ev.key === 'Enter') {
-              ev.preventDefault();
-              searchZones(form);
-            }
-          },
-        }),
-        h('button', {
-          type: 'button',
-          class: 'secondary',
-          text: 'Buscar zona',
-          onclick: () => searchZones(form),
-        }),
-      ),
-      zoneProblem ? h('p', { class: 'error', role: 'alert', text: zoneProblem }) : null,
-      zoneNote ? h('p', { class: 'flash', role: 'status', text: zoneNote }) : null,
-      zoneProposal ? h('p', { class: 'flash', role: 'status', text: zoneProposal }) : null,
-      values.area_id ? zoneAdder(form) : null,
-      zoneOptions?.length
-        ? h(
-            'ul',
-            { class: 'zone-options' },
-            zoneOptions.map((a) =>
-              h(
-                'li',
-                null,
-                h('button', {
-                  type: 'button',
-                  class: 'link',
-                  text: zonePath(a),
-                  onclick: () => pick(String(a.id)),
-                }),
-              ),
-            ),
-          )
-        : null,
+      picker.el,
+      h('div', { class: 'zone-extras' }, zoneExtras()),
     );
   }
 
@@ -569,7 +525,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null, at
               )
             : null,
           has.state ? field('En qué estado está', select('state', STATES)) : null,
-          zoneField(form),
+          zoneField(),
         ),
       );
     }

@@ -127,7 +127,8 @@ The three decisions about permissions are made, each with its rule in `contract.
 of refusal and its piece in the application:
 
 - **Zones**: the registered read the tree and add a zone below another (not a country, nothing in
-  Spain, ten a day). The editor picks a zone by a search and has «¿Falta tu zona?» to add one.
+  Spain, ten a day). The editor has a field that looks for the zones that match as the person
+  types, each shown with what it is in, as the intranet does, and «¿Falta tu zona?» to add one.
 - **Systems**: they read the list (only what they may know exists) and put a cavity in a system by
   editing it, which takes only if they may edit it and the whole system. The editor has the
   selector. Making and changing a system is open to them too, as to anybody (block B, below).
