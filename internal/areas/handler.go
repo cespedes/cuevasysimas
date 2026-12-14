@@ -29,11 +29,12 @@ func NewHandler(service *Service, authenticator *auth.Authenticator, notifier ht
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	a := h.authenticator
 	// The people who registered in the site read the tree of zones, to say where a place is, and add a zone where it is
-	// missing (a few a day, and not a country nor in Spain); what asks an outside source (locate, geocode) and the rest
-	// of what changes the zones is not for them.
+	// missing (a few a day, and not a country nor in Spain), and look for a place by name on a map (geocode, which sends the
+	// outside source only the text they typed); what sends it the coordinates of a place (locate) and the rest of what changes
+	// the zones is not for them.
 	mux.Handle("GET /api/v1/areas", a.ProtectPeople(h.list))
 	mux.Handle("GET /api/v1/areas/locate", a.Protect(h.locate))
-	mux.Handle("GET /api/v1/areas/geocode", a.Protect(h.geocode))
+	mux.Handle("GET /api/v1/areas/geocode", a.ProtectPeople(h.geocode))
 	mux.Handle("GET /api/v1/areas/{id}", a.ProtectPeople(h.get))
 	mux.Handle("POST /api/v1/areas", a.ProtectPeople(h.create))
 	mux.Handle("PUT /api/v1/areas/{id}", a.ProtectTrustedOrModerators(h.update, "admin"))

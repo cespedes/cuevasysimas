@@ -468,4 +468,10 @@ func TestAPersonOfTheSiteUsesTheAPIWithTheirSession(t *testing.T) {
 	if rec := do(http.MethodGet, "/api/v1/osm/search?q=honda", session, "", nil); rec.Code != http.StatusOK {
 		t.Errorf("the mirror of OpenStreetMap is open to them: %d", rec.Code)
 	}
+	if rec := do(http.MethodGet, "/api/v1/areas/geocode?q=valdemanco", session, "", nil); rec.Code != http.StatusOK {
+		t.Errorf("looking for a place by name is open to them: %d", rec.Code)
+	}
+	if rec := do(http.MethodGet, "/api/v1/areas/locate?lat=40.5&lon=-3.7", session, "", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("locating a point sends its coordinates out, so it is for the members of the clients: %d", rec.Code)
+	}
 }

@@ -2056,13 +2056,14 @@ paths:
   /areas/geocode:
     get:
       summary: Look for places by name
-      description: 'Any person in a group. Asks the Nominatim instance (`NOMINATIM_URL`) for the places
+      description: 'Any person in a group, or of the site. Asks the Nominatim instance (`NOMINATIM_URL`) for the places
         a text names, at most 6, best first, to find them on a map. Answers are kept for a day by the
         text asked. An empty list when nothing is found, the text is blank or the lookup is turned off.
 
         '
       security:
       - bearerAuth: []
+      - cookieAuth: []
       parameters:
       - name: q
         in: query

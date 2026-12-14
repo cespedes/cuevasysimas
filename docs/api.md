@@ -35,18 +35,17 @@ Contents:
   missing), of the systems (they read them), and of how open a place is (for whoever manages it)
   with the cookie of their session instead of an assertion. The moderators of the site also change
   the systems. They read the mirror of OpenStreetMap and link a place to an element of it where they
-  may edit the place. A request
-  with the cookie that changes something (anything but `GET`, `HEAD` and `OPTIONS`) has to say that
-  it comes from the site (its `Origin`, or else its `Referer`): another origin is `403 forbidden`,
-  an unknown session `401 unauthorized`, and a bearer assertion, if there is one, wins over the
-  cookie. They are *registered* (in no group): they see and edit what a place leaves open to the
-  registered, and the rest of the API (creating or changing a system, changing or deleting a zone,
-  locating or geocoding, references, the grants of a place, deleting)
-  is `403 forbidden` to them. How open a place is can only be changed by whoever manages it, which
-  for them is the moderators: a place that a person of the site makes is granted to nobody. Their
-  changes are limited (`/me` says the numbers): `429 too_many_changes` (changes of places and
-  creations), `too_many_uploads`, `too_many_reports`, `too_many_zones`; texts and points are limited
-  (`400 text_too_long`, `too_many_points`) and they attach only images and PDFs (`400
+  may edit the place, and look for a place by name on a map (`/areas/geocode`). A request with the cookie that changes something (anything but `GET`, `HEAD`
+  and `OPTIONS`) has to say that it comes from the site (its `Origin`, or else its `Referer`):
+  another origin is `403 forbidden`, an unknown session `401 unauthorized`, and a bearer assertion,
+  if there is one, wins over the cookie. They are *registered* (in no group): they see and edit what
+  a place leaves open to the registered, and the rest of the API (creating or changing a system,
+  changing or deleting a zone, locating, references, the grants of a place, deleting) is `403
+  forbidden` to them. How open a place is can only be changed by whoever manages it, which for them
+  is the moderators: a place that a person of the site makes is granted to nobody. Their changes are
+  limited (`/me` says the numbers): `429 too_many_changes` (changes of places and creations),
+  `too_many_uploads`, `too_many_reports`, `too_many_zones`; texts and points are limited (`400
+  text_too_long`, `too_many_points`) and they attach only images and PDFs (`400
   file_type_not_allowed`). The members of a client are not limited, and the places they make start
   private as always; those that a person of the site makes start open to the registered, to see and
   to edit, and granted to nobody.
@@ -532,10 +531,10 @@ is for admin and for the moderators of the site, and merging them for admin alon
   - returns: 200 `{area}`, an `Area` with its `ancestors`, or `null` when none is known or the
     lookup is off (`NOMINATIM_URL=off`)
   - errors: 400 `invalid_coordinates`; 502 `locate_unavailable` (the instance did not answer)
-- **GET** `/areas/geocode` — *Any person in a group*. Looks for places by name (a town, a valley, a
-  peak) to find them on a map, asking the same Nominatim instance as `/areas/locate`: at most 6,
-  best first. The answers are kept for a day by the text asked, the requests to the instance are
-  spaced a second apart, and only the text goes out.
+- **GET** `/areas/geocode` — *Any person in a group, or of the site*. Looks for places by name (a
+  town, a valley, a peak) to find them on a map, asking the same Nominatim instance as
+  `/areas/locate`: at most 6, best first. The answers are kept for a day by the text asked, the
+  requests to the instance are spaced a second apart, and only the text goes out.
   - query: `q` (at most 200 characters; blank finds nothing)
   - returns: 200 `[{name, lat, lon, bounds}]`, `bounds` being `{south, west, north, east}` or
     `null`; an empty list when nothing is found or the lookup is off (`NOMINATIM_URL=off`)
