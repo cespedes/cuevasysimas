@@ -227,7 +227,20 @@ table.places th button.link { font-weight: 700; color: var(--ink); }
 .map-search-results li.map-search-heading:first-child { margin-top: 0; }
 .map-search-results button:hover, .map-search-results button:focus-visible { background: var(--soft); }
 a.button.danger { background: #a1453d; color: #fff; border: 0; }
-.grant-list { list-style: none; margin: .5rem 0 1rem; padding: 0; }
-.grant { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .45rem 0; border-top: 1px solid var(--line); }
-.grant-who { flex: 1 1 14rem; }
-.grant-add h3 { margin: 1rem 0 .25rem; font-size: 1.05rem; }
+.form select, .grant select { padding: .5rem 2rem .5rem .7rem; border: 1px solid #8f9aa5; border-radius: .3rem; font: inherit; color: var(--ink); min-width: 0; max-width: 100%; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235f6b76' stroke-width='2'/%3E%3C/svg%3E") no-repeat right .7rem center; cursor: pointer; }
+.form select:focus-visible, .grant select:focus-visible, .form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.form select:disabled { background-color: var(--soft); color: var(--muted); cursor: not-allowed; }
+.visibility, .grants { margin: 1.5rem 0; }
+.visibility .form, .grants .form { max-width: 32rem; padding: 1rem 1.2rem; background: var(--soft); border: 1px solid var(--line); border-radius: .4rem; }
+.visibility .form > div { display: grid; gap: .3rem; }
+.visibility .form label { margin-top: 0; }
+.grant-list { list-style: none; margin: .75rem 0 1.25rem; padding: 0; max-width: 40rem; border: 1px solid var(--line); border-radius: .4rem; }
+.grant { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem .9rem; }
+.grant + .grant { border-top: 1px solid var(--line); }
+.grant-who { flex: 1 1 14rem; font-weight: 600; }
+.grant button { padding: .4rem .8rem; }
+.grant-add h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.grant-add button { margin-top: 1rem; }
+.visibility .form > div:has(input[type=checkbox]) { display: flex; align-items: flex-start; gap: .6rem; margin-top: .6rem; }
+.visibility .form input[type=checkbox] { width: 1.1rem; height: 1.1rem; margin-top: .2rem; flex: none; accent-color: var(--accent); }
+.visibility .form > div:has(input[type=checkbox]) label { font-weight: 400; }
