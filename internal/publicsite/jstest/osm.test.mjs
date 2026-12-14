@@ -122,3 +122,17 @@ test('a place made from an element starts with what the element says', () => {
   assert.equal(o.defaultsFromElement({ ...base, category: 'canyon' }, types, subtypes).type_id, '2');
   assert.equal(o.defaultsFromElement({ type: 'way', id: 1, lat: 1, lon: 2, category: 'via_ferrata' }, types, subtypes).type_id, '');
 });
+
+test('copying into the form of the editor changes only what is in the form', () => {
+  const values = { name: 'Cueva Honda', alt_names: 'La Honda', lat: '40.5', lon: '-3.5', altitude: '1200', description: '' };
+  const element = { lat: 40.6123456789, lon: -3.6, tags: { name: 'Cova Fonda', alt_name: 'La Honda; La Fonda', ele: '1300.4', description: 'Una cueva.' } };
+  assert.deepEqual(o.copyIntoValues(values, element, 'name'), { name: 'Cova Fonda', alt_names: 'La Honda\nCueva Honda' });
+  assert.deepEqual(o.copyIntoValues(values, element, 'alt_names'), { alt_names: 'La Honda\nLa Fonda' });
+  assert.deepEqual(o.copyIntoValues(values, element, 'position'), { lat: '40.612346', lon: '-3.6' });
+  assert.deepEqual(o.copyIntoValues(values, element, 'ele'), { altitude: '1300' });
+  assert.deepEqual(o.copyIntoValues(values, element, 'description'), { description: 'Una cueva.' });
+  assert.equal(o.copyIntoValues({ ...values, description: 'Ya hay' }, element, 'description'), null);
+  assert.equal(o.copyIntoValues(values, { tags: {} }, 'name'), null);
+  assert.equal(o.copyIntoValues(values, { tags: { alt_name: 'la honda' } }, 'alt_names'), null);
+  assert.equal(o.copyIntoValues(values, element, 'nothing'), null);
+});

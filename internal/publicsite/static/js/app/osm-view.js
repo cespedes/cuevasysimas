@@ -14,7 +14,8 @@ const RADII = [
   ['2000', '2 km'],
 ];
 
-function mountOsm(box, host, place) {
+// With `into(field, element)` (the editor) a value is not saved: it goes into the form, which the person saves.
+function mountOsm(box, host, place, { into = null } = {}) {
   let linking = false;
   let busy = false;
   let problem = '';
@@ -107,7 +108,16 @@ function mountOsm(box, host, place) {
     act('Marcado como revisado.', async () => {
       take(await host.api('POST', `/places/${place.id}/links/osm/review`));
     });
-  const copy = (field) =>
+  const copy = (field) => {
+    if (into) {
+      into(field, element);
+      notice = 'Copiado al formulario: se guarda cuando pulses «Guardar».';
+      render();
+      return;
+    }
+    return copyToPlace(field);
+  };
+  const copyToPlace = (field) =>
     act('Copiado al lugar.', async () => {
       const body = copyBody(place, element, field);
       if (!body) throw new Error('No hay nada que copiar.');

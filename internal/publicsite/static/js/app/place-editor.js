@@ -13,7 +13,8 @@ import {
 } from './place-form.js';
 import { fill, h } from './dom.js';
 import { messageFor } from './messages.js';
-import { defaultsFromElement } from './osm.js';
+import { copyIntoValues, defaultsFromElement } from './osm.js';
+import { mountOsm } from './osm-view.js';
 
 // The form that edits a place. It reads the place, the types and the person from the API through the host, draws the
 // fields that the place lets the person change, and sends the edit with the revision that it was made on. If the place
@@ -79,6 +80,16 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
   let problems = [];
   let notes = osmNote ? [osmNote] : [];
   let saving = false;
+  // The OpenStreetMap section of a place that exists: it is made once and put in the form each time it is drawn, so that it keeps its state.
+  // What it copies from the element goes into the form, which is what the person saves.
+  const osmBox = !isNew && place.lat != null ? h('section', { class: 'osm-box' }) : null;
+  let osmForm = null;
+  function copyFromOsm(field, element) {
+    if (osmForm) collect(osmForm);
+    const changes = copyIntoValues(values, element, field);
+    if (changes) values = { ...values, ...changes };
+    render();
+  }
   const editable = () => place.editable || [];
   const may = (part) => editable().includes(part);
 
@@ -563,6 +574,8 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
         ),
       );
     }
+    osmForm = form;
+    if (osmBox) form.append(osmBox);
     form.append(
       ...(isNew
         ? []
@@ -606,6 +619,7 @@ async function mountPlaceEditor(root, host, placeId, cancelUrl, { osm = null } =
     return;
   }
   render();
+  if (osmBox) mountOsm(osmBox, host, place, { into: copyFromOsm });
 }
 
 export { mountPlaceEditor };

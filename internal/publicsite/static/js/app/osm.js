@@ -246,6 +246,43 @@ function defaultsFromElement(element, types, subtypes) {
   };
 }
 
+// What copying a value of the element does to the form of the place that is being edited (the editor, with its `values`: all text):
+// the same as `copyBody`, but on what is in the form, which is saved when the person saves it. The result is the fields that change;
+// null if there is nothing to copy.
+function copyIntoValues(values, element, field) {
+  const tags = element.tags ?? {};
+  const lines = (text) =>
+    String(text ?? '')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const has = (list, name) => list.some((n) => normalize(n) === normalize(name));
+  const number = (n) => String(Number(Number(n).toFixed(6)));
+  const current = lines(values.alt_names);
+  if (field === 'name') {
+    const name = (tags.name || tags['name:es'] || '').trim();
+    if (!name) return null;
+    const alt =
+      has(current, values.name) || !values.name.trim() ? current : [...current, values.name.trim()];
+    return { name, alt_names: alt.filter((n) => normalize(n) !== normalize(name)).join('\n') };
+  }
+  if (field === 'alt_names') {
+    const alt = [...current];
+    for (const n of altNames(tags)) if (!has([values.name, ...alt], n)) alt.push(n);
+    return alt.length === current.length ? null : { alt_names: alt.join('\n') };
+  }
+  if (field === 'position') return { lat: number(element.lat), lon: number(element.lon) };
+  if (field === 'ele') {
+    const ele = Number.parseFloat(tags.ele);
+    return Number.isFinite(ele) ? { altitude: String(Math.round(ele)) } : null;
+  }
+  if (field === 'description') {
+    const text = (tags.description ?? '').trim();
+    return text && !String(values.description ?? '').trim() ? { description: text } : null;
+  }
+  return null;
+}
+
 // What OpenStreetMap's keys are called for the person who reads what changed.
 const CHANGE_LABELS = {
   name: 'Nombre',
@@ -291,6 +328,7 @@ export {
   changeLines,
   compare,
   copyBody,
+  copyIntoValues,
   defaultsFromElement,
   distanceText,
   elementUrl,

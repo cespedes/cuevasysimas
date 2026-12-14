@@ -180,10 +180,12 @@ change of a place, take only where the person may edit it and count in their lim
 with the link (or the way to make one, with the candidates near the place), what OpenStreetMap says
 next to what the place says, a button to copy each value that differs (only if the person may change
 that part of the place) and, when the element changed after it was linked, what changed and the way
-to mark it as reviewed. The map of the list has a layer for each category of element, from a zoom
-where a few kilometres are on screen, and its popup has «Añadir al catálogo», which opens the form
-of a new place (`/app/lugares/nuevo?osm=node/42`) filled with what the element says; the place is
-made as that element.
+to mark it as reviewed. The same section is in the editor of a place (`/app/lugares/{id}/editar`),
+where a copied value goes into the form, not to the server, and is saved with the rest. The map of
+the list has a layer for each category of element, from a zoom where a few kilometres are on screen,
+and its popup has «Añadir al catálogo», which opens the form of a new place
+(`/app/lugares/nuevo?osm=node/42`) filled with what the element says; the place is made as that
+element.
 
 **B** is done: `/app/sistemas` (the list, with a search and, for whoever may, the form to make
 one) and `/app/sistemas/{id}` (description, map, every cavity with what the person may see of
