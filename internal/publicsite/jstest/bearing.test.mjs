@@ -1,4 +1,4 @@
-// The maths of finding a point (static/js/shared/bearing.js). Run it with `node --test internal/publicsite/jstest`.
+// The maths of finding a point (static/js/shared/bearing.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

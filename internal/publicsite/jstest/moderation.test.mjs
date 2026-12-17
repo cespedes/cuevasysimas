@@ -1,4 +1,4 @@
-// The logic of the moderation page (static/js/app/moderation.js). Run it with `node --test internal/publicsite/jstest`.
+// The logic of the moderation page (static/js/app/moderation.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

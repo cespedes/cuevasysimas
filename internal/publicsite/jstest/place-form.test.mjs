@@ -1,6 +1,6 @@
 // The logic of the form that edits a place (static/js/app/place-form.js): the values of a place, the body of the API
 // that they make, and what is done with an edit made on a place that somebody else has changed. Run it with
-// `node --test internal/publicsite/jstest`.
+// `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

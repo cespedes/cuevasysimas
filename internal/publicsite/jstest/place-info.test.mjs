@@ -1,4 +1,4 @@
-// What the page of a place says (static/js/app/place-info.js). Run it with `node --test internal/publicsite/jstest`.
+// What the page of a place says (static/js/app/place-info.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

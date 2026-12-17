@@ -1,5 +1,5 @@
 // The logic of the list of places (static/js/app/places-list.js). Run it with
-// `node --test internal/publicsite/jstest`.
+// `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

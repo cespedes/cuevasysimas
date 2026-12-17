@@ -1,7 +1,7 @@
 // The coordinates (static/js/shared/coordinates.js) are read from what a person wrote and written back, and
 // converted between degrees and UTM. The values of the central meridian are those of the arc of the meridian
 // on the ellipsoid WGS84 (a = 6378137, f = 1/298.257223563) times the scale of the zone (0.9996), worked out
-// apart from this code. Run it with `node --test internal/publicsite/jstest`.
+// apart from this code. Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

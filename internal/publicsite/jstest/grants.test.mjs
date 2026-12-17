@@ -1,4 +1,4 @@
-// The logic of the panel of who a place is granted to (static/js/app/grants.js). Run it with `node --test internal/publicsite/jstest`.
+// The logic of the panel of who a place is granted to (static/js/app/grants.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as g from '../static/js/app/grants.js';

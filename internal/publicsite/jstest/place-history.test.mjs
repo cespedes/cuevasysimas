@@ -1,5 +1,5 @@
 // The logic of the history, restore and report pages (static/js/app/place-history.js). Run it with
-// `node --test internal/publicsite/jstest`.
+// `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

@@ -80,16 +80,25 @@ function resolveChoice(choices, text) {
 const idsWith = (system, id) => [...new Set([...system.places.map((p) => p.id), id])];
 const idsWithout = (system, id) => system.places.map((p) => p.id).filter((x) => x !== id);
 
-// The day and the hour as people read them in Spain.
-const when = (iso) =>
-  new Date(iso).toLocaleString('es-ES', {
-    timeZone: 'Europe/Madrid',
+// The day and the hour as people read them in Spain. The date and the time are formatted apart and joined here: how a
+// locale joins them (a comma, «a las») changes with the version of the browser or of Node.
+function when(iso) {
+  const date = new Date(iso);
+  const zone = { timeZone: 'Europe/Madrid' };
+  const day = date.toLocaleDateString('es-ES', {
+    ...zone,
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+  });
+  const hour = date.toLocaleTimeString('es-ES', {
+    ...zone,
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   });
+  return `${day}, ${hour}`;
+}
 
 // Who made the system and who last changed it, as a sentence.
 function authorship(system) {

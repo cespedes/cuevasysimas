@@ -1,5 +1,5 @@
 // The base of the maps (static/js/shared/map-base.js) has to work with nothing but Leaflet: the clients that
-// keep a copy of it do not have the rest of the page. Run it with `node --test internal/publicsite/jstest`.
+// keep a copy of it do not have the rest of the page. Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

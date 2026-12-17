@@ -1,5 +1,5 @@
 // What the maps draw of a place (static/js/shared/map-places.js) has to work with nothing but Leaflet and the
-// nodes that the page can make. Run it with `node --test internal/publicsite/jstest`.
+// nodes that the page can make. Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

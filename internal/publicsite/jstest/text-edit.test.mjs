@@ -1,4 +1,4 @@
-// The logic of the change of one text of a place (static/js/app/text-edit.js). Run it with `node --test internal/publicsite/jstest`.
+// The logic of the change of one text of a place (static/js/app/text-edit.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

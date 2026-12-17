@@ -1,4 +1,4 @@
-// The logic of the panel of visibility (static/js/app/visibility.js). Run it with `node --test internal/publicsite/jstest`.
+// The logic of the panel of visibility (static/js/app/visibility.js). Run it with `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

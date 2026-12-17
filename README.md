@@ -64,7 +64,7 @@ recreate the test database. Before a commit: `go fmt`, `go build`, `go vet`, `go
 `staticcheck` and `govulncheck`. The scripts of the site that a client copies
 (`internal/publicsite/static/js/shared`) and those of the application over the API
 (`internal/publicsite/static/js/app`) have tests that run with Node:
-`node --test internal/publicsite/jstest`.
+`node --test internal/publicsite/jstest/*.test.mjs`.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 // The rich text of the places (static/js/app/rich-text.js) has the same rules as the server's richtext.go: the cases of
 // its test are the ones here, written as the HTML that the tree would make. Run it with
-// `node --test internal/publicsite/jstest`.
+// `node --test internal/publicsite/jstest/*.test.mjs`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
