@@ -32,6 +32,20 @@ What the application needs from outside is only that. The API is the contract: t
 same in both homes (`api.md`), and the rules of who may do what are applied by the server, never
 by the application, which only hides what `GET /api/v1/me` says does not work.
 
+### Pieces
+
+`host.pieces` is optional, and so is each piece in it: without them the pages are as in the site.
+A piece is a function, which may be `async`, that draws inside the element it is given, with its own
+heading, and asks only its host for what it needs (the catalogue's `api` knows nothing of it). If it
+throws or its promise fails, the application says so in its place and the page goes on; the page
+does not wait for it.
+
+| Piece | Called | Given | Draws |
+|---|---|---|---|
+| `activities(box, place)` | on the page of a place, after its files | an empty element and the place as `GET /places/{id}` gives it | the activities of the club that went, or are to go, to the place |
+
+The other pieces that the table above names are added when a slice needs them.
+
 ## What is already done
 
 - **One way of editing.** The API of the places edits through the same service as the forms of the
@@ -70,8 +84,8 @@ routes stay until that fallback is no longer wanted. The list (`/app/lugares`) i
 are signed in and reads `GET /api/v1/places`; nothing links to it yet, since the home page has its
 own list for everybody.
 
-The host that the pieces take is `{api, link, fileUrl, go}`; `me` and `pieces` are added to it
-when a slice needs them.
+The host that the pieces take is `{api, link, fileUrl, go}`, plus the optional `pieces` (above);
+`me` is added to it when a slice needs it.
 
 ## Steps
 

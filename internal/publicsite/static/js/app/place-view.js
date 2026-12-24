@@ -5,6 +5,7 @@ import { fill, h } from './dom.js';
 import { mountFiles } from './files-view.js';
 import { mayHaveFiles } from './files.js';
 import { messageFor } from './messages.js';
+import { pieceOf, runPiece } from './pieces.js';
 import {
   STATE_HELP,
   actionsOf,
@@ -64,6 +65,9 @@ async function mountPlace(root, host, L, placeId) {
 
   // Whoever manages the place (and whoever made it does) may delete it.
   const deleteBox = place.manageable ? h('div', { class: 'delete-box' }) : null;
+  // What the home has about a place that the catalogue does not: the activities of a club.
+  const activities = pieceOf(host, 'activities');
+  const activitiesBox = activities ? h('section', { class: 'activities-box' }) : null;
   const filesBox = mayHaveFiles(place) ? h('div', { class: 'files-box' }) : null;
   // OpenStreetMap, for whoever may look at its mirror (`can.manage_osm`).
   const manageOsm = Boolean((await host.api('GET', '/me').catch(() => null))?.can?.manage_osm);
@@ -155,6 +159,7 @@ async function mountPlace(root, host, L, placeId) {
     after.map((t) => t.box),
     osmBox,
     filesBox,
+    activitiesBox,
     deleteBox,
     h(
       'p',
@@ -175,6 +180,16 @@ async function mountPlace(root, host, L, placeId) {
   for (const t of [...before, ...after]) mountText(t.box, host, place, t.spec);
   if (map && mapBox) drawMap(L, mapBox, map);
   if (osmBox) mountOsm(osmBox, host, place);
+  // Not awaited: it is the host's own, and the page does not wait for it.
+  if (activitiesBox) {
+    runPiece(activities, activitiesBox, place, (e) => {
+      console.error(e);
+      fill(
+        activitiesBox,
+        h('p', { class: 'error', role: 'alert', text: 'No se han podido cargar las actividades.' }),
+      );
+    });
+  }
   if (filesBox) await mountFiles(filesBox, host, place);
   if (deleteBox) mountDelete(deleteBox, host, place);
 }
